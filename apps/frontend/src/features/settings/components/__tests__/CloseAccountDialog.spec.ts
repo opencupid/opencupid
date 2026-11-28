@@ -38,6 +38,11 @@ describe('CloseAccountDialog', () => {
     expect(wrapper.find('input#close-account-confirm').exists()).toBe(true)
   })
 
+  it('does not reveal the email as an input placeholder', () => {
+    const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
+    expect(wrapper.find('input#close-account-confirm').attributes('placeholder')).toBeUndefined()
+  })
+
   it('ok button is disabled when input is empty', () => {
     const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
     const okBtn = wrapper.find('[data-testid="ok-btn"]')
