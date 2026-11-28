@@ -122,12 +122,13 @@ function onModalHidden() {
 </script>
 
 <template>
-  <div class="image-upload h-100 d-flex align-items-center">
+  <div class="image-upload h-100 d-flex align-items-center position-relative">
     <BButton
       v-if="isMobile"
       variant="secondary"
-      :class="buttonClass"
+      :class="[buttonClass, { 'is-uploading': isLoading }]"
       :title="buttonTitle"
+      :disabled="isLoading"
       @click="openModal"
       @touchend="openModal"
     >
@@ -138,7 +139,8 @@ function onModalHidden() {
     <UploadButton
       v-else
       :key="uploadButtonKey"
-      :class="buttonClass"
+      :class="[buttonClass, { 'is-uploading': isLoading }]"
+      :aria-disabled="isLoading"
       :button-title="buttonTitle"
       @file:change="handleFileChange"
     >
@@ -148,6 +150,14 @@ function onModalHidden() {
         </slot>
       </template>
     </UploadButton>
+    <BSpinner
+      v-if="isLoading && !showModal"
+      data-testid="image-upload-spinner"
+      class="upload-spinner"
+      variant="primary"
+      type="grow"
+      small
+    />
 
     <div
       v-if="error"
@@ -189,6 +199,7 @@ function onModalHidden() {
       >
         <BOverlay
           spinner-type="grow"
+          spinner-variant="primary"
           :show="isLoading"
         >
           <div
@@ -251,6 +262,7 @@ function onModalHidden() {
           variant="link-secondary"
           @click.prevent="backFromPreview"
           class="link-secondary"
+          :disabled="isLoading"
           size="sm"
         >
           {{ t('profiles.image_upload.nevermind') }}
@@ -259,8 +271,22 @@ function onModalHidden() {
     </div>
 
     <!-- Mobile: Capture Chooser -->
-    <div v-show="modalState === 'chooser'">
-      <div class="d-flex flex-column align-items-center h-100 justify-content-center">
+    <div
+      v-show="modalState === 'chooser'"
+      class="position-relative"
+    >
+      <BSpinner
+        v-if="isLoading"
+        data-testid="image-upload-chooser-spinner"
+        class="upload-spinner"
+        variant="primary"
+        type="grow"
+      />
+      <div
+        class="d-flex flex-column align-items-center h-100 justify-content-center"
+        :class="{ 'is-uploading': isLoading }"
+        :aria-disabled="isLoading"
+      >
         <div class="mx-auto col-6 d-flex flex-column align-items-center">
           <div class="mb-3 d-flex flex-column align-items-center">
             <UploadButton
@@ -292,6 +318,7 @@ function onModalHidden() {
               variant="link-secondary"
               @click.prevent="closeModal"
               class="link-secondary"
+              :disabled="isLoading"
               size="sm"
             >
               {{ t('profiles.image_upload.nevermind') }}
@@ -304,6 +331,21 @@ function onModalHidden() {
 </template>
 
 <style scoped lang="scss">
+.is-uploading {
+  opacity: 0.4;
+  pointer-events: none;
+  transition: opacity 0.2s ease-in-out;
+}
+
+.upload-spinner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  z-index: 1;
+  pointer-events: none;
+}
+
 img {
   object-fit: cover;
 }

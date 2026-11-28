@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (k: string) => k }) }))
@@ -8,6 +8,7 @@ vi.mock('@/assets/icons/files/avatar-upload.svg', () => ({ default: { template: 
 vi.mock('@/features/shared/ui/ErrorComponent.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('../components/UploadButton.vue', () => ({ default: { template: '<input />' } }))
 
+import { detectMobile } from '@/lib/mobile-detect'
 import ImageUpload from '../components/ImageUpload.vue'
 import type { GalleryRestriction, GalleryStore } from '../stores/galleryStore'
 
@@ -154,6 +155,61 @@ describe('ImageUpload', () => {
       expect(store.upload).toHaveBeenCalledWith(expect.any(File), '', { isRestricted: true })
       ;(wrapper.vm as any).onModalHidden()
       expect((wrapper.vm as any).isRestricted).toBe(false)
+    })
+  })
+
+  describe('upload progress indicator', () => {
+    const deferredStore = () => {
+      let resolve!: (v: { success: boolean }) => void
+      const store = makeStubStore({
+        upload: vi.fn().mockReturnValue(new Promise((r) => (resolve = r))),
+      })
+      return { store, finish: () => resolve({ success: true }) }
+    }
+    const pick = (wrapper: any) =>
+      wrapper.vm.handleFileChange({
+        target: { files: [new File(['a'], 'a.png', { type: 'image/png' })] },
+      } as any)
+
+    it('fades the trigger and shows a blue grow spinner while a no-preview upload runs', async () => {
+      const { store, finish } = deferredStore()
+      const wrapper = mount(ImageUpload, {
+        props: { store, preview: false },
+        global: { stubs: mountStubs },
+      })
+      pick(wrapper)
+      await wrapper.vm.$nextTick()
+
+      expect(wrapper.find('.image-upload > *').classes()).toContain('is-uploading')
+      const spinner = wrapper.findComponent('[data-testid="image-upload-spinner"]' as any)
+      expect(spinner.exists()).toBe(true)
+      expect(spinner.props('variant')).toBe('primary')
+      expect(spinner.props('type')).toBe('grow')
+
+      finish()
+      await flushPromises()
+      expect(wrapper.find('.image-upload > *').classes()).not.toContain('is-uploading')
+      expect(wrapper.find('[data-testid="image-upload-spinner"]').exists()).toBe(false)
+    })
+
+    it('fades the mobile chooser and shows the spinner while uploading from it', async () => {
+      vi.mocked(detectMobile).mockReturnValue(true)
+      const { store, finish } = deferredStore()
+      const wrapper = mount(ImageUpload, {
+        props: { store, preview: false },
+        global: { stubs: { ...mountStubs, BModal: { template: '<div><slot /></div>' } } },
+      })
+      ;(wrapper.vm as any).openModal()
+      pick(wrapper)
+      await wrapper.vm.$nextTick()
+
+      expect(wrapper.find('[data-testid="image-upload-chooser-spinner"]').exists()).toBe(true)
+      expect(wrapper.find('[aria-disabled="true"].is-uploading').exists()).toBe(true)
+
+      finish()
+      await flushPromises()
+      expect(wrapper.find('[data-testid="image-upload-chooser-spinner"]').exists()).toBe(false)
+      vi.mocked(detectMobile).mockReturnValue(false)
     })
   })
 })
