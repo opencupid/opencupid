@@ -107,3 +107,25 @@ describe('ProfileContent dating match heart', () => {
     expect(mountWith().find('.match-heart').exists()).toBe(false)
   })
 })
+
+describe('ProfileContent intro text', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    useOwnerProfileStore().profile = { id: 'me', hasFace: true } as any
+  })
+
+  it('renders intro fields in pre-line containers so paragraph breaks show', () => {
+    const profile = {
+      ...makeProfile('other'),
+      isDatingActive: true,
+      introSocial: 'First para.\n\nSecond para.',
+      introDating: 'Dating para.\n\nMore.',
+    }
+    const wrapper = mount(ProfileContent, { props: { profile } })
+    const blocks = wrapper.findAll('.pre-line')
+    expect(blocks.map((b) => b.element.textContent)).toEqual([
+      profile.introSocial,
+      profile.introDating,
+    ])
+  })
+})

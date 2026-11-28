@@ -102,7 +102,7 @@ const isHidden = computed(() => !canSeePhotosOf(props.profile))
           <slot name="languages-edit" />
         </div>
       </div>
-      <div class="mb-3">
+      <div class="mb-3 pre-line">
         <slot name="intro-social">{{ props.profile.introSocial }}</slot>
       </div>
 
@@ -114,7 +114,9 @@ const isHidden = computed(() => !canSeePhotosOf(props.profile))
           <span class="opacity-25">
             <hr />
           </span>
-          <slot name="intro-dating">{{ props.profile.introDating }}</slot>
+          <div class="pre-line">
+            <slot name="intro-dating">{{ props.profile.introDating }}</slot>
+          </div>
         </div>
         <div class="mb-3">
           <RelationshipTags :profile="props.profile" />
