@@ -126,9 +126,23 @@ describe('GET /list', () => {
     expect(reply.statusCode).toBe(400)
   })
 
-  it('returns 400 when the shuffle seed is missing', async () => {
+  it('shuffles afresh when the seed is missing', async () => {
+    mockGetList.mockResolvedValue({ refs: [], total: 0 })
     const { seed: _seed, ...withoutSeed } = query
+
     await call(withoutSeed)
+    await call(withoutSeed)
+
+    expect(reply.statusCode).toBe(200)
+    const [first, second] = mockGetList.mock.calls.map((c) => c[5])
+    expect(first).toEqual(expect.any(String))
+    expect(first).not.toBe('')
+    expect(second).not.toBe(first)
+  })
+
+  it('returns 400 when the seed is empty', async () => {
+    await call({ ...query, seed: '' })
+
     expect(reply.statusCode).toBe(400)
     expect(mockGetList).not.toHaveBeenCalled()
   })
