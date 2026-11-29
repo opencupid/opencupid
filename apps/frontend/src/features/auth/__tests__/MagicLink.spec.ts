@@ -131,7 +131,7 @@ describe('MagicLink', () => {
     }
   )
 
-  it('keeps the deep link when going back to Login after a failed magic link', async () => {
+  it('keeps the deep link when requesting a new link after a failed magic link', async () => {
     route.query = { token: '123456', redirect: '/inbox/abc' }
     const authStore = useAuthStore()
     vi.spyOn(authStore, 'verifyToken').mockResolvedValue({
@@ -142,7 +142,7 @@ describe('MagicLink', () => {
     })
 
     const wrapper = await mountAndContinue()
-    await wrapper.get('.back-button a').trigger('click')
+    await wrapper.get('[data-testid="request-new-link"]').trigger('click')
 
     expect(push).toHaveBeenCalledWith({ name: 'Login', query: { redirect: '/inbox/abc' } })
   })
@@ -276,7 +276,7 @@ describe('MagicLink', () => {
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ name: 'Login' }))
   })
 
-  it('shows only error and back button on failed magic link, hiding title and hint', async () => {
+  it('shows only the error and the new-link button on failed magic link, hiding title and hint', async () => {
     route.query = { token: '123456' }
     const authStore = useAuthStore()
     authStore.loginUser = emailLoginUser
@@ -293,7 +293,8 @@ describe('MagicLink', () => {
     expect(wrapper.text()).not.toContain('auth.token_check_junk')
     expect(wrapper.text()).not.toContain('auth.token_check_messages')
     expect(wrapper.text()).toContain('auth.token_expired')
-    expect(wrapper.text()).toContain('uicomponents.back_button_title')
+    expect(wrapper.text()).toContain('auth.request_new_link')
+    expect(wrapper.find('.back-button').exists()).toBe(false)
   })
 
   it.each([
@@ -316,6 +317,7 @@ describe('MagicLink', () => {
 
     expect(track).toHaveBeenCalledWith(`auth-token-failed:${code}`)
     expect(wrapper.text()).toContain(errorKey)
+    expect(wrapper.text()).toContain('auth.request_new_link')
   })
 
   it('tracks auth-token-failed:AUTH_MALFORMED_LINK on malformed token param', async () => {
