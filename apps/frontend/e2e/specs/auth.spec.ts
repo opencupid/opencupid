@@ -70,7 +70,8 @@ test.describe('logged in', () => {
   test('logging out revokes the session', async ({ page, request }) => {
     // Known bug (#1781): authStore.logout() clears the session cookie before its
     // /auth/logout request goes out, so the server never revokes the session.
-    test.fail()
+    // A race, so it can't be test.fail(): enable this test with the fix.
+    test.fixme()
     const { email } = personas.logout
     await loginViaApi(page.request, email)
     const session = (await page.context().cookies()).find((c) => c.name === '__session')!

@@ -18,6 +18,10 @@ export const MEDIA_UPLOAD_DIR = path.join(import.meta.dirname, '.tmp/uploads')
 
 /** Map tiles are served by a route stub in fixtures.ts, never fetched. */
 export const TILE_HOST = 'http://tiles.e2e.test'
+/** Browser-side geocoder, answered by stubs/geocoder.ts. */
+export const PHOTON_HOST = 'https://photon.komoot.io'
+/** Server-side IP geolocation, answered by stubs/geoip-server.mjs. */
+export const GEOIP_STUB_PORT = 3299
 
 /** Env shared by the backend process and the preview server's runtime config. */
 export const stackEnv: Record<string, string> = {
@@ -39,6 +43,9 @@ export const stackEnv: Record<string, string> = {
   MAP_TILE_URL: `${TILE_HOST}/{z}/{x}/{y}.png`,
   MAP_TILE_URL_DARK: '',
   MAP_ATTRIBUTION: 'e2e',
+  GEOCODING_ALLOWED_COUNTRIES: 'DE',
+  GEOIP_API_URL: `http://localhost:${GEOIP_STUB_PORT}`,
+  GEOIP_STUB_PORT: String(GEOIP_STUB_PORT),
   SENTRY_DSN: '',
   OPENREPLAY_PROJECT_KEY: '',
   UMAMI_URL: '',

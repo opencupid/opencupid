@@ -295,6 +295,26 @@ describe('OsmPoiMap', () => {
     expect(calls[2][1].icon.className).toBe('poi-avatar-icon')
   })
 
+  it('names each marker after its profile or content for assistive tech', async () => {
+    const post = makePoi({
+      id: 'p1',
+      lat: 47.1,
+      lon: 19.1,
+      kind: 'post',
+      publicName: 'Alice',
+      postContent: 'Free compost',
+    })
+    await mountMap({ items: [items[0], post] })
+    await flushPromises()
+
+    const labels = (L.marker as any).mock.results.map(({ value: m }: any) => {
+      const onAdd = m.on.mock.calls.find(([event]: [string]) => event === 'add')[1]
+      onAdd()
+      return m.getElement().getAttribute('aria-label')
+    })
+    expect(labels).toEqual(['Alice', 'Free compost'])
+  })
+
   it('renders markers for items without image property', async () => {
     const noImageItems = items.map(({ image, ...rest }) => rest)
     await mountMap({ items: noImageItems })
