@@ -12,7 +12,6 @@ import { loginRedirect, DEFAULT_LANDING } from '@/router/loginRedirect'
 import AuthLayout from '../components/AuthLayout.vue'
 import CaptchaWidget from '../components/CaptchaWidget.vue'
 import ViewTitle from '@/features/shared/ui/ViewTitle.vue'
-import ChevronLeftIcon from '@/assets/icons/arrows/arrow-single-left.svg'
 import IconMail from '@/assets/icons/interface/mail.svg'
 
 // Only show the dev auto-login shortcut when both conditions are true:
@@ -98,7 +97,7 @@ onMounted(() => {
   if (requestedHere) handleContinue()
 })
 
-function handleBackButton() {
+function goToLogin() {
   error.value = ''
   isLoading.value = false
   // Keep the deep link so the replacement magic link still carries it.
@@ -109,16 +108,6 @@ function handleBackButton() {
 <template>
   <AuthLayout>
     <div class="d-flex flex-column align-items-center justify-content-center overflow-hidden my-5">
-      <div class="back-button">
-        <a
-          class="btn btn-secondary-outline"
-          role="button"
-          :title="$t('uicomponents.back_button_title')"
-          @click="handleBackButton"
-        >
-          <ChevronLeftIcon class="svg-icon" />
-        </a>
-      </div>
       <div
         v-if="error"
         class="mt-2 text-center"
@@ -127,10 +116,10 @@ function handleBackButton() {
 
         <BButton
           variant="secondary"
-          :title="$t('uicomponents.back_button_title')"
-          @click="handleBackButton"
+          data-testid="request-new-link"
+          @click="goToLogin"
         >
-          {{ $t('uicomponents.back_button_title') }}
+          {{ $t('auth.request_new_link') }}
         </BButton>
       </div>
       <BSpinner
@@ -173,7 +162,7 @@ function handleBackButton() {
           href="#"
           class="small"
           data-testid="incorrect-email-link"
-          @click.prevent="handleBackButton"
+          @click.prevent="goToLogin"
         >
           {{ $t('auth.token_incorrect_email') }}
         </a>
@@ -183,11 +172,6 @@ function handleBackButton() {
 </template>
 
 <style scoped>
-.back-button {
-  position: absolute;
-  top: 0;
-  left: 0;
-}
 :deep(.modal-body) {
   display: flex;
 }
