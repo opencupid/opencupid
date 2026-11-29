@@ -379,7 +379,7 @@ function handleVoiceRecordingError(error: string) {
             -->
             <ImageUpload
               :store="imageStore"
-              :preview="false"
+              :confirm="false"
               :button-title="$t('messaging.attach_image')"
               button-class="btn btn-secondary btn-rounded"
             >
