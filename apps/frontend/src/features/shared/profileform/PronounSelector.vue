@@ -11,7 +11,7 @@ const { t } = useI18n()
 const uid = useId()
 
 const model = defineModel<PronounsType | null>({
-  default: () => null,
+  default: null,
 })
 
 const { pronounsOptions } = useEnumOptions(t)

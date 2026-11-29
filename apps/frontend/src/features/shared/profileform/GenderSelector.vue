@@ -13,7 +13,7 @@ const { t } = useI18n()
 const uid = useId()
 
 const model = defineModel<GenderType | null>({
-  default: () => null,
+  default: null,
 })
 const props = defineProps<{
   sortedOptions?: MultiselectOption[]

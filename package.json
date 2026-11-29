@@ -44,13 +44,13 @@
     "extendable-media-recorder": "^9.2.37",
     "extendable-media-recorder-wav-encoder": "^7.0.137",
     "rollup": "4.60.3",
-    "zod": "^4.4.3"
+    "zod": "^4.6.7"
   },
   "pnpm": {
     "overrides": {
       "tsx": "4.21.0",
-      "vue": "3.5.34",
-      "@vue/server-renderer": "3.5.34",
+      "vue": "3.5.46",
+      "@vue/server-renderer": "3.5.46",
       "vite-plugin-vue-mcp": "0.3.2",
       "vite-plugin-vue-mcp>@modelcontextprotocol/sdk": "1.22.0",
       "zod-to-json-schema": "3.24.5"

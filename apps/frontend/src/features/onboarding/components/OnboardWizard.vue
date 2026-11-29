@@ -33,9 +33,7 @@ import { useAppStore } from '@/features/app/stores/appStore'
 const { t } = useI18n()
 
 // TODO move this to the API.
-const formData = defineModel<EditProfileForm>({
-  default: () => ({}),
-})
+const formData = defineModel<EditProfileForm>({ required: true })
 
 // TODO move this to the API. defaults scattered all over the place.
 const datingPrefs = defineModel<DatingPreferencesFormType>('datingPrefs')
