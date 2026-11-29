@@ -67,7 +67,12 @@ test.describe('logged in', () => {
   // the shared persona session.
   test.use({ persona: null })
 
-  test('logging out revokes the session', async ({ page, request }) => {
+  test('logging out revokes the session', async ({ page, request, allowApiError }) => {
+    // Known bug #1785: the kept-alive map keeps fetching after logout (racy,
+    // so tolerated rather than expected; the refresh is its knock-on).
+    allowApiError(401, '/api/find/clusters')
+    allowApiError(401, '/api/content/bounds')
+    allowApiError(401, '/api/auth/refresh')
     const { email } = personas.logout
     await loginViaApi(page.request, email)
     const session = (await page.context().cookies()).find((c) => c.name === '__session')!

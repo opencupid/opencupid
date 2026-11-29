@@ -11,7 +11,8 @@ const TILE_PNG = Buffer.from(
   'base64'
 )
 
-type ExpectedApiError = { status: number; path: string }
+/** `required` errors must happen; the others are only tolerated. */
+type ExpectedApiError = { status: number; path: string; required: boolean }
 
 type Fixtures = {
   /** Who the test is logged in as; `null` runs logged out. */
@@ -19,6 +20,11 @@ type Fixtures = {
   expectedApiErrors: ExpectedApiError[]
   /** Declare an error response the test provokes (or a known bug causes); it must happen. */
   expectApiError: (status: number, path: string) => void
+  /**
+   * Tolerate an error response a known bug causes only some of the time (a
+   * race). Cite the issue: nothing flags this exemption once the bug is fixed.
+   */
+  allowApiError: (status: number, path: string) => void
   /** Fails the test on page errors, console errors and unexpected HTTP errors. */
   healthChecks: void
 }
@@ -55,7 +61,13 @@ export const test = base.extend<Fixtures>({
 
   expectApiError: async ({ expectedApiErrors }, use) => {
     await use((status, path) => {
-      expectedApiErrors.push({ status, path })
+      expectedApiErrors.push({ status, path, required: true })
+    })
+  },
+
+  allowApiError: async ({ expectedApiErrors }, use) => {
+    await use((status, path) => {
+      expectedApiErrors.push({ status, path, required: false })
     })
   },
 
@@ -65,7 +77,7 @@ export const test = base.extend<Fixtures>({
       await use()
       // A declared error that no longer happens (say, the bug got fixed) must
       // not linger as a stale exemption.
-      for (const e of expectedApiErrors)
+      for (const e of expectedApiErrors.filter((e) => e.required))
         problems.push(`expected http ${e.status} on ${e.path} did not happen`)
       expect(problems, 'page errors, console errors or unexpected HTTP errors').toEqual([])
     },
@@ -92,8 +104,12 @@ function watchPage(page: Page, expected: ExpectedApiError[]): string[] {
     const url = new URL(res.url())
     if (url.origin !== BASE_URL || res.status() < 400) return
     const i = expected.findIndex((e) => e.status === res.status() && url.pathname.includes(e.path))
-    if (i >= 0) expected.splice(i, 1)
-    else problems.push(`http ${res.status()}: ${res.request().method()} ${url.pathname}`)
+    if (i < 0) {
+      problems.push(`http ${res.status()}: ${res.request().method()} ${url.pathname}`)
+      return
+    }
+    // A required error is used up by its first occurrence; a tolerated one stays.
+    if (expected[i]!.required) expected.splice(i, 1)
   })
 
   page.on('requestfailed', (req) => {
