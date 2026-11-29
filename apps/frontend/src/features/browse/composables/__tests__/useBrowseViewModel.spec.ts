@@ -1,6 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { nextTick, ref } from 'vue'
+import { effectScope, nextTick, ref } from 'vue'
 
 const mockGet = vi.fn()
 
@@ -209,28 +209,31 @@ describe('useBrowseViewModel', () => {
   })
 
   describe('onBoundsChanged', () => {
-    it('records the viewport at once and fetches once the map has stayed put', async () => {
+    beforeEach(() => {
       vi.useFakeTimers()
-      try {
-        const store = useFindProfileStore()
-        const fetchBoundsSpy = vi.spyOn(store, 'fetchBounds').mockResolvedValue()
-        const first = { south: 47, north: 48, west: 18, east: 20 }
-        const last = { south: 47.2, north: 47.6, west: 18.9, east: 19.2 }
+    })
 
-        const { onBoundsChanged } = useBrowseViewModel()
-        void onBoundsChanged({ bounds: first, zoom: 10 })
-        void onBoundsChanged({ bounds: last, zoom: 11 })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
 
-        expect(store.lastMapBounds).toEqual(last)
-        expect(store.lastMapZoom).toBe(11)
-        expect(fetchBoundsSpy).not.toHaveBeenCalled()
+    it('records the viewport at once and fetches once the map has stayed put', async () => {
+      const store = useFindProfileStore()
+      const fetchBoundsSpy = vi.spyOn(store, 'fetchBounds').mockResolvedValue()
+      const first = { south: 47, north: 48, west: 18, east: 20 }
+      const last = { south: 47.2, north: 47.6, west: 18.9, east: 19.2 }
 
-        await vi.advanceTimersByTimeAsync(500)
-        expect(fetchBoundsSpy).toHaveBeenCalledTimes(1)
-        expect(fetchBoundsSpy).toHaveBeenCalledWith(last, 11)
-      } finally {
-        vi.useRealTimers()
-      }
+      const { onBoundsChanged } = useBrowseViewModel()
+      onBoundsChanged({ bounds: first, zoom: 10 })
+      onBoundsChanged({ bounds: last, zoom: 11 })
+
+      expect(store.lastMapBounds).toEqual(last)
+      expect(store.lastMapZoom).toBe(11)
+      expect(fetchBoundsSpy).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(500)
+      expect(fetchBoundsSpy).toHaveBeenCalledTimes(1)
+      expect(fetchBoundsSpy).toHaveBeenCalledWith(last, 11)
     })
 
     it('fetches cluster features and bounds posts in parallel', async () => {
@@ -238,10 +241,11 @@ describe('useBrowseViewModel', () => {
       const fetchBoundsSpy = vi.spyOn(store, 'fetchBounds').mockResolvedValue()
 
       const { onBoundsChanged } = useBrowseViewModel()
-      await onBoundsChanged({
+      onBoundsChanged({
         bounds: { south: 47, north: 48, west: 18, east: 20 },
         zoom: 7,
       })
+      await vi.advanceTimersByTimeAsync(500)
 
       expect(fetchBoundsSpy).toHaveBeenCalledWith({ south: 47, north: 48, west: 18, east: 20 }, 7)
       expect(fetchFeedInBounds).toHaveBeenCalledWith({ south: 47, north: 48, west: 18, east: 20 }, [
@@ -257,9 +261,24 @@ describe('useBrowseViewModel', () => {
       store.selectedLayers = ['profile', 'event']
 
       const { onBoundsChanged } = useBrowseViewModel()
-      await onBoundsChanged({ bounds: mockBounds, zoom: 7 })
+      onBoundsChanged({ bounds: mockBounds, zoom: 7 })
+      await vi.advanceTimersByTimeAsync(500)
 
       expect(fetchFeedInBounds).toHaveBeenCalledWith(mockBounds, ['event'])
+    })
+
+    it('drops a pending fetch when its scope is disposed', async () => {
+      const store = useFindProfileStore()
+      const fetchBoundsSpy = vi.spyOn(store, 'fetchBounds').mockResolvedValue()
+
+      const scope = effectScope()
+      const { onBoundsChanged } = scope.run(() => useBrowseViewModel())!
+      onBoundsChanged({ bounds: mockBounds, zoom: 7 })
+      scope.stop()
+      await vi.advanceTimersByTimeAsync(500)
+
+      expect(fetchBoundsSpy).not.toHaveBeenCalled()
+      expect(fetchFeedInBounds).not.toHaveBeenCalled()
     })
   })
 
