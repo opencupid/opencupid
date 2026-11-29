@@ -1,4 +1,4 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, it, expect, vi } from 'vitest'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (k: string) => k }) }))
@@ -38,6 +38,13 @@ const mountStubs = {
   FormKit: true,
 }
 
+// Renders the modal body and button labels so the preview controls can be asserted.
+const modalStubs = {
+  ...mountStubs,
+  BModal: { template: '<div><slot /></div>' },
+  BButton: { template: '<button><slot /></button>' },
+}
+
 function stubFileReader() {
   const orig = window.FileReader
   ;(window as any).FileReader = class {
@@ -67,27 +74,56 @@ describe('ImageUpload', () => {
     expect((wrapper.vm as any).showModal).toBe(true)
   })
 
-  it('uploads immediately and skips the preview modal when preview is false', async () => {
-    const store = makeStubStore()
-    const wrapper = mount(ImageUpload, {
-      props: { store, preview: false },
-      global: { stubs: mountStubs },
+  describe('without confirmation (confirm: false)', () => {
+    const pick = async (wrapper: any, file: File) => {
+      const restore = stubFileReader()
+      await wrapper.vm.handleFileChange({ target: { files: [file] } } as any)
+      restore()
+    }
+
+    it('shows the preview without confirm/cancel buttons and uploads immediately', async () => {
+      let finish!: (v: { success: boolean }) => void
+      const store = makeStubStore({
+        upload: vi.fn().mockReturnValue(new Promise((r) => (finish = r))),
+      })
+      const wrapper = mount(ImageUpload, {
+        props: { store, confirm: false },
+        global: { stubs: modalStubs },
+      })
+      const file = new File(['a'], 'a.png', { type: 'image/png' })
+      await pick(wrapper, file)
+
+      expect(store.upload).toHaveBeenCalledWith(file, '', { isRestricted: false })
+      expect((wrapper.vm as any).showModal).toBe(true)
+      expect((wrapper.vm as any).isLoading).toBe(true)
+      expect(wrapper.text()).not.toContain('profiles.image_upload.looks_good')
+      expect(wrapper.find('.preview-container').text()).not.toContain(
+        'profiles.image_upload.nevermind'
+      )
+
+      finish({ success: true })
+      await flushPromises()
+      expect((wrapper.vm as any).showModal).toBe(false)
     })
-    const file = new File(['a'], 'a.png', { type: 'image/png' })
-    await (wrapper.vm as any).handleFileChange({ target: { files: [file] } } as any)
-    expect(store.upload).toHaveBeenCalledWith(file, '', { isRestricted: false })
-    expect((wrapper.vm as any).showModal).toBe(false)
+
+    it('keeps the confirm and cancel buttons when confirm is left at its default', async () => {
+      const wrapper = mount(ImageUpload, {
+        props: { store: makeStubStore() },
+        global: { stubs: modalStubs },
+      })
+      await pick(wrapper, new File(['a'], 'a.png', { type: 'image/png' }))
+      expect(wrapper.text()).toContain('profiles.image_upload.looks_good')
+      expect(wrapper.find('.preview-container').text()).toContain('profiles.image_upload.nevermind')
+    })
   })
 
-  it('resets the file input (bumps uploadButtonKey) after a successful upload', async () => {
-    const store = makeStubStore()
+  it('resets the file input (bumps uploadButtonKey) when the modal is hidden', () => {
     const wrapper = mount(ImageUpload, {
-      props: { store, preview: false },
+      props: { store: makeStubStore() },
       global: { stubs: mountStubs },
     })
     const before = (wrapper.vm as any).uploadButtonKey
-    const file = new File(['a'], 'a.png', { type: 'image/png' })
-    await (wrapper.vm as any).handleFileChange({ target: { files: [file] } } as any)
+    ;(wrapper.vm as any).onModalHidden()
     expect((wrapper.vm as any).uploadButtonKey).toBe(before + 1)
   })
 
@@ -125,7 +161,7 @@ describe('ImageUpload', () => {
   })
 
   describe('restriction checkbox', () => {
-    const stubs = { ...mountStubs, BModal: { template: '<div><slot /></div>' } }
+    const stubs = modalStubs
     const openPreview = async (store: GalleryStore) => {
       const wrapper = mount(ImageUpload, { props: { store }, global: { stubs } })
       const restore = stubFileReader()

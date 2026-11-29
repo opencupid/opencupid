@@ -12,12 +12,13 @@ import type { GalleryStore } from '@/features/images/stores/galleryStore'
 const props = withDefaults(
   defineProps<{
     store: GalleryStore
-    preview?: boolean
+    // false: upload as soon as the preview shows, without the confirm step
+    confirm?: boolean
     buttonTitle?: string
     buttonClass?: string
   }>(),
   // Callers that don't style the button get one that fills its container.
-  { preview: true, buttonClass: 'w-100 h-100' }
+  { confirm: true, buttonClass: 'w-100 h-100' }
 )
 const imageStore = props.store
 const { t } = useI18n()
@@ -69,10 +70,6 @@ const handleUpload = async () => {
   isLoading.value = false
   selectedFile.value = null
   previewUrl.value = null
-  // Remount UploadButton so its file input is cleared — required for the
-  // no-preview flow (modal never opens, so onModalHidden won't fire) and so
-  // re-picking the same file fires @change again.
-  uploadButtonKey.value++
   closeModal()
 }
 
@@ -87,16 +84,12 @@ const handleFileChange = (event: Event) => {
     return
   }
 
-  if (!props.preview) {
-    handleUpload()
-    return
-  }
-
   const reader = new FileReader()
   reader.onload = () => {
     previewUrl.value = typeof reader.result === 'string' ? reader.result : null
     modalState.value = 'preview'
     showModal.value = true
+    if (!props.confirm) handleUpload()
   }
   reader.readAsDataURL(file)
 }
@@ -148,13 +141,6 @@ function onModalHidden() {
         </slot>
       </template>
     </UploadButton>
-
-    <div
-      v-if="error"
-      class="text-danger mt-2"
-    >
-      {{ error }}
-    </div>
   </div>
 
   <BModal
@@ -189,6 +175,7 @@ function onModalHidden() {
       >
         <BOverlay
           spinner-type="grow"
+          spinner-variant="primary"
           :show="isLoading"
         >
           <div
@@ -238,7 +225,7 @@ function onModalHidden() {
           {{ t('profiles.image_upload.try_another') }}
         </BButton>
         <BButton
-          v-else
+          v-else-if="confirm"
           variant="primary"
           size="lg"
           @click.prevent="handleUpload"
@@ -248,9 +235,11 @@ function onModalHidden() {
           {{ t('profiles.image_upload.looks_good') }}
         </BButton>
         <BButton
+          v-if="confirm"
           variant="link-secondary"
           @click.prevent="backFromPreview"
           class="link-secondary"
+          :disabled="isLoading"
           size="sm"
         >
           {{ t('profiles.image_upload.nevermind') }}

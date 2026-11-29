@@ -54,7 +54,7 @@ const VoiceRecorderStub = {
 const ImageUploadStub = {
   name: 'ImageUpload',
   template: '<div data-testid="image-upload" />',
-  props: ['store', 'preview', 'buttonClass'],
+  props: ['store', 'confirm', 'buttonClass'],
 }
 
 describe('SendMessageForm', () => {
