@@ -1,16 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { mockPrisma, mockNotifyLoadedUser } = vi.hoisted(() => ({
+const { mockPrisma, mockNotifyLoadedUser, mockIssueLoginToken } = vi.hoisted(() => ({
   mockPrisma: {
     profile: { findMany: vi.fn() },
     nearbySignupNotification: { create: vi.fn() },
   },
   mockNotifyLoadedUser: vi.fn(),
+  mockIssueLoginToken: vi.fn(),
 }))
 
 vi.mock('@/lib/prisma', () => ({ prisma: mockPrisma }))
 vi.mock('@/services/notifier.service', () => ({
   notifierService: { notifyLoadedUser: mockNotifyLoadedUser },
+}))
+vi.mock('@/services/user.service', () => ({
+  UserService: { getInstance: () => ({ issueLoginToken: mockIssueLoginToken }) },
 }))
 vi.mock('@/db/includes/blocklistWhereClause', () => ({
   blocklistWhereClause: (id: string) => ({ blocklistFor: id }),
@@ -22,6 +26,7 @@ import {
   sendNearbyDigests,
   sendsThisSpell,
   DORMANT_DAYS,
+  LOGIN_LINK_TTL_MS,
   MAX_SENDS_PER_SPELL,
 } from '@/services/nearbyDigest.service'
 import { socialVisibleWhere } from '@/services/profileMatch.service'
@@ -55,6 +60,7 @@ function mockRun(recipients: unknown[], candidates: unknown[]) {
 beforeEach(() => {
   vi.clearAllMocks()
   mockPrisma.profile.findMany.mockReset()
+  mockIssueLoginToken.mockResolvedValue('TOKEN1')
 })
 
 describe('pure helpers', () => {
@@ -144,12 +150,44 @@ describe('sendNearbyDigests', () => {
     expect(mockNotifyLoadedUser).toHaveBeenCalledWith(
       { id: 'user-r', profile: { publicName: 'R' } },
       'nearby_digest',
-      { path: '/browse', count: 3 },
+      { path: '/magic-link?token=TOKEN1&redirect=%2Fbrowse', count: 3 },
       { dedupSuffix: '2026-11-23' }
     )
     expect(mockPrisma.nearbySignupNotification.create).toHaveBeenCalledWith({
       data: { profileId: 'recipient', newCount: 3, newProfileIds: ['a', 'b', 'c'] },
     })
+  })
+
+  it('signs the recipient in from the email with a 72-hour login token', async () => {
+    mockRun([recipient()], [neighbour('a', 1), neighbour('b', 1), neighbour('c', 1)])
+
+    await sendNearbyDigests({ runDate: '2026-11-23', now: NOW })
+
+    expect(LOGIN_LINK_TTL_MS).toBe(72 * 60 * 60 * 1000)
+    // By id: the service reads the current token, not the run's snapshot of the user.
+    expect(mockIssueLoginToken).toHaveBeenCalledWith('user-r', LOGIN_LINK_TTL_MS)
+  })
+
+  it('issues the login token before dispatching the email', async () => {
+    const order: string[] = []
+    mockIssueLoginToken.mockImplementation(async () => {
+      order.push('token')
+      return 'TOKEN1'
+    })
+    mockNotifyLoadedUser.mockImplementation(async () => order.push('dispatch'))
+    mockRun([recipient()], [neighbour('a', 1), neighbour('b', 1), neighbour('c', 1)])
+
+    await sendNearbyDigests({ runDate: '2026-11-23', now: NOW })
+
+    expect(order).toEqual(['token', 'dispatch'])
+  })
+
+  it('issues no login token for a recipient who does not qualify', async () => {
+    mockRun([recipient()], [neighbour('a', 1), neighbour('b', 1)])
+
+    await sendNearbyDigests({ runDate: '2026-11-23', now: NOW })
+
+    expect(mockIssueLoginToken).not.toHaveBeenCalled()
   })
 
   it('dispatches the email before writing the log row', async () => {
@@ -216,6 +254,7 @@ describe('sendNearbyDigests', () => {
 
     expect(count).toBe(1)
     expect(onRecipient).toHaveBeenCalledWith('recipient', 3)
+    expect(mockIssueLoginToken).not.toHaveBeenCalled()
     expect(mockNotifyLoadedUser).not.toHaveBeenCalled()
     expect(mockPrisma.nearbySignupNotification.create).not.toHaveBeenCalled()
   })
