@@ -250,6 +250,26 @@ describe('SendMessageForm', () => {
     expect(wrapper.find('[data-testid="send-controls"]').exists()).toBe(true)
   })
 
+  it('hides the image upload button while voice recording is active', async () => {
+    const wrapper = mountForm()
+    expect(wrapper.findComponent(ImageUploadStub).exists()).toBe(true)
+
+    const voiceRecorder = wrapper.findComponent({ name: 'VoiceRecorder' })
+    await voiceRecorder.vm.$emit('recording:started')
+    expect(wrapper.findComponent(ImageUploadStub).exists()).toBe(false)
+
+    await voiceRecorder.vm.$emit('recording:cancelled')
+    expect(wrapper.findComponent(ImageUploadStub).exists()).toBe(true)
+  })
+
+  it('shows a translated toast for voice recorder errors', async () => {
+    toastError.mockReset()
+    const wrapper = mountForm()
+    const voiceRecorder = wrapper.findComponent({ name: 'VoiceRecorder' })
+    await voiceRecorder.vm.$emit('recording:error', 'mic_access_failed')
+    expect(toastError).toHaveBeenCalledWith('messaging.voice.errors.mic_access_failed')
+  })
+
   it('locks the composer while the partner has not replied to the first message', () => {
     const wrapper = mountForm({ canReply: false })
 

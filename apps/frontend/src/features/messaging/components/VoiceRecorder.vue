@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { useVoiceRecorder } from '@/features/shared/composables/useVoiceRecorder'
+import {
+  useVoiceRecorder,
+  WARNING_SECONDS,
+  type RecordingError,
+} from '@/features/shared/composables/useVoiceRecorder'
 
-// Import icons
 import Mic2Icon from '@/assets/icons/interface/mic-2.svg'
+import IconDelete from '@/assets/icons/interface/delete.svg'
+import IconSend from '@/assets/icons/interface/send.svg'
 
 const props = defineProps<{
   disabled?: boolean
@@ -15,7 +20,7 @@ const emit = defineEmits<{
   (e: 'recording:completed', blob: Blob, duration: number): void
   (e: 'recording:maxed', blob: Blob, duration: number): void
   (e: 'recording:cancelled'): void
-  (e: 'recording:error', error: string): void
+  (e: 'recording:error', error: RecordingError): void
 }>()
 
 const {
@@ -24,7 +29,6 @@ const {
   duration,
   audioBlob,
   error,
-  permissionDenied,
   micNotFound,
   stoppedAtMax,
   startRecording,
@@ -32,28 +36,16 @@ const {
   cancelRecording,
   reset,
   formatDuration,
-  maxDuration: recorderMaxDuration,
 } = useVoiceRecorder(props.maxDuration)
 
-// Computed properties
-const isIdle = computed(() => state.value === 'idle')
 const isRecording = computed(() => state.value === 'recording')
-const isCompleted = computed(() => state.value === 'completed')
-const isError = computed(() => state.value === 'error')
-const canRecord = computed(() => isSupported.value && !props.disabled)
+// Completed stays on screen until the parent has sent the message and calls reset().
+const isActive = computed(() => isRecording.value || state.value === 'completed')
 
-const buttonVariant = computed(() => {
-  if (isRecording.value) return 'danger'
-  if (isCompleted.value) return 'success'
-  if (isError.value) return 'warning'
-  return 'secondary'
-})
+const remaining = computed(() => props.maxDuration - duration.value)
+const isEnding = computed(() => isRecording.value && remaining.value <= WARNING_SECONDS)
+const progressPercentage = computed(() => Math.min((duration.value / props.maxDuration) * 100, 100))
 
-const progressPercentage = computed(() => {
-  return Math.min((duration.value / recorderMaxDuration) * 100, 100)
-})
-
-// Watch for state changes and emit events
 watch(state, (newState) => {
   if (newState === 'recording') {
     emit('recording:started')
@@ -70,120 +62,124 @@ watch(state, (newState) => {
   }
 })
 
-// Methods
-const handleRecordClick = async () => {
-  if (micNotFound.value) return
-  if (isIdle.value) {
-    await startRecording()
-  } else if (isRecording.value) {
-    stopRecording()
-  } else if (isCompleted.value) {
-    reset()
-  }
-}
-
-const handleCancel = () => {
+const handleDiscard = () => {
   cancelRecording()
   emit('recording:cancelled')
 }
 
-defineExpose({ triggerStart: handleRecordClick, reset })
+defineExpose({ reset })
 </script>
 
 <template>
-  <div class="voice-recorder">
-    <!-- Main record button -->
-    <div class="d-flex align-items-center gap-2">
-      <BButton
-        v-if="canRecord"
-        :variant="buttonVariant"
-        size="sm"
-        class="btn-rounded"
-        :disabled="props.disabled || micNotFound"
-        @click="handleRecordClick"
-        :title="
-          isIdle
-            ? $t('messaging.voice.start_recording')
-            : isRecording
-              ? $t('messaging.voice.stop_recording')
-              : isCompleted
-                ? $t('messaging.voice.record_again')
-                : $t('messaging.voice.record')
-        "
-      >
-        <component
-          :is="Mic2Icon"
-          class="svg-icon"
-        />
-        <span
-          class="ms-1"
-          v-if="isRecording"
-          >{{ formatDuration() }}</span
-        >
-        <span
-          class="ms-1"
-          v-else-if="isCompleted"
-          >{{ formatDuration() }}</span
-        >
-      </BButton>
-
-      <!-- Cancel button when recording or completed -->
-      <BButton
-        v-if="(isRecording || isCompleted) && canRecord"
-        variant="outline-secondary"
-        size="sm"
-        @click="handleCancel"
-      >
-        {{ $t('messaging.voice.cancel') }}
-      </BButton>
-    </div>
-
-    <!-- Recording progress bar -->
-    <div
-      v-if="isRecording"
-      class="mt-2"
+  <div
+    v-if="isSupported"
+    class="voice-recorder"
+  >
+    <BButton
+      v-if="!isActive"
+      variant="secondary"
+      size="sm"
+      class="btn-rounded"
+      data-testid="voice-record"
+      :disabled="props.disabled || micNotFound"
+      :title="$t('messaging.voice.start_recording')"
+      @click="startRecording"
     >
+      <Mic2Icon class="svg-icon" />
+    </BButton>
+
+    <div
+      v-else
+      class="d-flex align-items-center gap-2 w-100"
+      data-testid="voice-recording-bar"
+    >
+      <BButton
+        variant="link"
+        class="link-secondary p-1"
+        data-testid="voice-discard"
+        :disabled="!isRecording"
+        :title="$t('messaging.voice.discard')"
+        :aria-label="$t('messaging.voice.discard')"
+        @click="handleDiscard"
+      >
+        <IconDelete class="svg-icon" />
+      </BButton>
+
+      <span
+        class="recording-dot"
+        :class="{ paused: !isRecording }"
+        aria-hidden="true"
+      />
+      <span
+        class="recording-time"
+        :class="{ 'text-danger fw-bold': isEnding }"
+        data-testid="voice-timer"
+        >{{ isEnding ? formatDuration(remaining) : formatDuration() }}</span
+      >
       <BProgress
         :value="progressPercentage"
         variant="danger"
         :max="100"
         height="4px"
-        class="recording-progress"
+        class="recording-progress flex-grow-1"
       />
-      <small class="text-muted">
-        {{ $t('messaging.voice.max_duration', { duration: recorderMaxDuration }) }}
-      </small>
+      <small class="text-muted recording-time">{{ formatDuration(props.maxDuration) }}</small>
+
+      <BButton
+        variant="primary"
+        size="md"
+        class="ms-2"
+        data-testid="voice-send"
+        :disabled="!isRecording || props.disabled"
+        :title="$t('messaging.send_message_button')"
+        @click="stopRecording"
+      >
+        <IconSend
+          v-if="isRecording"
+          class="svg-icon"
+        />
+        <BSpinner
+          v-else
+          small
+          data-testid="voice-sending"
+        />
+        {{ $t('messaging.send_message_button') }}
+      </BButton>
     </div>
   </div>
 </template>
 
 <style scoped>
-.voice-recorder {
-  position: relative;
-}
-
 .recording-progress {
   border-radius: 2px;
   overflow: hidden;
 }
 
-.btn {
-  transition: all 0.2s ease;
+.recording-time {
+  font-variant-numeric: tabular-nums;
 }
 
-.btn-danger {
-  animation: pulse 2s infinite;
+.recording-dot {
+  flex-shrink: 0;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: 50%;
+  background-color: var(--bs-danger);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+.recording-dot.paused {
+  animation: none;
+  opacity: 0.4;
 }
 
 @keyframes pulse {
-  0% {
+  0%,
+  100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.7;
-  }
-  100% {
-    opacity: 1;
+    opacity: 0.25;
   }
 }
 </style>

@@ -31,7 +31,7 @@ const playMock = vi.fn().mockResolvedValue(undefined)
 vi.stubGlobal(
   'Audio',
   vi.fn(function () {
-    return { play: playMock, currentTime: 0 }
+    return { play: playMock, currentTime: 0, volume: 1 }
   })
 )
 afterAll(() => vi.unstubAllGlobals())
@@ -83,7 +83,7 @@ describe('useVoiceRecorder warning beep', () => {
     vi.useRealTimers()
   })
 
-  it('plays warning beep 5 seconds before max duration', async () => {
+  it('beeps once per second during the last 5 seconds before max duration', async () => {
     const recorder = await mountRecorder(10)
     await startMockRecording(recorder)
 
@@ -91,10 +91,17 @@ describe('useVoiceRecorder warning beep', () => {
     vi.advanceTimersByTime(4000)
     expect(playMock).not.toHaveBeenCalled()
 
-    // Advance to 5 seconds (maxDuration - 5 = 5) — beep plays
+    // 5..9 seconds — one beep per second
+    for (let second = 5; second <= 9; second++) {
+      vi.advanceTimersByTime(1000)
+      expect(recorder.duration.value).toBe(second)
+      expect(playMock).toHaveBeenCalledTimes(second - 4)
+    }
+
+    // Auto-stop at 10 seconds — no beep on the final tick
     vi.advanceTimersByTime(1000)
-    expect(recorder.duration.value).toBe(5)
-    expect(playMock).toHaveBeenCalledOnce()
+    expect(recorder.stoppedAtMax.value).toBe(true)
+    expect(playMock).toHaveBeenCalledTimes(5)
   })
 
   it('does not play beep if recording is stopped before threshold', async () => {
@@ -127,7 +134,7 @@ describe('useVoiceRecorder warning beep', () => {
     vi.advanceTimersByTime(24000)
     expect(playMock).not.toHaveBeenCalled()
 
-    // Advance to 25 seconds (30 - 5 = 25) — beep plays
+    // Advance to 25 seconds (30 - 5 = 25) — first beep plays
     vi.advanceTimersByTime(1000)
     expect(recorder.duration.value).toBe(25)
     expect(playMock).toHaveBeenCalledOnce()
@@ -163,5 +170,33 @@ describe('useVoiceRecorder warning beep', () => {
 
     recorder.reset()
     expect(recorder.stoppedAtMax.value).toBe(false)
+  })
+})
+
+describe('useVoiceRecorder errors', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: { getUserMedia: vi.fn() },
+      writable: true,
+      configurable: true,
+    })
+  })
+
+  it.each([
+    ['NotAllowedError', 'permission_denied'],
+    ['NotFoundError', 'mic_not_found'],
+    ['AbortError', 'mic_access_failed'],
+  ])('maps getUserMedia %s to the %s error code', async (name, code) => {
+    const recorder = await mountRecorder(10)
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValue(
+      Object.assign(new Error(name), { name })
+    )
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await recorder.startRecording()
+
+    expect(recorder.state.value).toBe('error')
+    expect(recorder.error.value).toBe(code)
   })
 })

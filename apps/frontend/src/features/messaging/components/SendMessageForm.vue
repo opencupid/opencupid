@@ -17,6 +17,7 @@ import IconCross from '@/assets/icons/interface/cross.svg'
 import SendModeSelector from './SendModeSelector.vue'
 import { useToast } from 'vue-toastification'
 import VoiceRecorder from './VoiceRecorder.vue'
+import type { RecordingError } from '@/features/shared/composables/useVoiceRecorder'
 import VoiceMessage from './VoiceMessage.vue'
 import ImageUpload from '@/features/images/components/ImageUpload.vue'
 import { useUserContentImageStore } from '@/features/images/stores/userContentImageStore'
@@ -292,8 +293,8 @@ function handleVoiceRecordingCancelled() {
   isVoiceActive.value = false
 }
 
-function handleVoiceRecordingError(error: string) {
-  toast.error(error)
+function handleVoiceRecordingError(error: RecordingError) {
+  toast.error(t(`messaging.voice.errors.${error}`))
 }
 </script>
 
@@ -351,10 +352,12 @@ function handleVoiceRecordingError(error: string) {
           <div
             v-if="!isEditing"
             class="d-flex align-items-center gap-2"
+            :class="{ 'flex-grow-1': isVoiceActive }"
           >
             <!-- Unified voice recorder (left) -->
             <VoiceRecorder
               ref="voiceRecorderRef"
+              :class="{ 'flex-grow-1': isVoiceActive }"
               :disabled="messageStore.isSending"
               :max-duration="voiceMaxDuration"
               @recording:started="() => (isVoiceActive = true)"
@@ -378,6 +381,7 @@ function handleVoiceRecordingError(error: string) {
             </a>
             -->
             <ImageUpload
+              v-if="!isVoiceActive"
               :store="imageStore"
               :confirm="false"
               :button-title="$t('messaging.attach_image')"

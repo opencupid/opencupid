@@ -275,15 +275,18 @@
     "unhide_hint": "Unhide this conversation",
     "unknown_sender": "Someone",
     "voice": {
-      "cancel": "Cancel",
       "confirm_cancel_button": "Nevermind",
       "confirm_send_button": "Send",
       "confirm_send_title": "Ok to send this?",
-      "max_duration": "Max {duration}s",
-      "record": "Record",
-      "record_again": "Record again",
+      "discard": "Discard recording",
+      "errors": {
+        "mic_access_failed": "Couldn't access the microphone.",
+        "mic_not_found": "No microphone found. Check your audio input device.",
+        "not_supported": "Voice recording is not supported in this browser.",
+        "permission_denied": "Microphone access was denied. Allow it in your browser to record voice messages.",
+        "recording_failed": "Recording failed."
+      },
       "start_recording": "Leave voice message",
-      "stop_recording": "Stop recording",
       "voice_message_notification": "sent you a voice message",
       "voice_message_preview": "Voice message"
     }
