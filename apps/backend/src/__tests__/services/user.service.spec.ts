@@ -88,6 +88,54 @@ describe('UserService.findByAuthId', () => {
   })
 })
 
+describe('UserService.issueLoginToken', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000
+
+  it('issues a new token valid for the requested time when none is pending', async () => {
+    const before = Date.now()
+    const token = await service.issueLoginToken(
+      { id: 'u1', loginToken: null, loginTokenExp: null },
+      3 * DAY_MS
+    )
+    expect(token).toHaveLength(6)
+    const { where, data } = mockPrisma.user.updateMany.mock.calls[0][0]
+    expect(where).toEqual({ id: 'u1', isBlocked: false, isActive: true })
+    expect(data.loginToken).toBe(token)
+    expect(data.loginTokenExp.getTime() - before).toBeGreaterThanOrEqual(3 * DAY_MS - 1000)
+    expect(data.loginTokenExp.getTime() - before).toBeLessThanOrEqual(3 * DAY_MS + 1000)
+  })
+
+  it('reuses a pending token and extends it to the longer validity', async () => {
+    const pendingExp = new Date(Date.now() + 60_000)
+    const token = await service.issueLoginToken(
+      { id: 'u1', loginToken: 'KEEP42', loginTokenExp: pendingExp },
+      3 * DAY_MS
+    )
+    expect(token).toBe('KEEP42')
+    const { data } = mockPrisma.user.updateMany.mock.calls[0][0]
+    expect(data.loginTokenExp.getTime()).toBeGreaterThan(Date.now() + 3 * DAY_MS - 1000)
+  })
+
+  it('never shortens a pending token, so a longer-lived emailed link keeps working', async () => {
+    const digestExp = new Date(Date.now() + 2 * DAY_MS)
+    const token = await service.issueLoginToken(
+      { id: 'u1', loginToken: 'DIGEST', loginTokenExp: digestExp },
+      120 * 60_000
+    )
+    expect(token).toBe('DIGEST')
+    const { data } = mockPrisma.user.updateMany.mock.calls[0][0]
+    expect(data.loginTokenExp).toEqual(digestExp)
+  })
+
+  it('replaces an expired token', async () => {
+    const token = await service.issueLoginToken(
+      { id: 'u1', loginToken: 'OLD123', loginTokenExp: new Date(Date.now() - 1000) },
+      3 * DAY_MS
+    )
+    expect(token).not.toBe('OLD123')
+  })
+})
+
 describe('UserService.setLoginToken', () => {
   it('updates existing user and gates the update on isBlocked=false', async () => {
     const user = { id: 'u1', isRegistrationConfirmed: true }

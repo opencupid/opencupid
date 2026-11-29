@@ -17,10 +17,6 @@ import { nolookalikesSafe } from 'nanoid-dictionary'
 // sign-up started in a social app's in-app browser, finished from the mail app).
 const LOGIN_TOKEN_TTL_MS = 1000 * 60 * 120 // 120 minutes
 
-function getTokenExpiration() {
-  return new Date(Date.now() + LOGIN_TOKEN_TTL_MS)
-}
-
 export class UserService {
   private static instance: UserService
 
@@ -81,23 +77,11 @@ export class UserService {
   }> {
     const email = canonicalizeEmail(authId.email)
     const userExists = await prisma.user.findUnique({ where: { email } })
-    const tokenExpiration = getTokenExpiration()
 
     if (userExists) {
       const isNewUser = userExists.isRegistrationConfirmed === false
-      const hasValidToken =
-        userExists.loginToken && userExists.loginTokenExp && userExists.loginTokenExp > new Date()
-      const otp = hasValidToken ? userExists.loginToken! : this.generateLoginToken()
-      // Skip issuing a new login token for blocked or deactivated users. updateMany
-      // (vs update) treats a no-match filter as a no-op instead of throwing P2025.
-      await prisma.user.updateMany({
-        where: { id: userExists.id, isBlocked: false, isActive: true },
-        data: {
-          loginToken: otp,
-          loginTokenExp: tokenExpiration,
-        },
-      })
-      return { user: userExists, isNewUser, token: otp }
+      const token = await this.issueLoginToken(userExists, LOGIN_TOKEN_TTL_MS)
+      return { user: userExists, isNewUser, token }
     }
 
     const otp = this.generateLoginToken()
@@ -105,7 +89,7 @@ export class UserService {
       data: {
         email,
         loginToken: otp,
-        loginTokenExp: tokenExpiration,
+        loginTokenExp: new Date(Date.now() + LOGIN_TOKEN_TTL_MS),
         language,
         originDomain,
         emailPreferences: defaultEmailPreferencesCreate(),
@@ -113,6 +97,33 @@ export class UserService {
     })
 
     return { user, isNewUser: true, token: otp }
+  }
+
+  /**
+   * Login token for an existing user, valid for at least `ttlMs`. A still-valid
+   * token is reused and never shortened, so a long-lived link already emailed
+   * (e.g. in a digest) survives a later, shorter magic-link request.
+   */
+  async issueLoginToken(
+    user: Pick<User, 'id' | 'loginToken' | 'loginTokenExp'>,
+    ttlMs: number
+  ): Promise<string> {
+    const now = Date.now()
+    const current =
+      user.loginToken && user.loginTokenExp && user.loginTokenExp.getTime() > now
+        ? { token: user.loginToken, exp: user.loginTokenExp.getTime() }
+        : null
+    const token = current?.token ?? this.generateLoginToken()
+    // Skip issuing a new login token for blocked or deactivated users. updateMany
+    // (vs update) treats a no-match filter as a no-op instead of throwing P2025.
+    await prisma.user.updateMany({
+      where: { id: user.id, isBlocked: false, isActive: true },
+      data: {
+        loginToken: token,
+        loginTokenExp: new Date(Math.max(now + ttlMs, current?.exp ?? 0)),
+      },
+    })
+    return token
   }
 
   async getUserById(userId: string): Promise<User | null> {

@@ -5,6 +5,7 @@ import { notBlockedUserWhere } from '@/db/includes/notBlockedUserWhere'
 import { socialVisibleWhere } from './profileMatch.service'
 import { notifierService } from './notifier.service'
 import { emailPreferencesSelect } from './emailPreference.service'
+import { UserService } from './user.service'
 
 /** A profile not seen for this long counts as dormant. */
 export const DORMANT_DAYS = 30
@@ -14,6 +15,11 @@ export const RADIUS_KM = 25
 export const MIN_NEW_PROFILES = 3
 /** At most this many digests between two visits; a visit resets the count. */
 export const MAX_SENDS_PER_SPELL = 3
+/**
+ * The email signs its recipient in, since a dormant user's session has expired.
+ * Most returning recipients came back within three days of the email.
+ */
+export const LOGIN_LINK_TTL_MS = 72 * 60 * 60 * 1000
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const KM_PER_DEGREE_LAT = 111
@@ -154,10 +160,14 @@ async function digestFor(
   if (newProfileIds.length < MIN_NEW_PROFILES) return false
 
   if (!dryRun) {
+    // A same-day rerun reuses the still-valid token, so the email that the
+    // dispatcher dedups away and the one already delivered carry the same link.
+    const token = await UserService.getInstance().issueLoginToken(recipient.user, LOGIN_LINK_TTL_MS)
+    const query = new URLSearchParams({ token, redirect: '/browse' })
     await notifierService.notifyLoadedUser(
       recipient.user,
       'nearby_digest',
-      { path: '/browse', count: newProfileIds.length },
+      { path: `/magic-link?${query}`, count: newProfileIds.length },
       { dedupSuffix: runDate }
     )
     await prisma.nearbySignupNotification.create({
