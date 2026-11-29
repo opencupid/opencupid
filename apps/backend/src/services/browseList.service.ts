@@ -55,14 +55,19 @@ export class BrowseListService {
     kinds: UserContentKind[],
     page: { limit: number; offset: number },
     seed: string,
-    /** Only profiles created after this ("new since"); other kinds are left out. */
+    /** Only profiles created after this ("new since"), whatever `kinds` says. */
     since?: Date
   ): Promise<{ refs: ListRef[]; total: number }> {
+    // "New since" lists people, whatever layers the viewer has switched on.
     const { points: inBounds, indexVersion } =
-      await ClusterService.getInstance().getOrBuildPointsInBounds(viewerId, bbox, tagIds, kinds)
+      await ClusterService.getInstance().getOrBuildPointsInBounds(
+        viewerId,
+        bbox,
+        tagIds,
+        since ? ['profile'] : kinds
+      )
     // The index keeps the viewer's own pin for the map; the grid lists other people.
-    const others = inBounds.filter((p) => !(p.kind === 'profile' && p.id === viewerId))
-    const points = since ? others.filter((p) => p.kind === 'profile') : others
+    const points = inBounds.filter((p) => !(p.kind === 'profile' && p.id === viewerId))
 
     this.prune()
     let entry = this.cache.get(viewerId)

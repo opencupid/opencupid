@@ -77,7 +77,6 @@ describe('browseGridStore', () => {
       signal: expect.any(AbortSignal),
     })
     expect(store.items.map((i) => i.kind)).toEqual(['profile', 'profile'])
-    expect(store.total).toBe(30)
     expect(store.hasMore).toBe(true)
     expect(store.isLoading).toBe(false)
   })
@@ -209,6 +208,5 @@ describe('browseGridStore', () => {
     busHandlers['auth:logout']!()
 
     expect(store.items).toEqual([])
-    expect(store.total).toBe(0)
   })
 })

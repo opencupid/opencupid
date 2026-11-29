@@ -110,7 +110,7 @@ describe('BrowseGridPanel', () => {
       expect(wrapper.emitted('since:clear')).toHaveLength(1)
     })
 
-    it('shows the plain count without `since`', () => {
+    it('offers no "show everyone" button without `since`', () => {
       expect(mountPanel().find('.since-summary').exists()).toBe(false)
     })
   })

@@ -225,25 +225,17 @@ describe('BrowseListService', () => {
       expect(result.total).toBe(2)
     })
 
-    it('leaves out posts, events and communities', async () => {
+    it('asks the index for profiles only, even when the viewer has the profile layer off', async () => {
       mockGetOrBuildPointsInBounds.mockResolvedValue({
-        points: [point('new1'), { ...point('post1'), kind: 'post' }],
+        points: [point('new1')],
         indexVersion: 'v1',
       })
       mockLoadRankInputs.mockImplementation(withCreated({ new1: '2026-11-05T00:00:00Z' }))
 
-      const result = await service.getList(
-        'viewer',
-        bbox,
-        [],
-        ['profile', 'post'],
-        firstPage,
-        's',
-        since
-      )
+      const result = await service.getList('viewer', bbox, [], ['post'], firstPage, 's', since)
 
+      expect(mockGetOrBuildPointsInBounds).toHaveBeenCalledWith('viewer', bbox, [], ['profile'])
       expect(ids(result)).toEqual(['new1'])
-      expect(mockLoadRankInputs.mock.calls[0]![1].map((p: BoundedPoint) => p.id)).toEqual(['new1'])
     })
 
     it('lists everyone without `since`', async () => {
