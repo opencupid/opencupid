@@ -53,6 +53,27 @@ describe('Settings logout', () => {
     expect(mockLogout).toHaveBeenCalled()
     expect(mockPush).toHaveBeenCalledWith({ name: 'Login' })
   })
+
+  it('goes to Login only once logout has finished', async () => {
+    let finishLogout!: () => void
+    mockLogout.mockReturnValueOnce(new Promise<void>((resolve) => (finishLogout = resolve)))
+    const wrapper = shallowMount(Settings, {
+      global: {
+        mocks: { $t: (k: string) => k },
+        stubs: { BButton: { template: '<button><slot /></button>' } },
+      },
+    })
+
+    const button = wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('authentication.logout'))!
+    await button.trigger('click')
+    expect(mockPush).not.toHaveBeenCalled()
+
+    finishLogout()
+    await flushPromises()
+    expect(mockPush).toHaveBeenCalledWith({ name: 'Login' })
+  })
 })
 
 describe('Settings close account', () => {

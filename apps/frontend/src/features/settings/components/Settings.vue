@@ -53,8 +53,8 @@ onMounted(async () => {
   isLoading.value = false
 })
 
-function handleLogout() {
-  authStore.logout()
+async function handleLogout() {
+  await authStore.logout()
   router.push({ name: 'Login' })
 }
 
@@ -70,7 +70,7 @@ async function handleCloseAccount(confirmInput: string) {
   isClosingAccount.value = false
   showCloseAccountDialog.value = false
   if (result.success) {
-    authStore.logout()
+    await authStore.logout()
     router.push({ name: 'AccountDeleted' })
   }
 }

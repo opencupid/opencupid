@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { FastifyPluginAsync } from 'fastify'
 import { z } from 'zod'
 
@@ -46,7 +47,12 @@ const ListQuerySchema = BoundsQuerySchema.extend({
     .max(BROWSE_LIST_MAX_LIMIT)
     .default(BROWSE_LIST_DEFAULT_LIMIT),
   offset: z.coerce.number().int().min(0).default(0),
-  seed: z.string().min(1).max(BROWSE_LIST_SEED_MAX_LENGTH),
+  // Without a seed, every request is shuffled afresh (no stable paging).
+  seed: z
+    .string()
+    .min(1)
+    .max(BROWSE_LIST_SEED_MAX_LENGTH)
+    .default(() => randomUUID()),
   since: z.iso
     .datetime()
     .transform((value) => new Date(value))
@@ -124,7 +130,8 @@ const findProfileRoutes: FastifyPluginAsync = async (fastify) => {
    * @query {string} kinds - Comma-separated layer kinds. At least one required.
    * @query {number} [limit=24] - Page size (1–100)
    * @query {number} [offset=0] - Number of items to skip
-   * @query {string} seed - The client's per-visit shuffle seed; send the same one for every page
+   * @query {string} [seed] - The client's per-visit shuffle seed; send the same one for every page.
+   *   Omit it for a one-off shuffle (paging is then unstable)
    * @query {string} [since] - ISO datetime: only profiles created after it ("new since")
    * @returns {BrowseListResponse}
    */
