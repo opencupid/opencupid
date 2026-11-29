@@ -73,6 +73,7 @@ async function sendImageMessage(imageIds: string[]) {
   // from re-firing on the same set of ids.
   imageStore.$reset()
   if (result.success) {
+    tracker.track('image-message-sent', { count: imageIds.length })
     emit('message:sent', result.data!)
   }
 }
@@ -241,6 +242,7 @@ async function handleSendMessage() {
   isSending.value = false
   focusTextarea()
   if (result.success) {
+    tracker.track('text-message-sent')
     emit('message:sent', result.data!)
     content.value = '' // Clear the input after sending
     localStore.setMessageDraft(props.recipientProfile.id, '') // Clear the draft in local store

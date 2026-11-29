@@ -65,6 +65,7 @@ describe('SendMessageForm', () => {
     setActivePinia(createPinia())
     // Initialize localStorage
     localStorage.clear()
+    mockTrack.mockClear()
   })
 
   const mockRecipient: PublicProfile = {
@@ -335,7 +336,6 @@ describe('SendMessageForm', () => {
     }
 
     beforeEach(() => {
-      mockTrack.mockClear()
       apiPost.mockReset()
     })
 
@@ -496,6 +496,7 @@ describe('SendMessageForm', () => {
       expect((apiPost.mock.calls[0]![1] as FormData).get('file')).toBe(file)
       expect(sendMessage).toHaveBeenCalledWith(mockRecipient.id, '', ['ck2j6z1x30000a1b2c3d4e5f6'])
       expect(wrapper.emitted('message:sent')).toHaveLength(1)
+      expect(mockTrack).toHaveBeenCalledWith('image-message-sent', { count: 1 })
     })
 
     it('neither uploads nor sends a pasted image while the partner has not replied', async () => {
@@ -656,6 +657,18 @@ describe('SendMessageForm', () => {
       expect(store.editingMessageId).toBeNull()
     })
 
+    it('tracks a sent text message', async () => {
+      useLocalStore().setSendMode('enter')
+      const { wrapper, sendMessage } = mountEditForm()
+      sendMessage.mockResolvedValue({ success: true, data: { id: 'msg-2' } } as never)
+
+      await wrapper.find('textarea').setValue('hi there')
+      await press(wrapper, 'Enter')
+
+      expect(sendMessage).toHaveBeenCalledWith(mockRecipient.id, 'hi there')
+      expect(mockTrack).toHaveBeenCalledWith('text-message-sent')
+    })
+
     it('sending in edit mode saves the edit instead of sending a new message', async () => {
       useLocalStore().setSendMode('enter')
       const { wrapper, store, sendMessage, editMessage } = mountEditForm()
@@ -675,6 +688,8 @@ describe('SendMessageForm', () => {
       expect(textareaOf(wrapper).value).toBe('')
       // A successful save is not a conflict.
       expect(toastInfo).not.toHaveBeenCalled()
+      // Edits are not new sends.
+      expect(mockTrack).not.toHaveBeenCalled()
     })
 
     it('leaves edit mode without a request when the text is unchanged', async () => {

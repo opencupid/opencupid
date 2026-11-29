@@ -2,4 +2,4 @@
 '@opencupid/frontend': minor
 ---
 
-Track voice message sends and playbacks in Umami
+Track text, image and voice message sends and voice message playbacks in Umami
