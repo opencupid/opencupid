@@ -59,6 +59,42 @@ describe('router auth guard', () => {
     expect(router.currentRoute.value.query).toEqual({ bbox: '18.7068,47.2727,19.3736,47.7231' })
   })
 
+  it('keeps the email UTM tags when sending a signed-in user to the redirect', async () => {
+    authStore.isLoggedIn = true
+
+    await router.push({
+      name: 'MagicLink',
+      query: {
+        token: 'SPENT1',
+        redirect: '/browse/grid?bbox=18.7068,47.2727,19.3736,47.7231',
+        utm_source: 'notification',
+        utm_campaign: 'nearby_digest',
+      },
+    })
+
+    expect(router.currentRoute.value.name).toBe('BrowseGrid')
+    expect(router.currentRoute.value.query).toEqual({
+      bbox: '18.7068,47.2727,19.3736,47.7231',
+      utm_source: 'notification',
+      utm_campaign: 'nearby_digest',
+    })
+  })
+
+  it('keeps the UTM tags when a signed-in user without a redirect goes to Browse', async () => {
+    authStore.isLoggedIn = true
+
+    await router.push({
+      name: 'MagicLink',
+      query: { token: 'SPENT1', utm_source: 'notification', utm_campaign: 'nearby_digest' },
+    })
+
+    expect(router.currentRoute.value.name).toBe('Browse')
+    expect(router.currentRoute.value.query).toEqual({
+      utm_source: 'notification',
+      utm_campaign: 'nearby_digest',
+    })
+  })
+
   it('sends a signed-in user opening a login page without a usable redirect to Browse', async () => {
     authStore.isLoggedIn = true
 

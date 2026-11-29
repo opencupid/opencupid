@@ -3,7 +3,7 @@ import type { RouteRecordRaw } from 'vue-router'
 
 import { useAuthStore } from '@/features/auth/stores/authStore'
 import { bus } from '@/lib/bus'
-import { loginRedirect, loginRoute } from './loginRedirect'
+import { loginRedirect, loginRoute, utmQuery } from './loginRedirect'
 import { onboardingRedirect } from './onboardingGate'
 
 import OnboardingLayout from '@/features/app/views/OnboardingLayout.vue'
@@ -138,9 +138,14 @@ router.beforeEach(async (to) => {
   }
 
   // A signed-in user opening a login page (e.g. an emailed magic link that is
-  // already spent) still goes where the link points.
+  // already spent) still goes where the link points, keeping the email's UTM
+  // tags: the page they land on is the one Umami records for the visit.
   if (!to.meta.requiresAuth && authStore.isLoggedIn && to.name !== 'Unsubscribe') {
-    return loginRedirect(router, to.query.redirect) ?? { name: 'Browse' }
+    const target = loginRedirect(router, to.query.redirect)
+    const utm = utmQuery(to.query)
+    if (!target) return { name: 'Browse', query: utm }
+    const { path, query, hash } = router.resolve(target)
+    return { path, query: { ...query, ...utm }, hash }
   }
 
   return onboardingRedirect(to)
