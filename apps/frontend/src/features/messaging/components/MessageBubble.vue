@@ -6,6 +6,7 @@ import VoiceMessage from './VoiceMessage.vue'
 import ImageTag from '@/features/images/components/ImageTag.vue'
 import LocalizedTimeAgo from '@/features/shared/components/LocalizedTimeAgo.vue'
 import { renderMessage } from '@/lib/renderMessage'
+import { tracker } from '@/lib/umami'
 import IconEdit from '@/assets/icons/interface/pencil-2.svg'
 
 const props = defineProps<{
@@ -38,6 +39,7 @@ const isVoice = computed(
       v-if="isVoice"
       :attachment="message.attachment!"
       :is-mine="message.isMine"
+      @played="tracker.track('voice-message-played', { mine: message.isMine })"
     />
 
     <template v-else>

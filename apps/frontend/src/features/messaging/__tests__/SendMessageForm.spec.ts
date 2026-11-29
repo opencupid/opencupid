@@ -28,6 +28,9 @@ vi.mock('@/lib/api', () => ({
   safeApiCall: (fn: () => unknown) => fn(),
 }))
 
+const mockTrack = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/umami', () => ({ tracker: { track: mockTrack } }))
+
 vi.mock('extendable-media-recorder', () => ({
   MediaRecorder: vi.fn(),
   register: vi.fn(),
@@ -320,6 +323,52 @@ describe('SendMessageForm', () => {
 
     // Modal should be shown
     expect(modal.props('show')).toBe(true)
+  })
+
+  describe('voice message tracking', () => {
+    const sentResponse = {
+      data: {
+        success: true,
+        conversation: { conversationId: 'c1' },
+        message: { id: 'voice-1', conversationId: 'c1', content: '' },
+      },
+    }
+
+    beforeEach(() => {
+      mockTrack.mockClear()
+      apiPost.mockReset()
+    })
+
+    it('tracks a sent voice message', async () => {
+      apiPost.mockResolvedValue(sentResponse)
+      const wrapper = mountForm()
+      const voiceRecorder = wrapper.findComponent({ name: 'VoiceRecorder' })
+      await voiceRecorder.vm.$emit('recording:completed', new Blob(['a']), 4.6)
+      await flushPromises()
+
+      expect(mockTrack).toHaveBeenCalledWith('voice-message-sent', { duration: 5, maxed: false })
+    })
+
+    it('tracks a voice message sent from the max-duration confirm modal', async () => {
+      apiPost.mockResolvedValue(sentResponse)
+      const wrapper = mountForm()
+      const voiceRecorder = wrapper.findComponent({ name: 'VoiceRecorder' })
+      await voiceRecorder.vm.$emit('recording:maxed', new Blob(['a']), 120)
+      await wrapper.findComponent({ name: 'BModal' }).vm.$emit('ok', { preventDefault() {} })
+      await flushPromises()
+
+      expect(mockTrack).toHaveBeenCalledWith('voice-message-sent', { duration: 120, maxed: true })
+    })
+
+    it('does not track a voice message that failed to send', async () => {
+      apiPost.mockRejectedValue(new Error('network'))
+      const wrapper = mountForm()
+      const voiceRecorder = wrapper.findComponent({ name: 'VoiceRecorder' })
+      await voiceRecorder.vm.$emit('recording:completed', new Blob(['a']), 4)
+      await flushPromises()
+
+      expect(mockTrack).not.toHaveBeenCalled()
+    })
   })
 
   it('cleans up when confirm modal is cancelled', async () => {

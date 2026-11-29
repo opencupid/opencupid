@@ -17,6 +17,7 @@ vi.mock('../VoiceMessage.vue', () => ({
   default: {
     name: 'VoiceMessage',
     props: ['attachment', 'isMine'],
+    emits: ['played'],
     template: '<div class="voice-stub" />',
   },
 }))
@@ -33,6 +34,9 @@ vi.mock('@/features/images/components/ImageTag.vue', () => ({
 vi.mock('@/assets/icons/interface/pencil-2.svg', () => ({
   default: { template: '<span />' },
 }))
+
+const mockTrack = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/umami', () => ({ tracker: { track: mockTrack } }))
 
 import MessageBubble from '../MessageBubble.vue'
 import type { MessageDTO } from '@zod/messaging/messaging.dto'
@@ -182,6 +186,28 @@ describe('MessageBubble', () => {
     })
     expect(wrapper.find('.voice-stub').exists()).toBe(true)
     expect(wrapper.find('.message-text').exists()).toBe(false)
+  })
+
+  it('tracks voice message playback', async () => {
+    const wrapper = mount(MessageBubble, {
+      props: {
+        message: {
+          ...baseMessage,
+          isMine: true,
+          messageType: 'audio/voice',
+          attachment: {
+            id: 'att-1',
+            createdAt: new Date(),
+            url: '/audio.webm',
+            mimeType: 'audio/webm',
+            fileSize: 1024,
+            duration: 5,
+          },
+        },
+      },
+    })
+    await wrapper.findComponent({ name: 'VoiceMessage' }).vm.$emit('played')
+    expect(mockTrack).toHaveBeenCalledWith('voice-message-played', { mine: true })
   })
 
   describe('editing', () => {

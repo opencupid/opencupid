@@ -10,8 +10,14 @@ const props = defineProps<{
   isMine?: boolean
 }>()
 
+const emit = defineEmits<{
+  // First playback started in this player instance (resumes after pause don't count)
+  (e: 'played'): void
+}>()
+
 const audioRef = ref<HTMLAudioElement | null>(null)
 const isPlaying = ref(false)
+const hasPlayed = ref(false)
 const currentTime = ref(0)
 const audioDuration = ref(0)
 const isLoading = ref(true)
@@ -69,6 +75,10 @@ const togglePlayback = () => {
     audioRef.value.pause()
     isPlaying.value = false
   } else {
+    if (!hasPlayed.value) {
+      hasPlayed.value = true
+      emit('played')
+    }
     audioRef.value.play().catch((err) => {
       console.error('Failed to play audio:', err)
       error.value = 'Failed to play voice message'

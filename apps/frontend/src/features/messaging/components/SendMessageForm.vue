@@ -5,6 +5,7 @@ import type { BFormTextarea } from 'bootstrap-vue-next'
 import { useI18n } from 'vue-i18n'
 
 import { useLocalStore } from '@/store/localStore'
+import { tracker } from '@/lib/umami'
 
 import { type MessageDTO, type MessageAttachmentDTO } from '@zod/messaging/messaging.dto'
 import { type MessageRecipient } from '@zod/profile/profile.dto'
@@ -251,6 +252,7 @@ async function handleSendMessage() {
 async function handleVoiceRecordingCompleted(audioBlob: Blob, duration: number) {
   const result = await messageStore.sendVoiceMessage(props.recipientProfile.id, audioBlob, duration)
   if (result.success) {
+    tracker.track('voice-message-sent', { duration: Math.round(duration), maxed: false })
     emit('message:sent', result.data!)
   }
   isVoiceActive.value = false
@@ -273,6 +275,10 @@ async function handleVoiceConfirmSend() {
     pendingVoiceDuration.value
   )
   if (result.success) {
+    tracker.track('voice-message-sent', {
+      duration: Math.round(pendingVoiceDuration.value),
+      maxed: true,
+    })
     emit('message:sent', result.data!)
   }
   pendingVoiceBlob.value = null
