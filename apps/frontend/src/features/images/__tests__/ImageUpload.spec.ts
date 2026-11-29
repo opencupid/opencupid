@@ -81,7 +81,7 @@ describe('ImageUpload', () => {
       restore()
     }
 
-    it('shows the preview and uploads immediately', async () => {
+    it('shows the preview without confirm/cancel buttons and uploads immediately', async () => {
       let finish!: (v: { success: boolean }) => void
       const store = makeStubStore({
         upload: vi.fn().mockReturnValue(new Promise((r) => (finish = r))),
@@ -97,19 +97,23 @@ describe('ImageUpload', () => {
       expect((wrapper.vm as any).showModal).toBe(true)
       expect((wrapper.vm as any).isLoading).toBe(true)
       expect(wrapper.text()).not.toContain('profiles.image_upload.looks_good')
+      expect(wrapper.find('.preview-container').text()).not.toContain(
+        'profiles.image_upload.nevermind'
+      )
 
       finish({ success: true })
       await flushPromises()
       expect((wrapper.vm as any).showModal).toBe(false)
     })
 
-    it('keeps the confirm button when confirm is left at its default', async () => {
+    it('keeps the confirm and cancel buttons when confirm is left at its default', async () => {
       const wrapper = mount(ImageUpload, {
         props: { store: makeStubStore() },
         global: { stubs: modalStubs },
       })
       await pick(wrapper, new File(['a'], 'a.png', { type: 'image/png' }))
       expect(wrapper.text()).toContain('profiles.image_upload.looks_good')
+      expect(wrapper.find('.preview-container').text()).toContain('profiles.image_upload.nevermind')
     })
   })
 

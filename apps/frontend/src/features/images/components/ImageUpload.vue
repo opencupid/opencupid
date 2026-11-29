@@ -235,6 +235,7 @@ function onModalHidden() {
           {{ t('profiles.image_upload.looks_good') }}
         </BButton>
         <BButton
+          v-if="confirm"
           variant="link-secondary"
           @click.prevent="backFromPreview"
           class="link-secondary"
