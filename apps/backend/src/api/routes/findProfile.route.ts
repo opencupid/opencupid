@@ -47,6 +47,10 @@ const ListQuerySchema = BoundsQuerySchema.extend({
     .default(BROWSE_LIST_DEFAULT_LIMIT),
   offset: z.coerce.number().int().min(0).default(0),
   seed: z.string().min(1).max(BROWSE_LIST_SEED_MAX_LENGTH),
+  since: z.iso
+    .datetime()
+    .transform((value) => new Date(value))
+    .optional(),
 })
 
 const LeavesQuerySchema = z.object({
@@ -121,6 +125,7 @@ const findProfileRoutes: FastifyPluginAsync = async (fastify) => {
    * @query {number} [limit=24] - Page size (1–100)
    * @query {number} [offset=0] - Number of items to skip
    * @query {string} seed - The client's per-visit shuffle seed; send the same one for every page
+   * @query {string} [since] - ISO datetime: only profiles created after it ("new since")
    * @returns {BrowseListResponse}
    */
   fastify.get('/list', { onRequest: [fastify.authenticate] }, async (req, reply) => {
@@ -133,7 +138,7 @@ const findProfileRoutes: FastifyPluginAsync = async (fastify) => {
       return sendError(reply, 400, 'Missing or invalid query parameters')
     }
 
-    const { south, north, west, east, tagIds, kinds, limit, offset, seed } = parsed.data
+    const { south, north, west, east, tagIds, kinds, limit, offset, seed, since } = parsed.data
     const viewerId = req.session.profileId
     const ctx = mapperContext(req)
 
@@ -144,7 +149,8 @@ const findProfileRoutes: FastifyPluginAsync = async (fastify) => {
         tagIds,
         kinds,
         { limit, offset },
-        seed
+        seed,
+        since
       )
 
       const idsOf = (kind: ListRef['kind']) => refs.filter((r) => r.kind === kind).map((r) => r.id)

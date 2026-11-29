@@ -17,7 +17,7 @@ vi.mock('@/store/tagStore', () => ({
   useTagsStore: () => ({ fetchByIds: mockFetchByIds }),
 }))
 
-import { useGridUrlSync, formatBbox, parseBbox } from '../useGridUrlSync'
+import { useGridUrlSync, formatBbox, parseBbox, parseSince } from '../useGridUrlSync'
 import type { MapBounds } from '@/features/map/types/map.types'
 
 const szentendre: MapBounds = { south: 47.6, north: 47.74, west: 18.98, east: 19.18 }
@@ -37,8 +37,13 @@ function setup(
     selectedTags.value = tags
   })
   const fitBounds = vi.fn()
-  const { gridRoute } = useGridUrlSync({ bounds, selectedTags, setTags, fitBounds })
-  return { bounds, selectedTags, setTags, fitBounds, gridRoute }
+  const { gridRoute, since, clearSince } = useGridUrlSync({
+    bounds,
+    selectedTags,
+    setTags,
+    fitBounds,
+  })
+  return { bounds, selectedTags, setTags, fitBounds, gridRoute, since, clearSince }
 }
 
 describe('bbox helpers', () => {
@@ -52,6 +57,53 @@ describe('bbox helpers', () => {
     expect(parseBbox('a,b,c,d')).toBeNull()
     expect(parseBbox('19.18,47.6,18.98,47.74')).toBeNull()
     expect(parseBbox(undefined)).toBeNull()
+  })
+})
+
+describe('parseSince', () => {
+  it('normalizes a valid timestamp and rejects anything else', () => {
+    expect(parseSince('2026-11-03T10:00:00Z')).toBe('2026-11-03T10:00:00.000Z')
+    expect(parseSince('last week')).toBeNull()
+    expect(parseSince(undefined)).toBeNull()
+  })
+})
+
+describe('useGridUrlSync since', () => {
+  beforeEach(() => {
+    mockReplace.mockReset()
+  })
+
+  it('reads `since` from the grid URL and keeps it when the map moves', async () => {
+    const { since, bounds } = setup({
+      query: { bbox: formatBbox(szentendre), since: '2026-11-03T10:00:00.000Z' },
+    })
+    expect(since.value).toBe('2026-11-03T10:00:00.000Z')
+
+    bounds.value = budapest
+    await nextTick()
+    expect(mockReplace).toHaveBeenLastCalledWith({
+      name: 'BrowseGrid',
+      query: { bbox: formatBbox(budapest), since: '2026-11-03T10:00:00.000Z' },
+    })
+  })
+
+  it('clears `since` and keeps the rest of the grid URL', () => {
+    const { since, clearSince } = setup({
+      query: { bbox: formatBbox(szentendre), since: '2026-11-03T10:00:00.000Z' },
+    })
+
+    clearSince()
+
+    expect(mockReplace).toHaveBeenLastCalledWith({
+      name: 'BrowseGrid',
+      query: { bbox: formatBbox(szentendre) },
+    })
+    expect(since.value).toBeNull()
+  })
+
+  it('ignores `since` outside the grid route', () => {
+    const { since } = setup({ name: 'Browse', query: { since: '2026-11-03T10:00:00.000Z' } })
+    expect(since.value).toBeNull()
   })
 })
 

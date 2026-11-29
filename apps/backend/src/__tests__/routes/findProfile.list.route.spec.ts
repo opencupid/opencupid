@@ -144,9 +144,25 @@ describe('GET /list', () => {
       ['cabcdef01'],
       ['profile', 'post', 'event', 'community'],
       { limit: 24, offset: 0 },
-      'visit-seed'
+      'visit-seed',
+      undefined
     )
     expect(reply.payload).toEqual({ success: true, total: 0, hasMore: false, items: [] })
+  })
+
+  it('passes `since` to the browse list service as a date', async () => {
+    mockGetList.mockResolvedValue({ refs: [], total: 0 })
+
+    await call({ ...query, since: '2026-11-01T09:00:00.000Z' })
+
+    expect(mockGetList.mock.calls[0]![6]).toEqual(new Date('2026-11-01T09:00:00.000Z'))
+  })
+
+  it('returns 400 when `since` is not an ISO datetime', async () => {
+    await call({ ...query, since: 'last week' })
+
+    expect(reply.statusCode).toBe(400)
+    expect(mockGetList).not.toHaveBeenCalled()
   })
 
   it('hydrates each kind and keeps the ranked order of the refs', async () => {

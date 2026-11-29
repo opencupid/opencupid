@@ -17,11 +17,15 @@ export interface BrowseGridQuery {
   bounds: MapBounds
   tagIds: string[]
   kinds: UserContentKind[]
+  /** ISO timestamp: only profiles created after it ("new since"). */
+  since?: string | null
 }
 
 function querySignature(q: BrowseGridQuery): string {
   const { south, north, west, east } = q.bounds
-  return [south, north, west, east, [...q.tagIds].sort(), [...q.kinds].sort()].join('|')
+  return [south, north, west, east, [...q.tagIds].sort(), [...q.kinds].sort(), q.since ?? ''].join(
+    '|'
+  )
 }
 
 /**
@@ -31,7 +35,6 @@ function querySignature(q: BrowseGridQuery): string {
  */
 export const useBrowseGridStore = defineStore('browseGrid', () => {
   const items = ref<BrowseListItem[]>([])
-  const total = ref(0)
   const hasMore = ref(false)
   const isLoading = ref(false)
   const isLoadingMore = ref(false)
@@ -58,6 +61,7 @@ export const useBrowseGridStore = defineStore('browseGrid', () => {
           limit: BROWSE_LIST_DEFAULT_LIMIT,
           offset,
           seed,
+          since: q.since ?? undefined,
         },
         signal: controller.signal,
       })
@@ -72,14 +76,12 @@ export const useBrowseGridStore = defineStore('browseGrid', () => {
     currentQuery = query
     currentSignature = signature
     items.value = []
-    total.value = 0
     hasMore.value = false
     isLoading.value = true
     isLoadingMore.value = false
     try {
       const page = await fetchPage(0)
       items.value = page.items
-      total.value = page.total
       hasMore.value = page.hasMore
       isLoading.value = false
       return storeSuccess()
@@ -99,7 +101,6 @@ export const useBrowseGridStore = defineStore('browseGrid', () => {
     try {
       const page = await fetchPage(items.value.length)
       items.value = [...items.value, ...page.items]
-      total.value = page.total
       hasMore.value = page.hasMore
       isLoadingMore.value = false
       return storeSuccess()
@@ -124,13 +125,12 @@ export const useBrowseGridStore = defineStore('browseGrid', () => {
     currentQuery = null
     currentSignature = null
     items.value = []
-    total.value = 0
     hasMore.value = false
     isLoading.value = false
     isLoadingMore.value = false
   }
 
-  return { items, total, hasMore, isLoading, isLoadingMore, load, loadMore, refresh, reset }
+  return { items, hasMore, isLoading, isLoadingMore, load, loadMore, refresh, reset }
 })
 
 bus.on('auth:logout', () => {

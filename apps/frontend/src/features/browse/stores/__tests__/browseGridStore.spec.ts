@@ -72,13 +72,24 @@ describe('browseGridStore', () => {
         limit: 24,
         offset: 0,
         seed: expect.any(String),
+        since: undefined,
       },
       signal: expect.any(AbortSignal),
     })
     expect(store.items.map((i) => i.kind)).toEqual(['profile', 'profile'])
-    expect(store.total).toBe(30)
     expect(store.hasMore).toBe(true)
     expect(store.isLoading).toBe(false)
+  })
+
+  it('sends `since` and treats a different `since` as a new query', async () => {
+    mockGet.mockResolvedValue(page(['a'], 1, false))
+
+    await store.load({ ...query, since: '2026-11-03T10:00:00.000Z' })
+    expect(mockGet.mock.calls[0]![1].params.since).toBe('2026-11-03T10:00:00.000Z')
+
+    await store.load({ ...query, since: null })
+    expect(mockGet).toHaveBeenCalledTimes(2)
+    expect(mockGet.mock.calls[1]![1].params.since).toBeUndefined()
   })
 
   it('leaves out tagIds when no tags are selected', async () => {
@@ -197,6 +208,5 @@ describe('browseGridStore', () => {
     busHandlers['auth:logout']!()
 
     expect(store.items).toEqual([])
-    expect(store.total).toBe(0)
   })
 })

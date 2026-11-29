@@ -190,6 +190,67 @@ describe('BrowseListService', () => {
     expect((service as any).cache.size).toBe(1)
   })
 
+  describe('since (new people only)', () => {
+    const since = new Date('2026-11-01T00:00:00Z')
+    const withCreated =
+      (created: Record<string, string>) => async (_viewer: string, points: BoundedPoint[]) =>
+        new Map(
+          points.map((p) => [
+            p.id,
+            {
+              segment: 'new' as const,
+              distanceKm: 10,
+              ...(created[p.id] && { createdAt: new Date(created[p.id]!) }),
+            },
+          ])
+        )
+
+    it('lists only profiles created after `since`, and counts only them', async () => {
+      mockGetOrBuildPointsInBounds.mockResolvedValue({
+        points: [point('old'), point('new1'), point('new2'), point('exactly')],
+        indexVersion: 'v1',
+      })
+      mockLoadRankInputs.mockImplementation(
+        withCreated({
+          old: '2026-10-01T00:00:00Z',
+          new1: '2026-11-05T00:00:00Z',
+          new2: '2026-11-20T00:00:00Z',
+          exactly: '2026-11-01T00:00:00Z',
+        })
+      )
+
+      const result = await service.getList('viewer', bbox, [], ['profile'], firstPage, 's', since)
+
+      expect(ids(result).sort()).toEqual(['new1', 'new2'])
+      expect(result.total).toBe(2)
+    })
+
+    it('asks the index for profiles only, even when the viewer has the profile layer off', async () => {
+      mockGetOrBuildPointsInBounds.mockResolvedValue({
+        points: [point('new1')],
+        indexVersion: 'v1',
+      })
+      mockLoadRankInputs.mockImplementation(withCreated({ new1: '2026-11-05T00:00:00Z' }))
+
+      const result = await service.getList('viewer', bbox, [], ['post'], firstPage, 's', since)
+
+      expect(mockGetOrBuildPointsInBounds).toHaveBeenCalledWith('viewer', bbox, [], ['profile'])
+      expect(ids(result)).toEqual(['new1'])
+    })
+
+    it('lists everyone without `since`', async () => {
+      mockGetOrBuildPointsInBounds.mockResolvedValue({
+        points: [point('old'), point('new1')],
+        indexVersion: 'v1',
+      })
+      mockLoadRankInputs.mockImplementation(
+        withCreated({ old: '2026-10-01T00:00:00Z', new1: '2026-11-05T00:00:00Z' })
+      )
+
+      expect((await list()).total).toBe(2)
+    })
+  })
+
   it('returns an empty page without loading inputs when nothing is in view', async () => {
     mockGetOrBuildPointsInBounds.mockResolvedValue({ points: [], indexVersion: 'v1' })
 
