@@ -162,7 +162,10 @@ async function digestFor(
   if (!dryRun) {
     // A same-day rerun reuses the still-valid token, so the email that the
     // dispatcher dedups away and the one already delivered carry the same link.
-    const token = await UserService.getInstance().issueLoginToken(recipient.user, LOGIN_LINK_TTL_MS)
+    const token = await UserService.getInstance().issueLoginToken(
+      recipient.user.id,
+      LOGIN_LINK_TTL_MS
+    )
     const query = new URLSearchParams({ token, redirect: '/browse' })
     await notifierService.notifyLoadedUser(
       recipient.user,

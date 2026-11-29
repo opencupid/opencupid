@@ -164,10 +164,8 @@ describe('sendNearbyDigests', () => {
     await sendNearbyDigests({ runDate: '2026-11-23', now: NOW })
 
     expect(LOGIN_LINK_TTL_MS).toBe(72 * 60 * 60 * 1000)
-    expect(mockIssueLoginToken).toHaveBeenCalledWith(
-      { id: 'user-r', profile: { publicName: 'R' } },
-      LOGIN_LINK_TTL_MS
-    )
+    // By id: the service reads the current token, not the run's snapshot of the user.
+    expect(mockIssueLoginToken).toHaveBeenCalledWith('user-r', LOGIN_LINK_TTL_MS)
   })
 
   it('issues the login token before dispatching the email', async () => {

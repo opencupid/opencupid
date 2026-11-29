@@ -80,7 +80,7 @@ export class UserService {
 
     if (userExists) {
       const isNewUser = userExists.isRegistrationConfirmed === false
-      const token = await this.issueLoginToken(userExists, LOGIN_TOKEN_TTL_MS)
+      const token = await this.issueLoginToken(userExists.id, LOGIN_TOKEN_TTL_MS)
       return { user: userExists, isNewUser, token }
     }
 
@@ -103,21 +103,26 @@ export class UserService {
    * Login token for an existing user, valid for at least `ttlMs`. A still-valid
    * token is reused and never shortened, so a long-lived link already emailed
    * (e.g. in a digest) survives a later, shorter magic-link request.
+   *
+   * Reads the user's current token itself: a caller's copy of the row can be
+   * stale (a digest run loads every recipient up front), and acting on it would
+   * revive a token spent since or overwrite one emailed since.
    */
-  async issueLoginToken(
-    user: Pick<User, 'id' | 'loginToken' | 'loginTokenExp'>,
-    ttlMs: number
-  ): Promise<string> {
+  async issueLoginToken(userId: string, ttlMs: number): Promise<string> {
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { loginToken: true, loginTokenExp: true },
+    })
     const now = Date.now()
     const current =
-      user.loginToken && user.loginTokenExp && user.loginTokenExp.getTime() > now
+      user?.loginToken && user.loginTokenExp && user.loginTokenExp.getTime() > now
         ? { token: user.loginToken, exp: user.loginTokenExp.getTime() }
         : null
     const token = current?.token ?? this.generateLoginToken()
     // Skip issuing a new login token for blocked or deactivated users. updateMany
     // (vs update) treats a no-match filter as a no-op instead of throwing P2025.
     await prisma.user.updateMany({
-      where: { id: user.id, isBlocked: false, isActive: true },
+      where: { id: userId, isBlocked: false, isActive: true },
       data: {
         loginToken: token,
         loginTokenExp: new Date(Math.max(now + ttlMs, current?.exp ?? 0)),
