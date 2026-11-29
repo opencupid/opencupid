@@ -52,8 +52,7 @@
       "vue": "catalog:",
       "@vue/server-renderer": "catalog:",
       "vite-plugin-vue-mcp": "0.3.2",
-      "vite-plugin-vue-mcp>@modelcontextprotocol/sdk": "1.22.0",
-      "zod-to-json-schema": "3.24.5",
+      "vite-plugin-vue-mcp>@modelcontextprotocol/sdk": "1.32.2",
       "@lingual/i18n-check>glob": "^14.0.2"
     },
     "peerDependencyRules": {
