@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from '@playwright/test'
-import { BASE_URL, TILE_HOST } from './env'
+import { BASE_URL, PHOTON_HOST, TILE_HOST } from './env'
+import { fulfillPhoton } from './stubs/geocoder'
 import { storageStatePath, type SessionPersona } from './personas'
 import { allowedConsoleErrors } from './allowed-console'
 import { nextClientIp } from './auth'
@@ -10,14 +11,20 @@ const TILE_PNG = Buffer.from(
   'base64'
 )
 
-type ExpectedApiError = { status: number; path: string }
+/** `required` errors must happen; the others are only tolerated. */
+type ExpectedApiError = { status: number; path: string; required: boolean }
 
 type Fixtures = {
   /** Who the test is logged in as; `null` runs logged out. */
   persona: SessionPersona | null
   expectedApiErrors: ExpectedApiError[]
-  /** Declare an /api error response the test provokes on purpose. */
+  /** Declare an error response the test provokes (or a known bug causes); it must happen. */
   expectApiError: (status: number, path: string) => void
+  /**
+   * Tolerate an error response a known bug causes only some of the time (a
+   * race). Cite the issue: nothing flags this exemption once the bug is fixed.
+   */
+  allowApiError: (status: number, path: string) => void
   /** Fails the test on page errors, console errors and unexpected HTTP errors. */
   healthChecks: void
 }
@@ -32,8 +39,8 @@ export const test = base.extend<Fixtures>({
   context: async ({ context }, use) => {
     // Its own rate-limit bucket on the backend, see nextClientIp().
     await context.setExtraHTTPHeaders({ 'X-Forwarded-For': nextClientIp() })
-    // Only the app under test is reachable: tiles get a stub, any other
-    // third party (analytics, Sentry, geocoders) an empty response.
+    // Only the app under test is reachable: tiles and the geocoder get stubs,
+    // any other third party (analytics, Sentry) an empty response.
     await context.route(
       (url) => url.origin !== BASE_URL,
       (route) => {
@@ -41,6 +48,7 @@ export const test = base.extend<Fixtures>({
         if (url.startsWith(TILE_HOST)) {
           return route.fulfill({ contentType: 'image/png', body: TILE_PNG })
         }
+        if (url.startsWith(PHOTON_HOST)) return fulfillPhoton(route)
         return route.fulfill({ status: 204 })
       }
     )
@@ -53,7 +61,13 @@ export const test = base.extend<Fixtures>({
 
   expectApiError: async ({ expectedApiErrors }, use) => {
     await use((status, path) => {
-      expectedApiErrors.push({ status, path })
+      expectedApiErrors.push({ status, path, required: true })
+    })
+  },
+
+  allowApiError: async ({ expectedApiErrors }, use) => {
+    await use((status, path) => {
+      expectedApiErrors.push({ status, path, required: false })
     })
   },
 
@@ -61,6 +75,10 @@ export const test = base.extend<Fixtures>({
     async ({ page, expectedApiErrors }, use) => {
       const problems = watchPage(page, expectedApiErrors)
       await use()
+      // A declared error that no longer happens (say, the bug got fixed) must
+      // not linger as a stale exemption.
+      for (const e of expectedApiErrors.filter((e) => e.required))
+        problems.push(`expected http ${e.status} on ${e.path} did not happen`)
       expect(problems, 'page errors, console errors or unexpected HTTP errors').toEqual([])
     },
     { auto: true },
@@ -86,8 +104,12 @@ function watchPage(page: Page, expected: ExpectedApiError[]): string[] {
     const url = new URL(res.url())
     if (url.origin !== BASE_URL || res.status() < 400) return
     const i = expected.findIndex((e) => e.status === res.status() && url.pathname.includes(e.path))
-    if (i >= 0) expected.splice(i, 1)
-    else problems.push(`http ${res.status()}: ${res.request().method()} ${url.pathname}`)
+    if (i < 0) {
+      problems.push(`http ${res.status()}: ${res.request().method()} ${url.pathname}`)
+      return
+    }
+    // A required error is used up by its first occurrence; a tolerated one stays.
+    if (expected[i]!.required) expected.splice(i, 1)
   })
 
   page.on('requestfailed', (req) => {

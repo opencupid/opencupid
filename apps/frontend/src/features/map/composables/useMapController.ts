@@ -295,6 +295,17 @@ export function useMapController(
     }
   }
 
+  /**
+   * Names the marker for assistive tech: Leaflet makes keyboard markers
+   * role="button" but leaves them unnamed, and the icon HTML is shared
+   * between markers (iconCache), so the name goes on the marker element
+   * (which DivIcon keeps across setIcon).
+   */
+  function labelPoiMarker(m: LMarker, item: MapPoi): void {
+    const label = item.kind === 'profile' ? item.publicName : item.postContent || item.publicName
+    m.getElement()?.setAttribute('aria-label', label)
+  }
+
   function createPoiMarker(item: MapPoi): LMarker {
     if (!markerConfig) throw new Error('markerConfig must be set before createPoiMarker')
     const { resolveIcon, resolvePopup, fetchPopupData } = markerConfig
@@ -304,6 +315,7 @@ export function useMapController(
       keyboard: true,
     })
 
+    m.on('add', () => labelPoiMarker(m, item))
     m.on('click', () => emit('item:select', String(item.id)))
 
     if (resolvePopup && supportsHover()) {

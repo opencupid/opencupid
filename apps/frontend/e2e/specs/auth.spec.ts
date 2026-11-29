@@ -67,7 +67,18 @@ test.describe('logged in', () => {
   // the shared persona session.
   test.use({ persona: null })
 
-  test('logging out revokes the session', async ({ page, request }) => {
+  test('logging out revokes the session', async ({ page, request, allowApiError }) => {
+    // Known bug #1785: the kept-alive map keeps fetching after logout (racy,
+    // so tolerated rather than expected; the refresh is its knock-on).
+    // #1787 unmounts the shell on auth:logout, but a gap remains: logout()
+    // awaits POST /auth/logout before emitting auth:logout, and the response
+    // clears the session cookie on arrival. A debounced viewport fetch that
+    // fires in between goes out without a session (seen 2/10 under parallel
+    // load). Follow-up fix: unmount the shell, or cancel the map's pending
+    // fetches, before sending the logout request; then drop these lines.
+    allowApiError(401, '/api/find/clusters')
+    allowApiError(401, '/api/content/bounds')
+    allowApiError(401, '/api/auth/refresh')
     const { email } = personas.logout
     await loginViaApi(page.request, email)
     const session = (await page.context().cookies()).find((c) => c.name === '__session')!

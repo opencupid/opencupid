@@ -8,6 +8,7 @@ import path from 'node:path'
  */
 export const personas = {
   social: { email: 'social@e2e.test', session: true },
+  dating: { email: 'dating@e2e.test', session: true },
   loginForm: { email: 'login-form@e2e.test', session: false },
   loginDeepLink: { email: 'login-deeplink@e2e.test', session: false },
   loginUsedLink: { email: 'login-usedlink@e2e.test', session: false },

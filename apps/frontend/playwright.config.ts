@@ -1,6 +1,6 @@
 import process from 'node:process'
 import { defineConfig, devices } from '@playwright/test'
-import { BACKEND_PORT, BASE_URL, FRONTEND_PORT, stackEnv } from './e2e/env'
+import { BACKEND_PORT, BASE_URL, FRONTEND_PORT, GEOIP_STUB_PORT, stackEnv } from './e2e/env'
 
 // See apps/frontend/e2e/README.md for how the e2e stack is put together.
 export default defineConfig({
@@ -40,6 +40,13 @@ export default defineConfig({
   // against a freshly reset app_e2e database. E2E_REUSE_STACK=1 reuses a stack
   // already running on these ports (never the dev servers, which use others).
   webServer: [
+    {
+      name: 'geoip-stub',
+      command: 'node e2e/stubs/geoip-server.mjs',
+      port: GEOIP_STUB_PORT,
+      env: stackEnv,
+      reuseExistingServer: !!process.env.E2E_REUSE_STACK,
+    },
     {
       name: 'backend',
       command: 'pnpm --filter backend build && pnpm --filter backend e2e:serve',
