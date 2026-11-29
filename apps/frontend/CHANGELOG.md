@@ -1,5 +1,16 @@
 # frontend
 
+## 0.103.1
+
+### Patch Changes
+
+- 35ba8e8: Map markers get an accessible name (the person's name or the post, event or community text); e2e specs for onboarding, map and grid (#1779)
+- 5a7508b: Logging out now revokes the session on the server (#1781)
+- 097023d: Magic-link page: say plainly when a login link was already used, label the error button "Request new link", and drop the redundant top-left back chevron
+- 3564818: Unmount the app shell when the session ends, so the browse map stops fetching after logout (#1785)
+- e1d9ae4: Rebuild the frontend e2e suite foundation: production-build test stack, seeded personas, auth specs and a CI smoke job; low-complexity captcha challenges in NODE_ENV=test (#1779)
+- 3564818: Drop a pending map viewport fetch when the browse map unmounts (#1785)
+
 ## 0.103.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # backend
 
+## 0.103.1
+
+### Patch Changes
+
+- 43c337a: `/find/list` no longer requires a shuffle seed, so the onboarding match preview loads real matches again (#1783)
+- e1d9ae4: Rebuild the frontend e2e suite foundation: production-build test stack, seeded personas, auth specs and a CI smoke job; low-complexity captcha challenges in NODE_ENV=test (#1779)
+
 ## 0.103.0
 
 ### Minor Changes
