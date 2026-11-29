@@ -71,7 +71,6 @@ function onHidden() {
           type="text"
           class="form-control"
           autocomplete="off"
-          :placeholder="userIdentifier ?? ''"
           @keydown.enter.prevent="emitConfirm"
         />
       </div>
