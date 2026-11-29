@@ -5,6 +5,14 @@ import voiceRecordingEndUrl from '@/assets/audio/voice-recording-end.mp3'
 
 export type RecordingState = 'idle' | 'recording' | 'paused' | 'completed' | 'error'
 
+/** Translation key suffix under messaging.voice.errors. */
+export type RecordingError =
+  | 'not_supported'
+  | 'permission_denied'
+  | 'mic_not_found'
+  | 'mic_access_failed'
+  | 'recording_failed'
+
 // Register the WAV encoder once (idempotent — the library ignores duplicate registrations)
 let encoderRegistered = false
 async function ensureEncoder() {
@@ -13,15 +21,18 @@ async function ensureEncoder() {
   encoderRegistered = true
 }
 
+/** Seconds before max duration during which a warning beep plays every second. */
+export const WARNING_SECONDS = 5
+
 const endBeep = new Audio(voiceRecordingEndUrl)
+endBeep.volume = 0.3
 
 export function useVoiceRecorder(maxDuration: number) {
   const isSupported = ref(false)
   const state = ref<RecordingState>('idle')
   const duration = ref(0)
   const audioBlob = ref<Blob | null>(null)
-  const error = ref<string | null>(null)
-  const permissionDenied = ref(false)
+  const error = ref<RecordingError | null>(null)
   const micNotFound = ref(false)
   const stoppedAtMax = ref(false)
 
@@ -42,14 +53,13 @@ export function useVoiceRecorder(maxDuration: number) {
   // Request microphone permission and start recording
   const startRecording = async () => {
     if (!checkSupport()) {
-      error.value = 'Voice recording not supported in this browser'
+      error.value = 'not_supported'
       state.value = 'error'
       return false
     }
 
     try {
       error.value = null
-      permissionDenied.value = false
       duration.value = 0
       dataChunks = []
       cancelled = false
@@ -97,7 +107,7 @@ export function useVoiceRecorder(maxDuration: number) {
       // Handle errors
       recorder.onerror = () => {
         console.error('[VoiceRecorder] error')
-        error.value = 'Recording failed'
+        error.value = 'recording_failed'
         state.value = 'error'
         stopRecording()
       }
@@ -113,14 +123,12 @@ export function useVoiceRecorder(maxDuration: number) {
       console.error('Failed to start recording:', err)
 
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        error.value =
-          'Microphone permission denied. Please allow microphone access to record voice messages.'
-        permissionDenied.value = true
+        error.value = 'permission_denied'
       } else if (err.name === 'NotFoundError') {
-        error.value = 'No microphone found. Please check your audio input device.'
+        error.value = 'mic_not_found'
         micNotFound.value = true
       } else {
-        error.value = 'Failed to access microphone'
+        error.value = 'mic_access_failed'
       }
 
       state.value = 'error'
@@ -159,8 +167,10 @@ export function useVoiceRecorder(maxDuration: number) {
     durationTimer = window.setInterval(() => {
       duration.value += 1
 
-      // Play warning beep 5 seconds before max duration
-      if (duration.value === maxDuration - 5) {
+      // Count down the last seconds before auto-stop with one beep per second
+      const remaining = maxDuration - duration.value
+      if (remaining > 0 && remaining <= WARNING_SECONDS) {
+        endBeep.currentTime = 0
         endBeep.play().catch(() => {})
       }
 
@@ -211,7 +221,6 @@ export function useVoiceRecorder(maxDuration: number) {
     duration: readonly(duration),
     audioBlob: readonly(audioBlob),
     error: readonly(error),
-    permissionDenied: readonly(permissionDenied),
     micNotFound: readonly(micNotFound),
     stoppedAtMax: readonly(stoppedAtMax),
 

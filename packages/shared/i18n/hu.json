@@ -279,15 +279,18 @@
     "unhide_hint": "Beszélgetés megjelenítése",
     "unknown_sender": "Valaki",
     "voice": {
-      "cancel": "Mégse",
       "confirm_cancel_button": "Mégsem",
       "confirm_send_button": "Küldés",
       "confirm_send_title": "Elküldöd?",
-      "max_duration": "Max. {duration}mp",
-      "record": "Felvétel",
-      "record_again": "Újra felvétel",
+      "discard": "Felvétel törlése",
+      "errors": {
+        "mic_access_failed": "Nem sikerült hozzáférni a mikrofonhoz.",
+        "mic_not_found": "Nem található mikrofon. Ellenőrizd a hangbemeneti eszközt.",
+        "not_supported": "Ez a böngésző nem támogatja a hangfelvételt.",
+        "permission_denied": "A mikrofon használata le van tiltva. Engedélyezd a böngészőben a hangüzenetek felvételéhez.",
+        "recording_failed": "A felvétel nem sikerült."
+      },
       "start_recording": "Hangüzenet",
-      "stop_recording": "Felvétel leállítása",
       "voice_message_notification": "hangüzenetet küldött",
       "voice_message_preview": "Hangüzenet"
     }
