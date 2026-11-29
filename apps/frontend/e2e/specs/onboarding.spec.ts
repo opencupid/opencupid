@@ -104,10 +104,7 @@ test('skipping the photo asks for confirmation first', async ({ page }) => {
   await expect(page.getByRole('checkbox', { name: 'Dating mode ON?' })).toBeVisible()
 })
 
-test('turning dating mode on walks through the dating steps', async ({ page, expectApiError }) => {
-  // Known bug #1783: the match preview on the recap page omits `seed`.
-  expectApiError(400, '/api/find/list')
-
+test('turning dating mode on walks through the dating steps', async ({ page }) => {
   await completeSocialBasics(page, 'Dora')
   await next(page).click()
   await page.getByRole('button', { name: 'Continue without a photo' }).click()
