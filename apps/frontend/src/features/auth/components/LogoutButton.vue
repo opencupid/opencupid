@@ -9,8 +9,8 @@ const auth = useAuthStore()
 const router = useRouter()
 const { t } = useI18n()
 
-function handleClick() {
-  auth.logout() // Clear the authentication state
+async function handleClick() {
+  await auth.logout() // Clear the authentication state
   router.push({ name: 'Login' }) // Redirect to the login page
 }
 
