@@ -8,6 +8,7 @@
     "build:ssr": "vite build",
     "start": "node dist/api.js",
     "start:worker": "node dist/worker.js",
+    "e2e:serve": "node prisma/seed/e2e-guard.js && prisma migrate reset --force && node prisma/seed/index.js && node prisma/seed/e2e.js && node dist/api.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate  dev",
     "prisma:seed": "prisma db seed",

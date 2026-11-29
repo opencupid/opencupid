@@ -4,6 +4,7 @@ import js from '@eslint/js'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 import pluginVue from 'eslint-plugin-vue'
+import playwright from 'eslint-plugin-playwright'
 import { defineConfig } from 'eslint/config'
 
 // Ensure TypeScript parser resolves tsconfig relative to this config file
@@ -22,7 +23,17 @@ const customTsConfig = [
 ]
 
 export default defineConfig([
-  { ignores: ['dist/**', 'dev-dist/**', 'node_modules/**', 'config.template.js', 'coverage/**'] },
+  {
+    ignores: [
+      'dist/**',
+      'dev-dist/**',
+      'node_modules/**',
+      'config.template.js',
+      'coverage/**',
+      'e2e/.tmp/**',
+      'e2e/.auth/**',
+    ],
+  },
   { files: ['**/*.{js,mjs,cjs,ts,mts,cts,vue}'], plugins: { js }, extends: ['js/recommended'] },
   { files: ['**/*.{js,mjs,cjs,ts,mts,cts,vue}'], languageOptions: { globals: globals.browser } },
   ...customTsConfig,
@@ -38,6 +49,19 @@ export default defineConfig([
       'vue/multi-word-component-names': 'off',
       'no-undef': 'off',
       'no-prototype-builtins': 'off',
+    },
+  },
+  {
+    ...playwright.configs['flat/recommended'],
+    files: ['e2e/**/*.ts'],
+    rules: {
+      ...playwright.configs['flat/recommended'].rules,
+      // See the selector and waiting rules in e2e/README.md.
+      'playwright/no-wait-for-timeout': 'error',
+      'playwright/no-force-option': 'error',
+      'playwright/prefer-web-first-assertions': 'error',
+      'playwright/no-raw-locators': 'error',
+      'playwright/expect-expect': ['warn', { assertFunctionNames: ['loginViaApi'] }],
     },
   },
 ])

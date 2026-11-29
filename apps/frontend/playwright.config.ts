@@ -1,125 +1,61 @@
 import process from 'node:process'
 import { defineConfig, devices } from '@playwright/test'
+import { BACKEND_PORT, BASE_URL, FRONTEND_PORT, stackEnv } from './e2e/env'
 
-/**
- * Read environment variables from file.
- * https://github.com/motdotla/dotenv
- */
-// require('dotenv').config();
-
-/**
- * See https://playwright.dev/docs/test-configuration.
- */
+// See apps/frontend/e2e/README.md for how the e2e stack is put together.
 export default defineConfig({
   testDir: './e2e',
-  /* Maximum time one test can run for. */
-  timeout: 30 * 1000,
-  expect: {
-    /**
-     * Maximum time expect() should wait for the condition to be met.
-     * For example in `await expect(locator).toHaveText();`
-     */
-    timeout: 5000,
-  },
-  /* Fail the build on CI if you accidentally left test.only in the source code. */
+  outputDir: './e2e/.tmp/test-results',
+  timeout: 30_000,
+  expect: { timeout: 5_000 },
   forbidOnly: !!process.env.CI,
-  /* Retry on CI only */
-  retries: process.env.CI ? 2 : 0,
-  /* Opt out of parallel tests on CI. */
-  workers: process.env.CI ? 1 : undefined,
-  /* Reporter to use. See https://playwright.dev/docs/test-reporters */
-  reporter: 'html',
-  /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
+  retries: process.env.CI ? 1 : 0,
+  // The suite shares one seeded database; specs keep to their own personas
+  // and data, so they can run in parallel.
+  fullyParallel: true,
+  reporter: process.env.CI
+    ? [['failures'], ['html', { open: 'never', outputFolder: 'e2e/.tmp/report' }], ['github']]
+    : [['list'], ['html', { open: 'never', outputFolder: 'e2e/.tmp/report' }]],
+
   use: {
-    ignoreHTTPSErrors: true,
-    /* Maximum time each action such as `click()` can take. Defaults to 0 (no limit). */
-    actionTimeout: 0,
-    /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: process.env.CI ? 'http://localhost:4173' : 'https://localhost:5173',
-
-    /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
-    trace: 'on-first-retry',
-
-    headless: true,
+    baseURL: BASE_URL,
+    locale: 'en-US',
+    timezoneId: 'Europe/Berlin',
+    trace: 'retain-on-failure-and-retries',
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
   },
 
-  /* Configure projects for major browsers */
   projects: [
+    { name: 'setup', testMatch: /auth\.setup\.ts/ },
     {
-      name: 'setup',
-      testMatch: /auth\.setup\.ts/,
-      timeout: 180000,
-    },
-    {
-      name: 'chromium',
-      use: {
-        ...devices['Desktop Chrome'],
-        storageState: 'e2e/.auth/user.json',
-      },
+      name: 'desktop',
+      testDir: './e2e/specs',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
       dependencies: ['setup'],
-      testIgnore: [/auth\.setup\.ts/, /login\.spec\.ts/, /registration\.spec\.ts/],
     },
-    {
-      name: 'chromium-noauth',
-      use: {
-        ...devices['Desktop Chrome'],
-      },
-      testMatch: [/login\.spec\.ts/, /registration\.spec\.ts/],
-    },
-    // {
-    //   name: 'firefox',
-    //   use: {
-    //     ...devices['Desktop Firefox'],
-    //   },
-    // },
-    // {
-    //   name: 'webkit',
-    //   use: {
-    //     ...devices['Desktop Safari'],
-    //   },
-    // },
-
-    /* Test against mobile viewports. */
-    // {
-    //   name: 'Mobile Chrome',
-    //   use: {
-    //     ...devices['Pixel 5'],
-    //   },
-    // },
-    // {
-    //   name: 'Mobile Safari',
-    //   use: {
-    //     ...devices['iPhone 12'],
-    //   },
-    // },
-
-    /* Test against branded browsers. */
-    // {
-    //   name: 'Microsoft Edge',
-    //   use: {
-    //     channel: 'msedge',
-    //   },
-    // },
-    // {
-    //   name: 'Google Chrome',
-    //   use: {
-    //     channel: 'chrome',
-    //   },
-    // },
   ],
 
-  /* Folder for test artifacts such as screenshots, videos, traces, etc. */
-  // outputDir: 'test-results/',
-
-  /* Run your local dev server before starting the tests */
-  webServer: {
-    /**
-     * Use the dev server by default for faster feedback loop.
-     * Use the preview server on CI for more realistic testing.
-     * Playwright will re-use the local server if there is already a dev-server running.
-     */
-    command: process.env.CI ? 'npm run preview' : 'npm run dev',
-    port: process.env.CI ? 4173 : 5173,
-    reuseExistingServer: !process.env.CI,
-  },
+  // The stack under test: production frontend build + backend in NODE_ENV=test
+  // against a freshly reset app_e2e database. E2E_REUSE_STACK=1 reuses a stack
+  // already running on these ports (never the dev servers, which use others).
+  webServer: [
+    {
+      name: 'backend',
+      command: 'pnpm --filter backend build && pnpm --filter backend e2e:serve',
+      url: `http://localhost:${BACKEND_PORT}/api/app/version`,
+      env: stackEnv,
+      timeout: 240_000,
+      reuseExistingServer: !!process.env.E2E_REUSE_STACK,
+      stdout: 'pipe',
+    },
+    {
+      name: 'frontend',
+      command: `pnpm build-only && pnpm exec vite preview --port ${FRONTEND_PORT} --strictPort`,
+      url: BASE_URL,
+      env: stackEnv,
+      timeout: 300_000,
+      reuseExistingServer: !!process.env.E2E_REUSE_STACK,
+    },
+  ],
 })
