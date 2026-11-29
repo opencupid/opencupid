@@ -3,7 +3,7 @@ import type { RouteRecordRaw } from 'vue-router'
 
 import { useAuthStore } from '@/features/auth/stores/authStore'
 import { bus } from '@/lib/bus'
-import { loginRoute } from './loginRedirect'
+import { loginRedirect, loginRoute } from './loginRedirect'
 import { onboardingRedirect } from './onboardingGate'
 
 import OnboardingLayout from '@/features/app/views/OnboardingLayout.vue'
@@ -137,8 +137,10 @@ router.beforeEach(async (to) => {
     return loginRoute(to)
   }
 
+  // A signed-in user opening a login page (e.g. an emailed magic link that is
+  // already spent) still goes where the link points.
   if (!to.meta.requiresAuth && authStore.isLoggedIn && to.name !== 'Unsubscribe') {
-    return { name: 'Browse' }
+    return loginRedirect(router, to.query.redirect) ?? { name: 'Browse' }
   }
 
   return onboardingRedirect(to)

@@ -44,12 +44,25 @@ export function boundingBox(lat: number, lon: number, km: number) {
   }
 }
 
+/**
+ * The browse grid showing the digest's area: `/browse/grid?bbox=w,s,e,n` in
+ * the grid's format (useGridUrlSync.formatBbox), so the map opens on it.
+ */
+export function gridPath(lat: number, lon: number): string {
+  const { lat: la, lon: lo } = boundingBox(lat, lon, RADIUS_KM)
+  const bbox = [lo.gte, la.gte, lo.lte, la.lte].map((n) => n.toFixed(4)).join(',')
+  // Plain commas, as the grid writes them; the outer link encodes the path once.
+  return `/browse/grid?bbox=${bbox}`
+}
+
 async function findDormantRecipients(now: Date, profileIds?: string[]) {
   const profiles = await prisma.profile.findMany({
     where: {
       ...(profileIds ? { id: { in: profileIds } } : {}),
       isActive: true,
       isOnboarded: true,
+      // The email points at the browse grid, which needs the social side on.
+      isSocialActive: true,
       lat: { not: null },
       lon: { not: null },
       AND: [
@@ -166,7 +179,7 @@ async function digestFor(
       recipient.user.id,
       LOGIN_LINK_TTL_MS
     )
-    const query = new URLSearchParams({ token, redirect: '/browse' })
+    const query = new URLSearchParams({ token, redirect: gridPath(recipient.lat, recipient.lon) })
     await notifierService.notifyLoadedUser(
       recipient.user,
       'nearby_digest',

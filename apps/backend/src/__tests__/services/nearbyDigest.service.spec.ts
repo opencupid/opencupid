@@ -22,6 +22,7 @@ vi.mock('@/db/includes/blocklistWhereClause', () => ({
 
 import {
   boundingBox,
+  gridPath,
   referenceTime,
   sendNearbyDigests,
   sendsThisSpell,
@@ -77,6 +78,14 @@ describe('pure helpers', () => {
     expect(sendsThisSpell(new Date('2026-11-20T00:00:00Z'), [after, before])).toBe(0)
   })
 
+  it('gridPath opens the browse grid on the 25 km box in the grid bbox format', () => {
+    const box = boundingBox(BUDAPEST.lat, BUDAPEST.lon, 25)
+    const bbox = [box.lon.gte, box.lat.gte, box.lon.lte, box.lat.lte]
+      .map((n) => n.toFixed(4))
+      .join(',')
+    expect(gridPath(BUDAPEST.lat, BUDAPEST.lon)).toBe(`/browse/grid?bbox=${bbox}`)
+  })
+
   it('boundingBox contains every point within the distance', () => {
     const box = boundingBox(BUDAPEST.lat, BUDAPEST.lon, 25)
     const east = BUDAPEST.lon + 25 / (111.2 * Math.cos((BUDAPEST.lat * Math.PI) / 180))
@@ -98,6 +107,7 @@ describe('sendNearbyDigests', () => {
     const { where, include } = mockPrisma.profile.findMany.mock.calls[0][0]
     const cutoff = new Date(NOW.getTime() - DORMANT_DAYS * 24 * 60 * 60 * 1000)
     expect(where.activitySummary).toEqual({ lastSeenAt: { lt: cutoff } })
+    expect(where.isSocialActive).toBe(true)
     expect(where.AND).toContainEqual(REMINDERS_GRANTED)
     expect(include.nearbySignupNotifications.take).toBe(MAX_SENDS_PER_SPELL)
     expect(include.user.include.emailPreferences).toEqual({
@@ -138,6 +148,18 @@ describe('sendNearbyDigests', () => {
     expect(where.lon).toEqual(boundingBox(BUDAPEST.lat, BUDAPEST.lon, 25).lon)
   })
 
+  it('encodes the grid deep link once, with no encoded characters in the path', async () => {
+    mockRun([recipient()], [neighbour('a', 1), neighbour('b', 1), neighbour('c', 1)])
+    await sendNearbyDigests({ runDate: '2026-11-23', now: NOW })
+
+    const { path } = mockNotifyLoadedUser.mock.calls[0][2]
+    const [pathname, search] = path.split('?')
+    // Traefik rejects encoded characters in the path (#1726); the query is not checked.
+    expect(pathname).toBe('/magic-link')
+    expect(search).not.toContain('%25')
+    expect(new URLSearchParams(search).get('redirect')).toBe(gridPath(BUDAPEST.lat, BUDAPEST.lon))
+  })
+
   it('emails and logs a recipient with at least 3 new people within 25 km', async () => {
     mockRun(
       [recipient()],
@@ -150,7 +172,13 @@ describe('sendNearbyDigests', () => {
     expect(mockNotifyLoadedUser).toHaveBeenCalledWith(
       { id: 'user-r', profile: { publicName: 'R' } },
       'nearby_digest',
-      { path: '/magic-link?token=TOKEN1&redirect=%2Fbrowse', count: 3 },
+      {
+        path: `/magic-link?${new URLSearchParams({
+          token: 'TOKEN1',
+          redirect: gridPath(BUDAPEST.lat, BUDAPEST.lon),
+        })}`,
+        count: 3,
+      },
       { dedupSuffix: '2026-11-23' }
     )
     expect(mockPrisma.nearbySignupNotification.create).toHaveBeenCalledWith({
