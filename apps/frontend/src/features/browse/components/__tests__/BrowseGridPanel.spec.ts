@@ -45,7 +45,6 @@ function mountPanel(props: Record<string, unknown> = {}) {
     props: {
       areaName: null,
       items: [profile('p1'), profile('p2')],
-      total: 30,
       hasMore: true,
       isLoading: false,
       isLoadingMore: false,
@@ -83,10 +82,37 @@ describe('BrowseGridPanel', () => {
     expect(wrapper.emitted('place:select')).toEqual([[place]])
   })
 
-  it('renders a card per item and the result count', () => {
+  it('renders a card per item, without a result count', () => {
     const wrapper = mountPanel()
     expect(wrapper.findAll('.grid-card-stub')).toHaveLength(2)
-    expect(wrapper.text()).toContain('profiles.browse.grid.results_count:{"count":30}')
+    expect(wrapper.text()).not.toContain('results_count')
+  })
+
+  describe('new since', () => {
+    const since = '2026-11-03T10:00:00.000Z'
+
+    it('offers to show everyone', async () => {
+      const wrapper = mountPanel({ since })
+
+      expect(wrapper.find('.since-summary').text()).toBe('profiles.browse.grid.since_clear')
+      await wrapper.find('.since-summary button').trigger('click')
+      expect(wrapper.emitted('since:clear')).toHaveLength(1)
+    })
+
+    it('says no one new joined, with a way to see everyone, when the list is empty', async () => {
+      const wrapper = mountPanel({ since, items: [] })
+
+      const empty = wrapper.find('.grid-empty')
+      expect(empty.find('h2').exists()).toBe(false)
+      expect(empty.text()).toContain('profiles.browse.grid.since_empty_hint')
+      expect(empty.text()).not.toContain('profiles.browse.grid.invite_friend')
+      await empty.find('button').trigger('click')
+      expect(wrapper.emitted('since:clear')).toHaveLength(1)
+    })
+
+    it('shows the plain count without `since`', () => {
+      expect(mountPanel().find('.since-summary').exists()).toBe(false)
+    })
   })
 
   it('forwards card select and locate events with the item', async () => {
@@ -119,7 +145,7 @@ describe('BrowseGridPanel', () => {
   })
 
   it('shows the empty state with an invite button that opens the share sheet', async () => {
-    const wrapper = mountPanel({ items: [], total: 0, hasMore: false })
+    const wrapper = mountPanel({ items: [], hasMore: false })
     expect(wrapper.find('.grid-empty').text()).toContain('profiles.browse.grid.empty_title')
 
     await wrapper.find('.grid-empty button').trigger('click')

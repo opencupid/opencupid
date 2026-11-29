@@ -17,11 +17,15 @@ export interface BrowseGridQuery {
   bounds: MapBounds
   tagIds: string[]
   kinds: UserContentKind[]
+  /** ISO timestamp: only profiles created after it ("new since"). */
+  since?: string | null
 }
 
 function querySignature(q: BrowseGridQuery): string {
   const { south, north, west, east } = q.bounds
-  return [south, north, west, east, [...q.tagIds].sort(), [...q.kinds].sort()].join('|')
+  return [south, north, west, east, [...q.tagIds].sort(), [...q.kinds].sort(), q.since ?? ''].join(
+    '|'
+  )
 }
 
 /**
@@ -58,6 +62,7 @@ export const useBrowseGridStore = defineStore('browseGrid', () => {
           limit: BROWSE_LIST_DEFAULT_LIMIT,
           offset,
           seed,
+          since: q.since ?? undefined,
         },
         signal: controller.signal,
       })

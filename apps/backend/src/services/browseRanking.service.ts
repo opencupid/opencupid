@@ -41,6 +41,8 @@ export interface RankInput {
    * location; the list is then ranked without the proximity term.
    */
   distanceKm: number | null
+  /** When the profile was created; only set for profiles (the grid's "new since" filter). */
+  createdAt?: Date
 }
 
 export interface RankableRef {
@@ -121,7 +123,7 @@ export async function loadRankInputs(
     profileIds.length
       ? prisma.profile.findMany({
           where: { id: { in: profileIds } },
-          select: { id: true, activitySummary: { select: { segment: true } } },
+          select: { id: true, createdAt: true, activitySummary: { select: { segment: true } } },
         })
       : Promise.resolve([]),
     contentIds.length
@@ -139,8 +141,10 @@ export async function loadRankInputs(
     viewer?.lat != null && viewer?.lon != null ? { lat: viewer.lat, lon: viewer.lon } : null
 
   const segments = new Map<string, ActivitySegment>()
+  const createdAts = new Map<string, Date>()
   for (const p of profiles) {
     segments.set(p.id, p.activitySummary?.segment ?? SEGMENT_WITHOUT_SUMMARY)
+    createdAts.set(p.id, p.createdAt)
   }
   for (const c of contents) {
     segments.set(c.id, c.postedBy?.activitySummary?.segment ?? SEGMENT_WITHOUT_SUMMARY)
@@ -151,6 +155,7 @@ export async function loadRankInputs(
     inputs.set(p.id, {
       segment: segments.get(p.id) ?? SEGMENT_WITHOUT_SUMMARY,
       distanceKm: home ? haversineKm(home, { lat: p.lat, lon: p.lon }) : null,
+      ...(createdAts.has(p.id) && { createdAt: createdAts.get(p.id) }),
     })
   }
   return inputs

@@ -252,17 +252,9 @@ function handleProfileSelect(profile: { id: string }) {
 
 // ── Browse grid ────────────────────────────────────────────────────
 // The grid mirrors the map: it lists what is inside the map's current
-// bounds, with the same tag and layer filters.
+// bounds, with the same tag and layer filters (loaded below, once the URL
+// sync is set up).
 const gridStore = useBrowseGridStore()
-
-watch(
-  [isGridOpen, lastMapBounds, selectedTagIds, selectedLayers],
-  ([open, bounds, tagIds, kinds]) => {
-    if (!open || !bounds) return
-    gridStore.load({ bounds, tagIds, kinds })
-  },
-  { immediate: true }
-)
 
 // The grid lists everything in the map area; below a minimum zoom the map
 // offers no way into it, so whole regions can't be listed at once.
@@ -355,7 +347,11 @@ function onGridPlaceSelect(place: GeocodingResult) {
 }
 
 // Tags and map area live in the grid URL, so a grid link can be shared.
-const { gridRoute } = useGridUrlSync({
+const {
+  gridRoute,
+  since: gridSince,
+  clearSince,
+} = useGridUrlSync({
   bounds: lastMapBounds,
   selectedTags,
   setTags: (tags) => searchStore.setTags(tags),
@@ -363,6 +359,16 @@ const { gridRoute } = useGridUrlSync({
     focusBounds.value = { ...bounds }
   },
 })
+
+// Load the grid for the map area, filters and "new since" while it is open.
+watch(
+  [isGridOpen, lastMapBounds, selectedTagIds, selectedLayers, gridSince],
+  ([open, bounds, tagIds, kinds, since]) => {
+    if (!open || !bounds) return
+    gridStore.load({ bounds, tagIds, kinds, since })
+  },
+  { immediate: true }
+)
 
 // NearbyFeatures lives outside the map, so picking an item there must move the
 // map for context. Map-marker clicks (handleMarkerSelect) and SearchBar's
@@ -516,13 +522,14 @@ onMounted(async () => {
         class="browse-grid-overlay"
         :area-name="gridAreaName"
         :items="gridStore.items"
-        :total="gridStore.total"
         :has-more="gridStore.hasMore"
         :is-loading="gridStore.isLoading"
         :is-loading-more="gridStore.isLoadingMore"
         :selected-tags="selectedTags"
         :available-tags="availableTags"
         :share-payload="shareInvitePayload"
+        :since="gridSince"
+        @since:clear="clearSince"
         @close="closeGrid"
         @place:select="onGridPlaceSelect"
         @select="onGridSelect"

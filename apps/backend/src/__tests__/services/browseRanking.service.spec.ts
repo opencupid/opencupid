@@ -178,6 +178,20 @@ describe('browseRanking', () => {
       expect(mockPrisma.userContent.findMany).not.toHaveBeenCalled()
     })
 
+    it("keeps each profile's creation time for the grid's new-since filter", async () => {
+      const createdAt = new Date('2026-11-20T10:00:00Z')
+      mockPrisma.profile.findMany.mockResolvedValue([
+        { id: 'p1', createdAt, activitySummary: { segment: 'new' } },
+      ])
+
+      const inputs = await loadRankInputs('viewer', [
+        { kind: 'profile', id: 'p1', lat: 47.5, lon: 19.0 },
+      ])
+
+      expect(inputs.get('p1')!.createdAt).toEqual(createdAt)
+      expect(mockPrisma.profile.findMany.mock.calls[0]![0].select.createdAt).toBe(true)
+    })
+
     it("gives a content item its poster's segment", async () => {
       mockPrisma.userContent.findMany.mockResolvedValue([
         { id: 'post1', postedBy: { activitySummary: { segment: 'returning' } } },

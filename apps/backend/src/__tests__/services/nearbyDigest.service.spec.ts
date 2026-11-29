@@ -78,12 +78,14 @@ describe('pure helpers', () => {
     expect(sendsThisSpell(new Date('2026-11-20T00:00:00Z'), [after, before])).toBe(0)
   })
 
-  it('gridPath opens the browse grid on the 25 km box in the grid bbox format', () => {
+  it('gridPath opens the browse grid on the 25 km box, new people since the reference time', () => {
     const box = boundingBox(BUDAPEST.lat, BUDAPEST.lon, 25)
     const bbox = [box.lon.gte, box.lat.gte, box.lon.lte, box.lat.lte]
       .map((n) => n.toFixed(4))
       .join(',')
-    expect(gridPath(BUDAPEST.lat, BUDAPEST.lon)).toBe(`/browse/grid?bbox=${bbox}`)
+    expect(gridPath(BUDAPEST.lat, BUDAPEST.lon, LAST_SEEN)).toBe(
+      `/browse/grid?bbox=${bbox}&since=2026-10-01T12:00:00.000Z`
+    )
   })
 
   it('boundingBox contains every point within the distance', () => {
@@ -157,7 +159,9 @@ describe('sendNearbyDigests', () => {
     // Traefik rejects encoded characters in the path (#1726); the query is not checked.
     expect(pathname).toBe('/magic-link')
     expect(search).not.toContain('%25')
-    expect(new URLSearchParams(search).get('redirect')).toBe(gridPath(BUDAPEST.lat, BUDAPEST.lon))
+    expect(new URLSearchParams(search).get('redirect')).toBe(
+      gridPath(BUDAPEST.lat, BUDAPEST.lon, LAST_SEEN)
+    )
   })
 
   it('emails and logs a recipient with at least 3 new people within 25 km', async () => {
@@ -175,7 +179,7 @@ describe('sendNearbyDigests', () => {
       {
         path: `/magic-link?${new URLSearchParams({
           token: 'TOKEN1',
-          redirect: gridPath(BUDAPEST.lat, BUDAPEST.lon),
+          redirect: gridPath(BUDAPEST.lat, BUDAPEST.lon, LAST_SEEN),
         })}`,
         count: 3,
       },

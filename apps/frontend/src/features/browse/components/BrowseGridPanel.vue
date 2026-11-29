@@ -23,13 +23,14 @@ const props = defineProps<{
   /** Name of the settlement at the map centre, when known. */
   areaName: string | null
   items: BrowseListItem[]
-  total: number
   hasMore: boolean
   isLoading: boolean
   isLoadingMore: boolean
   selectedTags: PublicTag[]
   availableTags: PublicTag[]
   sharePayload: SharePayload
+  /** ISO timestamp: the grid only lists people who joined after it ("new since"). */
+  since?: string | null
 }>()
 
 const viewerProfile = inject<Ref<OwnerProfile | null>>('viewerProfile')
@@ -46,6 +47,8 @@ const emit = defineEmits<{
   'tag:add': [tag: PublicTag]
   'tag:remove': [tag: PublicTag]
   'load-more': []
+  /** Drop the "new since" filter and list everyone in the area. */
+  'since:clear': []
 }>()
 
 const { t } = useI18n()
@@ -99,6 +102,7 @@ const title = computed(() =>
 )
 const tagSummary = computed(() => props.selectedTags.map((tag) => `#${tag.name}`).join(' '))
 const isEmpty = computed(() => !props.isLoading && props.items.length === 0)
+
 const shareOpen = ref(false)
 </script>
 
@@ -181,7 +185,22 @@ const shareOpen = ref(false)
         </div>
 
         <div
-          v-if="isEmpty"
+          v-if="isEmpty && since"
+          class="grid-empty text-center py-5 px-4 d-flex flex-column align-items-center gap-1"
+        >
+          <p class="text-muted mb-2">
+            {{ t('profiles.browse.grid.since_empty_hint') }}
+          </p>
+          <BButton
+            variant="primary"
+            @click="emit('since:clear')"
+          >
+            {{ t('profiles.browse.grid.since_clear') }}
+          </BButton>
+        </div>
+
+        <div
+          v-else-if="isEmpty"
           class="grid-empty text-center py-5 px-4 d-flex flex-column align-items-center gap-1"
         >
           <h2 class="h5 mb-0">{{ t('profiles.browse.grid.empty_title') }}</h2>
@@ -196,10 +215,16 @@ const shareOpen = ref(false)
 
         <template v-else>
           <div
-            v-if="!isLoading"
-            class="small text-muted px-2 pt-2"
+            v-if="!isLoading && since"
+            class="since-summary d-flex justify-content-end px-2 pt-2"
           >
-            {{ t('profiles.browse.grid.results_count', { count: total }) }}
+            <BButton
+              size="sm"
+              variant="outline-secondary"
+              @click="emit('since:clear')"
+            >
+              {{ t('profiles.browse.grid.since_clear') }}
+            </BButton>
           </div>
           <div
             class="grid-cards p-2"

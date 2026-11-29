@@ -22,6 +22,12 @@ export function parseBbox(raw: unknown): MapBounds | null {
   return { west, south, east, north }
 }
 
+/** A valid ISO timestamp from the `since` query ("new since"), else null. */
+export function parseSince(raw: unknown): string | null {
+  if (typeof raw !== 'string' || Number.isNaN(Date.parse(raw))) return null
+  return new Date(raw).toISOString()
+}
+
 function parseTagIds(raw: unknown): string[] {
   if (typeof raw !== 'string') return []
   return [
@@ -47,7 +53,7 @@ function fitReached(actual: MapBounds, requested: MapBounds): boolean {
 }
 
 /**
- * Keeps the browse grid's URL (`/browse/grid?tags=…&bbox=w,s,e,n`) in step
+ * Keeps the browse grid's URL (`/browse/grid?tags=…&bbox=w,s,e,n&since=…`) in step
  * with the map area and the tag filter, so a grid link can be shared or
  * reloaded:
  * - while on the grid route, map moves and tag changes replace the query;
@@ -144,5 +150,15 @@ export function useGridUrlSync(opts: {
     return { name: GRID_ROUTE, query: desiredQuery(opts.bounds.value) }
   }
 
-  return { gridRoute }
+  // `since` ("new since", from the digest email) narrows the grid to profiles
+  // created after it. Map moves keep it: desiredQuery copies the whole query.
+  const since = computed(() => (isGridRoute.value ? parseSince(route.query.since) : null))
+
+  function clearSince() {
+    const { since: _since, ...query } = route.query
+    lastWritten = { tags: query.tags, bbox: query.bbox }
+    router.replace({ name: GRID_ROUTE, query })
+  }
+
+  return { gridRoute, since, clearSince }
 }
