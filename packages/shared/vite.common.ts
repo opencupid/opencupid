@@ -1,6 +1,6 @@
 import path from 'path'
 import os from 'os'
-import { loadEnv, type Plugin } from 'vite'
+import { loadEnv, type Plugin, type PreviewServer, type ViteDevServer } from 'vite'
 import mkcert from 'vite-plugin-mkcert'
 import serveStatic from 'serve-static'
 import { getPackageVersion } from './version'
@@ -35,53 +35,65 @@ export const serveMediaPlugin = (
       serveStatic(path.resolve(appDir, env.MEDIA_UPLOAD_DIR!))
     )
   },
+  configurePreviewServer(server) {
+    server.middlewares.use(
+      env.MEDIA_URL_BASE!,
+      serveStatic(path.resolve(appDir, env.MEDIA_UPLOAD_DIR!))
+    )
+  },
 })
 
+/**
+ * Dev server config, and the `vite preview` config the e2e suite runs the
+ * production build under: both proxy the backend the same way.
+ */
 export const server = (mode: string, env: Record<string, string | undefined>, appDir: string) => {
-  if (mode !== 'development') return {}
-
   const backendPort = env.BACKEND_PORT ?? '3000'
   const workerPort = env.WORKER_PORT ?? '3100'
+
+  const proxy = {
+    '/api': {
+      target: `http://localhost:${backendPort}`,
+      changeOrigin: true,
+      secure: false,
+      headers: { 'X-Admin-Authenticated': 'true' },
+      configure: (proxy: any) => {
+        proxy.on('proxyReq', (proxyReq: any, req: any) => {
+          const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress
+          if (clientIp) {
+            proxyReq.setHeader('X-Forwarded-For', clientIp)
+          }
+        })
+      },
+    },
+    '/bull-board': {
+      target: `http://localhost:${workerPort}`,
+      changeOrigin: true,
+      secure: false,
+      headers: { 'X-Admin-Authenticated': 'true' },
+    },
+    '/ws': {
+      target: `ws://localhost:${backendPort}`,
+      rewriteWsOrigin: true,
+      ws: true,
+      secure: false,
+    },
+    // Proxy Tolgee API through HTTPS so the browser extension can connect
+    // from other LAN devices without hitting mixed-content blocks.
+    // Configure the Tolgee extension API URL to https://<hostname>.local:5173
+    '/v2/': {
+      target: 'http://localhost:8085',
+      changeOrigin: true,
+    },
+  }
+
+  if (mode !== 'development') return { preview: { proxy } }
 
   return {
     server: {
       host: true,
       allowedHosts: ['localhost', '127.0.0.1', hostname, mdnsName],
-      proxy: {
-        '/api': {
-          target: `http://localhost:${backendPort}`,
-          changeOrigin: true,
-          secure: false,
-          headers: { 'X-Admin-Authenticated': 'true' },
-          configure: (proxy: any) => {
-            proxy.on('proxyReq', (proxyReq: any, req: any) => {
-              const clientIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress
-              if (clientIp) {
-                proxyReq.setHeader('X-Forwarded-For', clientIp)
-              }
-            })
-          },
-        },
-        '/bull-board': {
-          target: `http://localhost:${workerPort}`,
-          changeOrigin: true,
-          secure: false,
-          headers: { 'X-Admin-Authenticated': 'true' },
-        },
-        '/ws': {
-          target: `ws://localhost:${backendPort}`,
-          rewriteWsOrigin: true,
-          ws: true,
-          secure: false,
-        },
-        // Proxy Tolgee API through HTTPS so the browser extension can connect
-        // from other LAN devices without hitting mixed-content blocks.
-        // Configure the Tolgee extension API URL to https://<hostname>.local:5173
-        '/v2/': {
-          target: 'http://localhost:8085',
-          changeOrigin: true,
-        },
-      },
+      proxy,
       fs: {
         allow: [
           appDir,
@@ -140,18 +152,21 @@ export const runtimeConfigPlugin = (mode: string): Plugin => {
   const configJs = `window.__APP_CONFIG__ = ${JSON.stringify(parseResult.data)};
 `
 
+  const serveConfigJs = (server: PreviewServer | ViteDevServer) => {
+    server.middlewares.use((req, res, next) => {
+      if (req.url === '/config.js') {
+        res.setHeader('Content-Type', 'application/javascript')
+        res.setHeader('Cache-Control', 'no-cache')
+        res.end(configJs)
+        return
+      }
+      next()
+    })
+  }
+
   return {
     name: 'runtime-config',
-    configureServer(server) {
-      server.middlewares.use((req, res, next) => {
-        if (req.url === '/config.js') {
-          res.setHeader('Content-Type', 'application/javascript')
-          res.setHeader('Cache-Control', 'no-cache')
-          res.end(configJs)
-          return
-        }
-        next()
-      })
-    },
+    configureServer: serveConfigJs,
+    configurePreviewServer: serveConfigJs,
   }
 }

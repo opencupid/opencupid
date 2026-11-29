@@ -4,6 +4,10 @@ import { sendError } from '../helpers'
 import { appConfig } from '@/lib/appconfig'
 import type { CaptchaChallengeResponse } from '@zod/apiResponse.dto'
 
+// Proof-of-work ceiling. The test environment (e2e suite) solves challenges
+// in the browser and in Node on every login, so it gets a trivial one.
+const CHALLENGE_MAX_NUMBER = appConfig.NODE_ENV === 'test' ? 10 : 50_000
+
 const captchaRoutes: FastifyPluginAsync = async (fastify) => {
   /**
    * GET /challenge
@@ -14,7 +18,7 @@ const captchaRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const challenge = await createChallenge({
         hmacKey: appConfig.ALTCHA_HMAC_KEY,
-        maxNumber: 50_000,
+        maxNumber: CHALLENGE_MAX_NUMBER,
       })
       const response: CaptchaChallengeResponse = challenge
       return reply.code(200).send(response)

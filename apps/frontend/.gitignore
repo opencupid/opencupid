@@ -29,8 +29,5 @@ coverage
 
 *.tsbuildinfo
 
-test-results/
-playwright-report/
 e2e/.auth/
-e2e/test-data/*.jpg
-e2e/test-data/*.png
+e2e/.tmp/
