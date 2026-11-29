@@ -1,5 +1,13 @@
 # backend
 
+## 0.103.0
+
+### Minor Changes
+
+- bb8112b: Nearby digest links open the browse grid on the recipient's 25 km area, and go only to profiles with the social side on. A signed-in user opening a login link is sent to its redirect instead of plain Browse, keeping the email's UTM tags.
+- f8ac183: Browse grid "new since" filter: the nearby digest link opens the grid on only the people who joined since the recipient's last visit or digest, with a "Show everyone" button. The grid no longer shows its result count line.
+- 58fd15e: Nearby digest emails sign the recipient in: the call to action is a 72-hour magic link to /browse
+
 ## 0.102.0
 
 ## 0.101.0

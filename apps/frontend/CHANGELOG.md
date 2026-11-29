@@ -1,5 +1,17 @@
 # frontend
 
+## 0.103.0
+
+### Minor Changes
+
+- f8ac183: Browse grid "new since" filter: the nearby digest link opens the grid on only the people who joined since the recipient's last visit or digest, with a "Show everyone" button. The grid no longer shows its result count line.
+- ef15dac: Track text, image and voice message sends and voice message playbacks in Umami
+
+### Patch Changes
+
+- 2a6fb4f: Allow blob: in script-src so the voice recorder's AudioWorklet loads in Firefox; recording no longer hangs on Send (#1761)
+- bb8112b: Nearby digest links open the browse grid on the recipient's 25 km area, and go only to profiles with the social side on. A signed-in user opening a login link is sent to its redirect instead of plain Browse, keeping the email's UTM tags.
+
 ## 0.102.0
 
 ### Minor Changes
