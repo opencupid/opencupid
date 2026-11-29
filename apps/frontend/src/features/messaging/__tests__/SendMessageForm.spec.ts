@@ -28,6 +28,9 @@ vi.mock('@/lib/api', () => ({
   safeApiCall: (fn: () => unknown) => fn(),
 }))
 
+const mockTrack = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/umami', () => ({ tracker: { track: mockTrack } }))
+
 vi.mock('extendable-media-recorder', () => ({
   MediaRecorder: vi.fn(),
   register: vi.fn(),
@@ -62,6 +65,7 @@ describe('SendMessageForm', () => {
     setActivePinia(createPinia())
     // Initialize localStorage
     localStorage.clear()
+    mockTrack.mockClear()
   })
 
   const mockRecipient: PublicProfile = {
@@ -322,6 +326,51 @@ describe('SendMessageForm', () => {
     expect(modal.props('show')).toBe(true)
   })
 
+  describe('voice message tracking', () => {
+    const sentResponse = {
+      data: {
+        success: true,
+        conversation: { conversationId: 'c1' },
+        message: { id: 'voice-1', conversationId: 'c1', content: '' },
+      },
+    }
+
+    beforeEach(() => {
+      apiPost.mockReset()
+    })
+
+    it('tracks a sent voice message', async () => {
+      apiPost.mockResolvedValue(sentResponse)
+      const wrapper = mountForm()
+      const voiceRecorder = wrapper.findComponent({ name: 'VoiceRecorder' })
+      await voiceRecorder.vm.$emit('recording:completed', new Blob(['a']), 4.6)
+      await flushPromises()
+
+      expect(mockTrack).toHaveBeenCalledWith('voice-message-sent', { duration: 5, maxed: false })
+    })
+
+    it('tracks a voice message sent from the max-duration confirm modal', async () => {
+      apiPost.mockResolvedValue(sentResponse)
+      const wrapper = mountForm()
+      const voiceRecorder = wrapper.findComponent({ name: 'VoiceRecorder' })
+      await voiceRecorder.vm.$emit('recording:maxed', new Blob(['a']), 120)
+      await wrapper.findComponent({ name: 'BModal' }).vm.$emit('ok', { preventDefault() {} })
+      await flushPromises()
+
+      expect(mockTrack).toHaveBeenCalledWith('voice-message-sent', { duration: 120, maxed: true })
+    })
+
+    it('does not track a voice message that failed to send', async () => {
+      apiPost.mockRejectedValue(new Error('network'))
+      const wrapper = mountForm()
+      const voiceRecorder = wrapper.findComponent({ name: 'VoiceRecorder' })
+      await voiceRecorder.vm.$emit('recording:completed', new Blob(['a']), 4)
+      await flushPromises()
+
+      expect(mockTrack).not.toHaveBeenCalled()
+    })
+  })
+
   it('cleans up when confirm modal is cancelled', async () => {
     const wrapper = mountForm()
 
@@ -447,6 +496,7 @@ describe('SendMessageForm', () => {
       expect((apiPost.mock.calls[0]![1] as FormData).get('file')).toBe(file)
       expect(sendMessage).toHaveBeenCalledWith(mockRecipient.id, '', ['ck2j6z1x30000a1b2c3d4e5f6'])
       expect(wrapper.emitted('message:sent')).toHaveLength(1)
+      expect(mockTrack).toHaveBeenCalledWith('image-message-sent', { count: 1 })
     })
 
     it('neither uploads nor sends a pasted image while the partner has not replied', async () => {
@@ -607,6 +657,18 @@ describe('SendMessageForm', () => {
       expect(store.editingMessageId).toBeNull()
     })
 
+    it('tracks a sent text message', async () => {
+      useLocalStore().setSendMode('enter')
+      const { wrapper, sendMessage } = mountEditForm()
+      sendMessage.mockResolvedValue({ success: true, data: { id: 'msg-2' } } as never)
+
+      await wrapper.find('textarea').setValue('hi there')
+      await press(wrapper, 'Enter')
+
+      expect(sendMessage).toHaveBeenCalledWith(mockRecipient.id, 'hi there')
+      expect(mockTrack).toHaveBeenCalledWith('text-message-sent')
+    })
+
     it('sending in edit mode saves the edit instead of sending a new message', async () => {
       useLocalStore().setSendMode('enter')
       const { wrapper, store, sendMessage, editMessage } = mountEditForm()
@@ -626,6 +688,8 @@ describe('SendMessageForm', () => {
       expect(textareaOf(wrapper).value).toBe('')
       // A successful save is not a conflict.
       expect(toastInfo).not.toHaveBeenCalled()
+      // Edits are not new sends.
+      expect(mockTrack).not.toHaveBeenCalled()
     })
 
     it('leaves edit mode without a request when the text is unchanged', async () => {
