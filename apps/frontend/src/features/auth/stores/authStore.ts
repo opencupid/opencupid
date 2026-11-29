@@ -201,14 +201,16 @@ export const useAuthStore = defineStore('auth', {
       return true
     },
 
-    logout() {
-      // Try to call server-side logout (fire-and-forget).
+    async logout() {
+      // Revoke the session server-side before clearing local state: the
+      // auth:logout listener removes the __session cookie, and the request
+      // needs it to identify the session to delete.
       // Use bare axios (not the interceptor-equipped api instance) so a stale
       // session cookie doesn't trigger the refresh interceptor, which would
       // execute window.location.href='/auth' and cause a hard reload that races
       // with the router.push() done by the caller.
       if (this.userId) {
-        axios
+        await axios
           .post(`${api.defaults.baseURL}/auth/logout`, {}, { withCredentials: true })
           .catch(() => {})
       }

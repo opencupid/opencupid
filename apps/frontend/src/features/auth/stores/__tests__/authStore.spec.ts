@@ -3,6 +3,7 @@ import { setActivePinia, createPinia } from 'pinia'
 import Cookies from 'universal-cookie'
 import { SESSION_COOKIE } from '@shared/session'
 import { useAuthStore } from '../authStore'
+import { axios } from '@/lib/api'
 
 const { mockApi, mockSafeApiCall } = vi.hoisted(() => {
   const responseInterceptors: ((res: any) => any)[] = []
@@ -273,15 +274,53 @@ describe('authStore localStorage auth flow', () => {
     expect(store.profileId).toBe('p1')
   })
 
-  it('logout clears state without touching localStorage', () => {
+  it('logout clears state without touching localStorage', async () => {
     const store = useAuthStore()
 
     store.userId = 'u1'
-    store.logout()
+    await store.logout()
 
     expect(store.userId).toBeNull()
     expect(localStorage.getItem('token')).toBeNull()
     expect(localStorage.getItem('refreshToken')).toBeNull()
+  })
+
+  it('logout keeps the session cookie until the server has revoked the session', async () => {
+    const removeSpy = vi.spyOn(Cookies.prototype, 'remove')
+    let finishRequest!: () => void
+    vi.mocked(axios.post).mockImplementationOnce(
+      () => new Promise((resolve) => (finishRequest = () => resolve({})))
+    )
+    const store = useAuthStore()
+    store.userId = 'u1'
+
+    const done = store.logout()
+
+    expect(axios.post).toHaveBeenCalledWith(
+      'http://localhost:3000/auth/logout',
+      {},
+      { withCredentials: true }
+    )
+    expect(removeSpy).not.toHaveBeenCalledWith(SESSION_COOKIE, expect.anything())
+    expect(store.userId).toBe('u1')
+
+    finishRequest()
+    await done
+
+    expect(removeSpy).toHaveBeenCalledWith(SESSION_COOKIE, expect.anything())
+    expect(store.userId).toBeNull()
+
+    removeSpy.mockRestore()
+  })
+
+  it('logout still clears local state when the server request fails', async () => {
+    vi.mocked(axios.post).mockRejectedValueOnce(new Error('network down'))
+    const store = useAuthStore()
+    store.userId = 'u1'
+
+    await store.logout()
+
+    expect(store.userId).toBeNull()
   })
 
   it('auth:logout handler re-emits auth:logged-out after teardown', async () => {
