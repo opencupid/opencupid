@@ -1,5 +1,18 @@
 # frontend
 
+## 0.102.0
+
+### Minor Changes
+
+- 1466ce4: Voice messages: recording bar with discard, countdown and a dedicated Send button; image button hidden while recording; beep every second in the last 5 seconds; translated recorder error messages
+
+### Patch Changes
+
+- a69eba2: Remove the email placeholder from the account deletion confirmation field
+- 54680e5: Hide the received likes section in the inbox when dating is off
+- 46dcb28: Render paragraph breaks in profile intro text
+- 5402cee: Show the image preview with a progress spinner while a chat image uploads
+
 ## 0.101.0
 
 ### Minor Changes
