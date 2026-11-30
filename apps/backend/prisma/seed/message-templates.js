@@ -1,21 +1,19 @@
 const { prisma } = require('../../dist/lib/prisma')
 
-// Default content for the welcome message, copied from the previous i18n strings
-// (packages/shared/i18n/{en,hu}.json -> messages.welcome_message). Kept here as the
-// single source of truth for fresh databases; production deployments receive the same
-// rows from the 20260427120000_add_message_template migration's INSERT block.
+// Default welcome messages for a fresh database. The backend sends a template's
+// content verbatim (no placeholders), and operators edit it in the admin UI.
 const templates = [
   {
     type: 'welcome',
     locale: 'en',
     content:
-      'Welcome to {siteName}!\nI am Mookie, your host.\nThis is a place for us to connect, meet new people, and find like-minded souls. I hope you enjoy your stay here.\nHappy connecting!\n- Mookie',
+      'Welcome!\nI am Mookie, your host.\nThis is a place for us to connect, meet new people, and find like-minded souls. I hope you enjoy your stay here.\nHappy connecting!\n- Mookie',
   },
   {
     type: 'welcome',
     locale: 'hu',
     content:
-      'Üdv a {siteName} oldalon !\nMookie vagyok, a házigazda.\nEz egy olyan hely, ahol kapcsolatba léphetünk, új emberekkel találkozhatunk, és megtalálhatjuk a hasonlóan gondolkodó lelkeket. Remélem, jól fogod érezni magad itt.\nSzép kapcsolódásokat!\n\n- Mookie',
+      'Üdv az oldalon!\nMookie vagyok, a házigazda.\nEz egy olyan hely, ahol kapcsolatba léphetünk, új emberekkel találkozhatunk, és megtalálhatjuk a hasonlóan gondolkodó lelkeket. Remélem, jól fogod érezni magad itt.\nSzép kapcsolódásokat!\n\n- Mookie',
   },
 ]
 
