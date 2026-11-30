@@ -11,13 +11,7 @@ defineProps<{
   isDatingOnboarded: boolean
 }>()
 
-const viewState = defineModel<ViewState>({
-  default: {
-    scopes: [],
-    currentScope: 'dating',
-  },
-  required: true,
-})
+const viewState = defineModel<ViewState>({ required: true })
 
 const isDatingActive = defineModel<boolean>('isDatingActive', {
   default: false,
@@ -30,7 +24,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div >
+  <div>
     <div class="d-flex align-items-center w-100 p-2">
       <!-- Preferences -->
       <DatingModeDropdown
