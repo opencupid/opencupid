@@ -2,6 +2,37 @@ packages:
   - apps/*
   - packages/*
 
+catalog:
+  '@prisma/client': ^7.8.0
+  '@tsconfig/node24': 24.0.4
+  '@types/node': 24.12.3
+  '@types/serve-static': 1.15.8
+  '@vitejs/plugin-vue': 6.0.11
+  '@vitest/coverage-v8': 4.1.12
+  '@vue/server-renderer': 3.5.46
+  '@vue/test-utils': 2.6.0
+  '@vue/tsconfig': 0.8.1
+  '@vueuse/core': 14.3.0
+  altcha-lib: 1.4.1
+  blurhash: ^2.0.5
+  bootstrap: 5.3.8
+  bootstrap-vue-next: 0.43.7
+  dotenv-expand: 12.0.3
+  eslint: 10.3.0
+  globals: 17.6.0
+  jsdom: 28.1.0
+  prettier: 3.8.3
+  serve-static: 1.16.2
+  typescript: 5.9.3
+  typescript-eslint: 8.59.2
+  vite: 6.4.6
+  vite-plugin-mkcert: 1.17.12
+  vitest: 4.1.12
+  vue: 3.5.46
+  vue-router: 5.0.6
+  vue-tsc: 3.2.8
+  zod: ^4.6.7
+
 ignoredBuiltDependencies:
   - msgpackr-extract
 
