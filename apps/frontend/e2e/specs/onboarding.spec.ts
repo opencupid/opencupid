@@ -90,6 +90,10 @@ test(
       isDatingActive: false,
     })
     expect(profile.profileImages).toHaveLength(1)
+
+    // Finishing onboarding sends the welcome from the system profile.
+    await page.goto('/inbox')
+    await expect(page.getByText('I am Mookie, your host.')).toBeVisible()
   }
 )
 

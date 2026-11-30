@@ -26,6 +26,15 @@ const near = (kmEast, kmNorth) => ({
   lon: HOME.lon + kmEast / 68,
 })
 
+// The system sender of welcome messages; playwright passes its id
+// (apps/frontend/e2e/env.ts) to both this seed and the backend.
+const SYSTEM_PROFILE_ID = process.env.ADMIN_PROFILE_ID
+if (!SYSTEM_PROFILE_ID) throw new Error('ADMIN_PROFILE_ID is not set')
+const systemSender = {
+  email: 'system@e2e.test',
+  profile: { id: SYSTEM_PROFILE_ID, publicName: 'OpenCupid', isSocialActive: false, ...ELSEWHERE },
+}
+
 const socialProfile = (publicName, place = HOME) => ({ publicName, isSocialActive: true, ...place })
 
 const datingProfile = (publicName, { gender, age, hasKids }, place = HOME) => ({
@@ -202,7 +211,7 @@ async function main() {
   const tags = await prisma.tag.count({ where: { slug: { in: TAG_SLUGS } } })
   if (tags !== TAG_SLUGS.length) throw new Error('Seed tags (prisma/seed/index.js) first')
 
-  for (const p of [...personas, ...neighbours, ...farAway]) await seedProfile(p)
+  for (const p of [systemSender, ...personas, ...neighbours, ...farAway]) await seedProfile(p)
   for (const c of content) await seedContent(c)
   const people = neighbours.length + farAway.length
   console.log(
