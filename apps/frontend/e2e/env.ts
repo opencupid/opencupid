@@ -23,6 +23,9 @@ export const PHOTON_HOST = 'https://photon.komoot.io'
 /** Server-side IP geolocation, answered by stubs/geoip-server.mjs. */
 export const GEOIP_STUB_PORT = 3299
 
+/** The system profile that sends welcome messages, seeded by prisma/seed/e2e.js. */
+export const SYSTEM_PROFILE_ID = 'ce2esystem0000000000001'
+
 /** Env shared by the backend process and the preview server's runtime config. */
 export const stackEnv: Record<string, string> = {
   NODE_ENV: 'test',
@@ -46,6 +49,7 @@ export const stackEnv: Record<string, string> = {
   GEOCODING_ALLOWED_COUNTRIES: 'DE',
   GEOIP_API_URL: `http://localhost:${GEOIP_STUB_PORT}`,
   GEOIP_STUB_PORT: String(GEOIP_STUB_PORT),
+  ADMIN_PROFILE_ID: SYSTEM_PROFILE_ID,
   SENTRY_DSN: '',
   OPENREPLAY_PROJECT_KEY: '',
   UMAMI_URL: '',
