@@ -9,7 +9,7 @@
     "@prisma/client": "^7.8.0",
     "@types/serve-static": "1.15.8",
     "serve-static": "1.16.2",
-    "vite": "6.3.5",
-    "vite-plugin-mkcert": "1.17.10"
+    "vite": "6.4.6",
+    "vite-plugin-mkcert": "1.17.12"
   }
 }
