@@ -14,8 +14,8 @@
     "@lingual/i18n-check": "^0.9.5",
     "@tolgee/cli": "^2.16.1",
     "@types/geojson": "7946.0.16",
-    "dotenv-expand": "12.0.3",
-    "prettier": "3.8.3",
+    "dotenv-expand": "catalog:",
+    "prettier": "catalog:",
     "turbo": "2.9.10"
   },
   "scripts": {
@@ -40,17 +40,17 @@
     "tolgee:pull": "set -a && . ./.env && tolgee pull"
   },
   "dependencies": {
-    "@types/node": "24.12.3",
+    "@types/node": "catalog:",
     "extendable-media-recorder": "^9.2.37",
     "extendable-media-recorder-wav-encoder": "^7.0.137",
     "rollup": "4.60.3",
-    "zod": "^4.6.7"
+    "zod": "catalog:"
   },
   "pnpm": {
     "overrides": {
       "tsx": "4.21.0",
-      "vue": "3.5.46",
-      "@vue/server-renderer": "3.5.46",
+      "vue": "catalog:",
+      "@vue/server-renderer": "catalog:",
       "vite-plugin-vue-mcp": "0.3.2",
       "vite-plugin-vue-mcp>@modelcontextprotocol/sdk": "1.22.0",
       "zod-to-json-schema": "3.24.5"

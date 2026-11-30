@@ -10,26 +10,26 @@
     "test": "vitest --run --passWithNoTests"
   },
   "dependencies": {
-    "@vueuse/core": "14.3.0",
-    "bootstrap": "5.3.8",
-    "bootstrap-vue-next": "0.43.7",
+    "@vueuse/core": "catalog:",
+    "bootstrap": "catalog:",
+    "bootstrap-vue-next": "catalog:",
     "chart.js": "^4.5.1",
-    "vue": "3.5.46",
+    "vue": "catalog:",
     "vue-chartjs": "^5.3.3",
-    "vue-router": "5.0.6"
+    "vue-router": "catalog:"
   },
   "devDependencies": {
-    "@tsconfig/node24": "24.0.4",
-    "@types/serve-static": "1.15.8",
-    "@vitejs/plugin-vue": "6.0.11",
-    "@vue/test-utils": "2.6.0",
-    "@vue/tsconfig": "0.8.1",
-    "jsdom": "28.1.0",
-    "serve-static": "1.16.2",
-    "typescript": "5.9.3",
-    "vite": "6.4.6",
-    "vite-plugin-mkcert": "1.17.12",
-    "vitest": "4.1.12",
-    "vue-tsc": "3.2.8"
+    "@tsconfig/node24": "catalog:",
+    "@types/serve-static": "catalog:",
+    "@vitejs/plugin-vue": "catalog:",
+    "@vue/test-utils": "catalog:",
+    "@vue/tsconfig": "catalog:",
+    "jsdom": "catalog:",
+    "serve-static": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vite-plugin-mkcert": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
   }
 }
