@@ -78,6 +78,7 @@ vi.mock('leaflet', () => {
   const mapProto = {
     setView: vi.fn().mockReturnThis(),
     flyTo: vi.fn().mockReturnThis(),
+    panTo: vi.fn().mockReturnThis(),
     fitBounds: vi.fn().mockReturnThis(),
     flyToBounds: vi.fn().mockReturnThis(),
 
@@ -708,6 +709,40 @@ describe('OsmPoiMap', () => {
       await flushPromises()
 
       expect(mapInstance.flyTo).toHaveBeenCalledWith([48.0, 16.3], 12, { duration: 1 })
+    })
+  })
+
+  describe('panLocation', () => {
+    it('pans to the point without changing the zoom', async () => {
+      const wrapper = await mountMap()
+      await flushPromises()
+
+      const mapInstance = (L.map as any).mock.results[0].value
+      mapInstance.flyTo.mockClear()
+
+      await wrapper.setProps({ panLocation: [47.5, 19.0] as [number, number] })
+      await flushPromises()
+
+      expect(mapInstance.panTo).toHaveBeenCalledWith([47.5, 19.0], { duration: 1 })
+      expect(mapInstance.flyTo).not.toHaveBeenCalled()
+    })
+
+    it('defers the pan while the container has zero dimensions and replays on resize', async () => {
+      const wrapper = await mountMap()
+      await flushPromises()
+
+      const mapInstance = (L.map as any).mock.results[0].value
+      mapInstance.getSize.mockReturnValue({ x: 0, y: 0 })
+
+      await wrapper.setProps({ panLocation: [50.0, 14.0] as [number, number] })
+      await nextTick()
+      expect(mapInstance.panTo).not.toHaveBeenCalled()
+
+      mapInstance.getSize.mockReturnValue({ x: 1000, y: 800 })
+      resizeObserverCallbacks[resizeObserverCallbacks.length - 1]!()
+      await flushPromises()
+
+      expect(mapInstance.panTo).toHaveBeenCalledWith([50.0, 14.0], { duration: 1 })
     })
   })
 

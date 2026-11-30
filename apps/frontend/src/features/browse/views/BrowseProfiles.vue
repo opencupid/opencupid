@@ -112,6 +112,7 @@ const initialMapCenter = computed<[number, number]>(() => {
 })
 
 const highlightedLocation = ref<[number, number] | null>(null)
+const panLocation = ref<[number, number] | null>(null)
 function onLocationSet(point: GeoPoint) {
   highlightedLocation.value = [point.lat, point.lon]
 }
@@ -371,13 +372,13 @@ watch(
 )
 
 // NearbyFeatures lives outside the map, so picking an item there must move the
-// map for context. Map-marker clicks (handleMarkerSelect) and SearchBar's
+// map for context, keeping the viewer's zoom. Map-marker clicks (handleMarkerSelect) and SearchBar's
 // post:select don't need this — the marker click is already on-screen, and
 // SearchBar emits its own location:set alongside post:select.
 function onNearbyItemSelect(item: UserContentMetadata) {
   if (item.location) {
     const point = toGeoPoint(item.location)
-    if (point) highlightedLocation.value = [point.lat, point.lon]
+    if (point) panLocation.value = [point.lat, point.lon]
   }
   if (item.kind === 'post') handlePostSelect({ id: item.id })
   else if (item.kind === 'event') handleEventSelect({ id: item.id })
@@ -484,6 +485,7 @@ onMounted(async () => {
           :icon-resolver="iconResolver"
           :initial-center="initialMapCenter"
           :highlighted-location="highlightedLocation"
+          :pan-location="panLocation"
           :focus-bounds="focusBounds"
           :emphasized-poi="emphasizedPoi"
           :pulse-poi="pulsePoi"

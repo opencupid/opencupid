@@ -29,6 +29,7 @@ type MapPhase = 'uninitialized' | 'loading' | 'ready' | 'suspended'
 
 interface DeferredWork {
   highlight?: [number, number]
+  pan?: [number, number]
   focusBounds?: MapBounds
 }
 
@@ -38,7 +39,10 @@ export interface MapProps {
   iconResolver: (poi: MapPoi) => IconRenderer
   popupResolver?: (poi: MapPoi) => Component
   initialCenter: [number, number]
+  /** Point to fly to, zooming in to the search-focus zoom. */
   highlightedLocation?: [number, number] | null
+  /** Point to pan to, keeping the current zoom. */
+  panLocation?: [number, number] | null
   /** Area to fit the map to, e.g. a place picked in the grid's location field. */
   focusBounds?: MapBounds | null
   /** Item to emphasise, e.g. while its grid card is hovered. */
@@ -237,6 +241,11 @@ export function useMapController(
       const point = deferred.highlight
       deferred.highlight = undefined
       showHighlight(point)
+    }
+    if (deferred.pan) {
+      const point = deferred.pan
+      deferred.pan = undefined
+      showPan(point)
     }
     if (deferred.focusBounds) {
       const bounds = deferred.focusBounds
@@ -452,6 +461,16 @@ export function useMapController(
     map.flyTo(point, SEARCH_FOCUS_ZOOM, { duration: 1 })
   }
 
+  function showPan(point: [number, number]): void {
+    if (!isValidLatLng(point)) return
+    const size = phase === 'ready' ? map.getSize() : null
+    if (!size || size.x === 0 || size.y === 0) {
+      deferred.pan = point
+      return
+    }
+    map.panTo(point, { duration: 1 })
+  }
+
   function showFocusBounds(bounds: MapBounds, animate = true): void {
     const size = phase === 'ready' ? map.getSize() : null
     if (!size || size.x === 0 || size.y === 0) {
@@ -600,6 +619,13 @@ export function useMapController(
     () => props.highlightedLocation,
     (point) => {
       if (point) showHighlight(point)
+    }
+  )
+
+  watch(
+    () => props.panLocation,
+    (point) => {
+      if (point) showPan(point)
     }
   )
 

@@ -18,6 +18,7 @@ vi.mock('@/features/map/components/OsmPoiMap.vue', () => ({
       'iconResolver',
       'initialCenter',
       'highlightedLocation',
+      'panLocation',
       'focusBounds',
       'emphasizedPoi',
       'pulsePoi',
@@ -485,7 +486,7 @@ describe('BrowseProfiles view', () => {
     })
   })
 
-  it('recenters the map (highlightedLocation) when an item with a valid location is selected', async () => {
+  it('pans the map (panLocation) without zooming when an item with a valid location is selected', async () => {
     const wrapper = mountComponent()
     const nearby = wrapper.findComponent({ name: 'NearbyFeatures' })
     await nearby.vm.$emit('item:select', {
@@ -499,7 +500,8 @@ describe('BrowseProfiles view', () => {
     })
     await nextTick()
     const map = wrapper.findComponent({ name: 'OsmPoiMap' })
-    expect(map.props('highlightedLocation')).toEqual([51.5, -0.1])
+    expect(map.props('panLocation')).toEqual([51.5, -0.1])
+    expect(map.props('highlightedLocation')).toBeNull()
   })
   describe('onboarding redirect', () => {
     beforeEach(() => {
