@@ -1,5 +1,13 @@
 # @opencupid/admin
 
+## 0.103.2
+
+### Patch Changes
+
+- 90c3ce3: Update Vue, zod, i18next backends and other runtime dependencies within their current majors to fix security advisories (#1696)
+- fc7a659: Declare shared dependency versions once in a pnpm catalog (#1696)
+- 9bac59d: Update Vite, Vitest and build tooling within their current majors to fix security advisories (#1696)
+
 ## 0.103.1
 
 ## 0.103.0

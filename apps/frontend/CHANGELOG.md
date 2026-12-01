@@ -1,5 +1,17 @@
 # frontend
 
+## 0.103.2
+
+### Patch Changes
+
+- dacd297: Remove unused frontend and root dependencies (#1696)
+- 90c3ce3: Update Vue, zod, i18next backends and other runtime dependencies within their current majors to fix security advisories (#1696)
+- fc7a659: Declare shared dependency versions once in a pnpm catalog (#1696)
+- fa237ba: Remove the "Help wanted translating" link from the language selector
+- f9744e8: e2e stack seeds its own welcome-message sender instead of inheriting the dev ADMIN_PROFILE_ID, and the onboarding spec checks the welcome arrives (#1779)
+- 87cdfe5: Update markdown-it, axios and dompurify to fix security advisories (#1696)
+- 9bac59d: Update Vite, Vitest and build tooling within their current majors to fix security advisories (#1696)
+
 ## 0.103.1
 
 ### Patch Changes

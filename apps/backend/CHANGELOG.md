@@ -1,5 +1,17 @@
 # backend
 
+## 0.103.2
+
+### Patch Changes
+
+- 90c3ce3: Update Vue, zod, i18next backends and other runtime dependencies within their current majors to fix security advisories (#1696)
+- 7a781ec: Remove unused backend dependencies (#1696)
+- 19e2f4f: Seeded welcome-message templates no longer contain a literal {siteName} placeholder, which the backend never substitutes
+- fc7a659: Declare shared dependency versions once in a pnpm catalog (#1696)
+- f9744e8: e2e stack seeds its own welcome-message sender instead of inheriting the dev ADMIN_PROFILE_ID, and the onboarding spec checks the welcome arrives (#1779)
+- 2483762: Update Fastify core, fast-jwt and ws to fix security advisories (#1696)
+- 9bac59d: Update Vite, Vitest and build tooling within their current majors to fix security advisories (#1696)
+
 ## 0.103.1
 
 ### Patch Changes
