@@ -20,6 +20,7 @@ import {
 } from '../utils/mapUtils'
 import { MAP_CLUSTER_RADIUS, MAP_DEFAULT_ZOOM } from '@shared/maps'
 import { useAppColorMode } from '@/features/app/composables/useAppColorMode'
+import { useI18n } from '@/lib/i18n'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -104,6 +105,7 @@ export function useMapController(
   const popupTarget = ref<HTMLElement | null>(null)
 
   const colorMode = useAppColorMode()
+  const { locale } = useI18n()
 
   // Internal mutable state
   let phase: MapPhase = 'uninitialized'
@@ -190,10 +192,15 @@ export function useMapController(
     // MAP_TILE_URL_DARK is optional: a deployment without dark tiles keeps
     // the regular ones in both colour modes.
     const darkTileUrl = __APP_CONFIG__.MAP_TILE_URL_DARK
-    const urlForMode = () => (colorMode.value === 'dark' && darkTileUrl ? darkTileUrl : tileUrl)
+    // {lang} in the template selects the map style language (en/hu).
+    const urlForMode = () =>
+      (colorMode.value === 'dark' && darkTileUrl ? darkTileUrl : tileUrl).replace(
+        '{lang}',
+        locale.value
+      )
     const tile = L.tileLayer(urlForMode(), { maxZoom: MAP_MAX_ZOOM, attribution }).addTo(map)
     tile.once('load', () => onReady())
-    if (darkTileUrl) watch(colorMode, () => tile.setUrl(urlForMode()))
+    watch([colorMode, locale], () => tile.setUrl(urlForMode()))
   }
 
   function initLayers(): void {

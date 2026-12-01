@@ -169,7 +169,7 @@ vi.mock('leaflet', () => {
 })
 
 vi.mock('@/lib/i18n', () => ({
-  useI18n: () => ({ t: (k: string) => k, locale: { value: 'en' } }),
+  useI18n: () => ({ t: (k: string) => k, locale: ref('en') }),
 }))
 
 vi.mock('@/assets/icons/interface/target-2.svg', async () => {
@@ -359,6 +359,20 @@ describe('OsmPoiMap', () => {
       MAP_TILE_URL: '',
       MAP_TILE_URL_DARK: '',
     }
+  })
+
+  it('substitutes the {lang} token with the current locale', async () => {
+    ;(globalThis as any).__APP_CONFIG__ = {
+      ...__APP_CONFIG__,
+      MAP_TILE_URL: 'https://tiles.example.com/light-{lang}/{z}/{x}/{y}.png',
+    }
+    await mountMap()
+    await flushPromises()
+
+    expect((L.tileLayer as any).mock.calls[0][0]).toBe(
+      'https://tiles.example.com/light-en/{z}/{x}/{y}.png'
+    )
+    ;(globalThis as any).__APP_CONFIG__ = { ...__APP_CONFIG__, MAP_TILE_URL: '' }
   })
 
   it('keeps MAP_TILE_URL in dark mode when no dark tiles are configured', async () => {
