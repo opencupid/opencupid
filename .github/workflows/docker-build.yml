@@ -95,3 +95,69 @@ jobs:
               "${TAG_ARGS[@]}" \
               "$CTX"
           done
+
+  # Pin this release's images in opencupid-ops' versions.env, by PR: the same
+  # four lines, ghcr.io/opencupid/opencupid-<svc>:<version>@<digest>. Merging
+  # and deploying stay manual there. A newer release's PR closes this one.
+  ops-pr:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      OPS_REPO: opencupid/opencupid-ops
+    steps:
+      - name: Open the opencupid-ops versions.env PR
+        env:
+          # Needs Contents and Pull requests write on opencupid-ops.
+          GH_TOKEN: ${{ secrets.GHCR_PAT }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_TAG#v}"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::release tag $RELEASE_TAG isn't vX.Y.Z"; exit 1; }
+
+          gh repo clone "$OPS_REPO" ops -- --depth 1 --quiet
+          cd ops
+          for SVC in backend frontend admin ingress; do
+            IMAGE="ghcr.io/${{ github.repository }}-${SVC}:${VERSION}"
+            DIGEST=$(docker buildx imagetools inspect "$IMAGE" --format '{{.Manifest.Digest}}')
+            [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest for $IMAGE: $DIGEST"; exit 1; }
+            VAR="${SVC^^}_IMAGE"
+            grep -q "^${VAR}=" versions.env || { echo "::error::$OPS_REPO versions.env has no $VAR line"; exit 1; }
+            sed -i "s|^${VAR}=.*|${VAR}=${IMAGE}@${DIGEST}|" versions.env
+            echo "\`${VAR}=${IMAGE}@${DIGEST}\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+          if git diff --quiet; then
+            echo "$OPS_REPO already pins $RELEASE_TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          BRANCH="chore/opencupid-${VERSION}"
+          TITLE="chore(versions): opencupid ${RELEASE_TAG}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -q -c "$BRANCH"
+          git commit -qam "$TITLE"
+          git push -q --force origin "$BRANCH"
+
+          PR=$(gh pr list -R "$OPS_REPO" --head "$BRANCH" --state open --json url --jq '.[0].url // empty')
+          if [ -z "$PR" ]; then
+            PR=$(gh pr create -R "$OPS_REPO" --base main --head "$BRANCH" --title "$TITLE" \
+              --body "$(printf '%s\n' \
+                "Pins the app images (backend, frontend, admin, ingress) of [${RELEASE_TAG}](${RELEASE_URL})." \
+                "" \
+                "Opened by ${RUN_URL}." \
+                "" \
+                "After merging: \`make deploy ENV=staging\`, check it, then \`make deploy ENV=production\`.")")
+          fi
+          echo "PR: $PR" | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # Older releases' PRs are superseded: this one carries their changes too.
+          gh pr list -R "$OPS_REPO" --state open --search "head:chore/opencupid-" --json number,headRefName \
+            --jq ".[] | select(.headRefName != \"$BRANCH\" and (.headRefName | test(\"^chore/opencupid-[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))) | .number" \
+          | while read -r N; do
+              gh pr close "$N" -R "$OPS_REPO" --delete-branch --comment "Superseded by $PR."
+            done
