@@ -28,4 +28,11 @@ describe('LocaleSelector', () => {
     await link.trigger('click')
     expect(wrapper.emitted('language:select')).toEqual([['de']])
   })
+  it('does not render a translation help link', () => {
+    const wrapper = mount(LocaleSelector, {
+      global: { mocks: { $t: (k: string) => k } },
+    })
+    expect(wrapper.findAll('a').map((a) => a.text())).toEqual(['Deutsch'])
+    expect(wrapper.find('a[target="_blank"]').exists()).toBe(false)
+  })
 })

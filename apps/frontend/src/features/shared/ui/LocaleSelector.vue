@@ -30,14 +30,6 @@ defineEmits<{
         >
       </li>
     </ul>
-    <div class="text-center mt-3 help-text">
-      <a
-        href="https://github.com/opencupid/opencupid/discussions/965"
-        target="_blank"
-      >
-        {{ $t('uicomponents.locale_selector.help_wanted_translating') }}
-      </a>
-    </div>
   </div>
 </template>
 
@@ -53,11 +45,5 @@ defineEmits<{
   a {
     color: var(--bs-secondary);
   }
-}
-
-.help-text {
-  font-size: 0.7rem;
-  color: var(--bs-secondary);
-  opacity: 0.4;
 }
 </style>
