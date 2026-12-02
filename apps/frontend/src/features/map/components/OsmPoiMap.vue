@@ -157,6 +157,11 @@ const { popupItem, popupFullData, popupTarget, zoomIn, zoomOut } = useMapControl
   animation: poi-pulse-ring 1s ease-out 3;
 }
 
+/* Dark map: the primary-coloured ring is barely visible, use a light one */
+[data-bs-theme='dark'] .leaflet-container :deep(.leaflet-marker-icon.poi-pulse)::after {
+  border-color: #fff;
+}
+
 @keyframes poi-pulse-ring {
   from {
     transform: scale(1);
