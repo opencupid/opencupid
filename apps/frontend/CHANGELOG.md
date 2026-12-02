@@ -1,5 +1,17 @@
 # frontend
 
+## 0.105.0
+
+### Minor Changes
+
+- e961961: Pulse the map marker when selecting a nearby item and lower the search focus zoom from 12 to 10
+
+### Patch Changes
+
+- f1f3cc9: Use a white pulse ring on map markers in dark mode for better contrast
+- fe708ac: ci: split e2e into its own workflow
+- a983495: Fix community and event card titles rendering dark and blurred over pictures in dark mode
+
 ## 0.104.0
 
 ### Minor Changes

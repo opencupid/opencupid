@@ -1,5 +1,11 @@
 # backend
 
+## 0.105.0
+
+### Patch Changes
+
+- 2c89cab: Stop sending onboarding reminders to users who never confirmed their email address (e.g. mistyped addresses)
+
 ## 0.104.0
 
 ### Patch Changes
