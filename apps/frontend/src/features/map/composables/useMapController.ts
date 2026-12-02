@@ -82,7 +82,7 @@ function supportsHover(): boolean {
 // Tuning constants
 // ---------------------------------------------------------------------------
 
-const SEARCH_FOCUS_ZOOM = 12
+const SEARCH_FOCUS_ZOOM = 10
 
 // ---------------------------------------------------------------------------
 // Composable

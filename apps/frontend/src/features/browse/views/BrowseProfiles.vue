@@ -377,7 +377,10 @@ watch(
 function onNearbyItemSelect(item: UserContentMetadata) {
   if (item.location) {
     const point = toGeoPoint(item.location)
-    if (point) highlightedLocation.value = [point.lat, point.lon]
+    if (point) {
+      highlightedLocation.value = [point.lat, point.lon]
+      pulsePoi.value = { id: item.id, point }
+    }
   }
   if (item.kind === 'post') handlePostSelect({ id: item.id })
   else if (item.kind === 'event') handleEventSelect({ id: item.id })
