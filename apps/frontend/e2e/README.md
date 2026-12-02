@@ -11,8 +11,8 @@ Spec and roadmap: [#1779](https://github.com/opencupid/opencupid/issues/1779).
 ## Running
 
 ```bash
-pnpm --filter frontend test:e2e         # full suite
-pnpm --filter frontend test:e2e:smoke   # @smoke subset (what PR CI runs)
+pnpm --filter frontend test:e2e         # full suite (what the E2E workflow runs on main)
+pnpm --filter frontend test:e2e:smoke   # @smoke subset
 ```
 
 Needs the Docker dev services (Postgres, Redis). Playwright builds and starts
