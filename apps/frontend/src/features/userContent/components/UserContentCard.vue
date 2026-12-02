@@ -59,7 +59,7 @@ const hasImage = computed(() => props.item.images.length > 0)
   font-size: 0.9rem;
 }
 .card-overlay {
-  color: var(--bs-light);
+  color: var(--bs-white);
   text-shadow: 0 0 5px rgba(0, 0, 0, 0.8);
   background-color: var(--overlay-card);
 }
