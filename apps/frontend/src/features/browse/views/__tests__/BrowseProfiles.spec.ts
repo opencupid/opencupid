@@ -451,6 +451,21 @@ describe('BrowseProfiles view', () => {
     })
   })
 
+  it('pulses the map marker when an item with a location is selected from NearbyFeatures', async () => {
+    const wrapper = mountComponent()
+    const nearby = wrapper.findComponent({ name: 'NearbyFeatures' })
+    await nearby.vm.$emit('item:select', {
+      id: 'post-42',
+      kind: 'post',
+      location: { lat: 47.5, lon: 19.0 },
+    })
+    await nextTick()
+
+    const map = wrapper.findComponent({ name: 'OsmPoiMap' })
+    expect(map.props('highlightedLocation')).toEqual([47.5, 19.0])
+    expect(map.props('pulsePoi')).toEqual({ id: 'post-42', point: { lat: 47.5, lon: 19.0 } })
+  })
+
   it('navigates by kind when an item is selected from NearbyFeatures', async () => {
     mockFeedItems.value = [
       {

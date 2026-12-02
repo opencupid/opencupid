@@ -484,7 +484,7 @@ describe('OsmPoiMap', () => {
     roCallback()
 
     // Deferred highlight is drained: flyTo to the search-focus zoom
-    expect(mapInstance.flyTo).toHaveBeenCalledWith([50.0, 14.0], 12, { duration: 1 })
+    expect(mapInstance.flyTo).toHaveBeenCalledWith([50.0, 14.0], 10, { duration: 1 })
   })
 
   it('suppresses bounds:changed when container has zero dimensions', async () => {
@@ -705,7 +705,7 @@ describe('OsmPoiMap', () => {
       await wrapper.setProps({ highlightedLocation: [47.5, 19.0] as [number, number] })
       await flushPromises()
 
-      expect(mapInstance.flyTo).toHaveBeenCalledWith([47.5, 19.0], 12, { duration: 1 })
+      expect(mapInstance.flyTo).toHaveBeenCalledWith([47.5, 19.0], 10, { duration: 1 })
     })
 
     it('flies again on subsequent highlightedLocation change', async () => {
@@ -721,7 +721,7 @@ describe('OsmPoiMap', () => {
       await wrapper.setProps({ highlightedLocation: [48.0, 16.3] as [number, number] })
       await flushPromises()
 
-      expect(mapInstance.flyTo).toHaveBeenCalledWith([48.0, 16.3], 12, { duration: 1 })
+      expect(mapInstance.flyTo).toHaveBeenCalledWith([48.0, 16.3], 10, { duration: 1 })
     })
   })
 
