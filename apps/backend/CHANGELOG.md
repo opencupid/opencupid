@@ -1,5 +1,11 @@
 # backend
 
+## 0.104.0
+
+### Patch Changes
+
+- 1cae2e2: Restore the magic link email button label to "Login"
+
 ## 0.103.2
 
 ### Patch Changes

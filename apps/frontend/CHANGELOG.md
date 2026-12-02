@@ -1,5 +1,11 @@
 # frontend
 
+## 0.104.0
+
+### Minor Changes
+
+- f9767bb: Map tile URLs accept a `{lang}` token, replaced with the UI language so map labels follow it
+
 ## 0.103.2
 
 ### Patch Changes
