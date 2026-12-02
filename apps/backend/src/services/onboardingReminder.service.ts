@@ -6,6 +6,10 @@ import { emailPreferencesSelect } from './emailPreference.service'
  * Find users who registered within the given time window
  * and have not completed onboarding, then send them a single reminder email.
  *
+ * Only users with a profile qualify: the profile is created when the magic
+ * link is first confirmed, so a user without one never confirmed their email
+ * (often a mistyped address) and must not be emailed.
+ *
  * @param windowStart - start of the registration window (inclusive)
  * @param windowEnd   - end of the registration window (exclusive)
  *
@@ -25,7 +29,7 @@ export async function sendOnboardingReminders(
         gte: windowStart,
         lt: windowEnd,
       },
-      OR: [{ profile: null }, { profile: { isOnboarded: false } }],
+      profile: { isOnboarded: false },
     },
     include: {
       profile: { select: { publicName: true } },

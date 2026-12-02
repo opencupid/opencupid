@@ -50,15 +50,17 @@ describe('sendOnboardingReminders', () => {
     expect(call.where.createdAt.lt).toBe(windowEnd)
   })
 
-  it('filters for users with no profile or unfinished onboarding', async () => {
+  it('only targets confirmed users with a profile that has not finished onboarding', async () => {
     const sendOnboardingReminders = await importService()
     await sendOnboardingReminders(
       new Date('2026-03-30T12:00:00Z'),
       new Date('2026-03-31T12:00:00Z')
     )
 
+    // Users without a profile never confirmed their email (e.g. a typo) and are skipped.
     const call = mockPrisma.user.findMany.mock.calls[0][0]
-    expect(call.where.OR).toEqual([{ profile: null }, { profile: { isOnboarded: false } }])
+    expect(call.where.profile).toEqual({ isOnboarded: false })
+    expect(call.where.OR).toBeUndefined()
   })
 
   it('loads each user with their public name and email preferences', async () => {
