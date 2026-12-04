@@ -3,7 +3,7 @@ packages:
   - packages/*
 
 catalog:
-  '@prisma/client': ^7.8.0
+  '@prisma/client': ^7.10.1
   '@tsconfig/node24': 24.0.4
   '@types/node': 24.12.3
   '@types/serve-static': 1.15.8
