@@ -238,6 +238,7 @@ const siteName = __APP_CONFIG__.SITE_NAME
             <PhotoFaceWarning
               v-if="showNoFaceWarning"
               :has-photo="hasPhoto"
+              class="no-face-warning shadow"
             >
               <template #actions>
                 <BButton
@@ -366,6 +367,18 @@ const siteName = __APP_CONFIG__.SITE_NAME
   &:has(.multiselect--active) {
     overflow: visible;
   }
+}
+// Pinned to the viewport: inside the scrolling step body its buttons end up out of
+// sight on small screens. Sits above the help button (z-index 1000).
+.no-face-warning {
+  position: fixed;
+  inset-inline: 0.5rem;
+  bottom: calc(0.5rem + env(safe-area-inset-bottom));
+  z-index: 1030;
+  max-width: 32rem;
+  max-height: calc(100dvh - 1rem);
+  margin: 0 auto;
+  overflow-y: auto;
 }
 p.wizard-step-subtitle {
   margin-bottom: 0.5rem;
