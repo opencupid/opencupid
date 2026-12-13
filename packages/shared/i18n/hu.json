@@ -96,6 +96,7 @@
     "new_like": {
       "callToActionLabel": "Megnyitom",
       "contentBody": "Szia, valaki Rád mosolygott!",
+      "contentBodyNamed": "Szia, {name} rád mosolygott!",
       "footer": " ",
       "subject": "Valaki rád mosolygott"
     },

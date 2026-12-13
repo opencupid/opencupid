@@ -96,6 +96,7 @@
     "new_like": {
       "callToActionLabel": "Find out who",
       "contentBody": "Hey there, someone smiled at you.",
+      "contentBodyNamed": "Hey there, {name} smiled at you.",
       "subject": "Someone smiled at you"
     },
     "new_match": {

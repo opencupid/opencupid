@@ -41,3 +41,13 @@ describe('tFor', () => {
     expect(tFor(englishBrand, 'hu')(key)).toBe(hungarian)
   })
 })
+
+describe('emails.new_like', () => {
+  const t = tFor(englishBrand, 'en')
+
+  it('interpolates the sender name into the named body', () => {
+    expect(t('emails.new_like.contentBodyNamed', { name: 'Alice' })).toBe(
+      'Hey there, Alice smiled at you.'
+    )
+  })
+})

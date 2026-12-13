@@ -141,8 +141,11 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
               path: '/inbox',
             })
           } else {
+            // Only a non-anonymous like reveals the sender's name.
+            const { isAnonymous, profile } = likeResult.from
             await notifierService.notifyProfile(targetId, 'new_like', {
               path: '/browse',
+              ...(isAnonymous ? {} : { name: profile.publicName }),
             })
           }
         }
