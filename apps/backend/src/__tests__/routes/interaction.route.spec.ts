@@ -134,6 +134,36 @@ describe('POST /like/:targetId', () => {
     expect(notifierService.notifyProfile).toHaveBeenCalled()
   })
 
+  it.each([
+    { isAnonymous: false, expected: { path: '/browse', name: 'Alice' } },
+    { isAnonymous: true, expected: { path: '/browse' } },
+  ])(
+    'passes the sender name to the like email only when isAnonymous is $isAnonymous',
+    async ({ isAnonymous, expected }) => {
+      const { notifierService } = await import('../../services/notifier.service')
+      vi.mocked(notifierService.notifyProfile).mockClear()
+      const handler = fastify.routes['POST /like/:targetId']
+      mockService.like.mockResolvedValue({
+        isMatch: false,
+        isNewLike: true,
+        to: { profile: { id: 'p2' }, isMatch: false, createdAt: new Date().toISOString() },
+        from: {
+          profile: { id: 'p1', publicName: 'Alice' },
+          isMatch: false,
+          isAnonymous,
+          createdAt: new Date().toISOString(),
+        },
+      })
+
+      await handler(makeReq({ params: { targetId: 'cm000000000000000000000p2' } }), reply as any)
+      expect(notifierService.notifyProfile).toHaveBeenCalledWith(
+        'cm000000000000000000000p2',
+        'new_like',
+        expected
+      )
+    }
+  )
+
   it('skips notifications when isNewLike is false', async () => {
     const { notifierService } = await import('../../services/notifier.service')
     const handler = fastify.routes['POST /like/:targetId']

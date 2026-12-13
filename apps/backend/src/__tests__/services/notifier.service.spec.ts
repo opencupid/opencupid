@@ -200,6 +200,41 @@ describe('NotifierService', () => {
     )
   })
 
+  describe('new_like content body', () => {
+    async function contentBodyCall(args: { path: string; name?: string }) {
+      const t = vi.fn((key: string, _vars?: unknown) => `${key}-translated`)
+      mockGetFixedT.mockReturnValue(t)
+      mockPrisma.profile.findUnique.mockResolvedValue({
+        id: 'recipient-profile',
+        user: {
+          id: 'user-recipient',
+          email: 'recipient@example.com',
+          originDomain: 'frontend.test',
+          language: 'en',
+          emailPreferences: ALL_GRANTED,
+          profile: { publicName: 'Bob' },
+        },
+      })
+      const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
+      await service.notifyProfile('recipient-profile', 'new_like', args)
+      const [payload] = mockDispatchEmail.mock.lastCall!
+      const call = t.mock.calls.find(([key]) => key.startsWith('emails.new_like.contentBody'))
+      return { payload, key: call?.[0], vars: call?.[1] as any }
+    }
+
+    it('names the sender of a non-anonymous like, keeping the subject', async () => {
+      const { payload, key, vars } = await contentBodyCall({ path: '/browse', name: 'Alice' })
+      expect(key).toBe('emails.new_like.contentBodyNamed')
+      expect(vars).toMatchObject({ name: 'Alice' })
+      expect(payload.subject).toBe('emails.new_like.subject-translated')
+    })
+
+    it('keeps the anonymous body when no name is given', async () => {
+      const { key } = await contentBodyCall({ path: '/browse' })
+      expect(key).toBe('emails.new_like.contentBody')
+    })
+  })
+
   describe('new_message preview', () => {
     const recipient = {
       id: 'recipient-profile',

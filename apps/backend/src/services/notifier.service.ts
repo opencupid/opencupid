@@ -77,7 +77,8 @@ interface NotificationParams {
     preview: { content: string; messageType: string }
     path: string
   }
-  new_like: { path: string }
+  /** name is set only for a non-anonymous like; it selects emails.new_like.contentBodyNamed. */
+  new_like: { path: string; name?: string }
   new_match: { name: string; path: string }
   onboarding_reminder: { path: string }
   /** count drives the ICU plural in emails.nearby_digest.contentBody. */
@@ -208,7 +209,7 @@ export class NotifierService {
       templateProps: {
         siteName,
         publicName: user.profile?.publicName || '',
-        contentBody: t(`emails.${emailType}.contentBody`, contentVars),
+        contentBody: t(this.contentBodyKey(emailType, args), contentVars),
         callToActionLabel: t(`emails.${emailType}.callToActionLabel`),
         callToActionUrl: this.callToActionUrl(emailType, pageUrl),
         fallbackHint: t(`emails.fallback_hint`),
@@ -224,6 +225,20 @@ export class NotifierService {
           }
         : undefined,
     }
+  }
+
+  /**
+   * A non-anonymous like names its sender. A separate key rather than i18next
+   * context: with i18next-icu, context suffixes are not resolved.
+   */
+  private contentBodyKey<T extends NotificationType>(
+    emailType: T,
+    args: NotificationParams[T]
+  ): string {
+    if (emailType === 'new_like' && (args as NotificationParams['new_like']).name) {
+      return 'emails.new_like.contentBodyNamed'
+    }
+    return `emails.${emailType}.contentBody`
   }
 
   /** Interpolation values derived from args rather than passed through verbatim. */
