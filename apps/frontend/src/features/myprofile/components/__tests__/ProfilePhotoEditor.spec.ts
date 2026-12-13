@@ -33,6 +33,11 @@ describe('ProfilePhotoEditor', () => {
     expect(setup(true, 1).find('[data-testid="no-face-warning"]').exists()).toBe(false)
   })
 
+  it('shows the warning inline as an alert', () => {
+    const warning = setup(false, 0).find('[data-testid="no-face-warning"]')
+    expect(warning.classes()).toEqual(expect.arrayContaining(['alert', 'alert-warning']))
+  })
+
   it('warns about a missing photo', () => {
     const wrapper = setup(false, 0)
     expect(wrapper.text()).toContain('onboarding.photos_missing_warning')

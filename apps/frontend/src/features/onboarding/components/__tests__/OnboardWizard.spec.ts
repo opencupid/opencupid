@@ -86,6 +86,12 @@ const stubComponents = {
   IconLogout: { template: '<div />' },
   BFormCheckbox: { template: '<label><slot /></label>' },
   BForm: { template: '<form><slot /></form>' },
+  BModal: {
+    name: 'BModal',
+    props: ['modelValue'],
+    emits: ['hidden'],
+    template: '<div v-if="modelValue" data-testid="modal"><slot /></div>',
+  },
   BButton: {
     template: '<button @click="$attrs.onClick?.()"><slot /></button>',
     inheritAttrs: false,
@@ -250,11 +256,25 @@ describe('OnboardWizard photos step', () => {
     expect(wrapper.find('[data-testid="no-face-warning"]').exists()).toBe(false)
     await clickNext(wrapper)
 
-    expect(wrapper.find('[data-testid="no-face-warning"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="modal"] [data-testid="no-face-warning"]').exists()).toBe(
+      true
+    )
     expect(wrapper.text()).toContain('onboarding.photos_title')
-    expect(findButton(wrapper, 'onboarding.wizard.next')).toBeUndefined()
+    // The warning opens in a modal, so the page's Next button stays where it is.
+    expect(findButton(wrapper, 'onboarding.wizard.next')).toBeDefined()
 
     await clickButton(wrapper, 'onboarding.photos_missing_add')
+    expect(wrapper.find('[data-testid="no-face-warning"]').exists()).toBe(false)
+    expect(wrapper.text()).toContain('onboarding.photos_title')
+  })
+
+  it('dismissing the modal returns to the photos step', async () => {
+    const { wrapper } = mountWizard({ location: { country: 'DE' } })
+    await goToPhotos(wrapper)
+    await clickNext(wrapper)
+
+    wrapper.findComponent({ name: 'BModal' }).vm.$emit('hidden')
+    await flushPromises()
     expect(wrapper.find('[data-testid="no-face-warning"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('onboarding.photos_title')
   })

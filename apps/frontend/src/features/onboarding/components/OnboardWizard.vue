@@ -235,35 +235,41 @@ const siteName = __APP_CONFIG__.SITE_NAME
               :store="profileImageStore"
               :minImages="0"
             />
-            <PhotoFaceWarning
-              v-if="showNoFaceWarning"
-              :has-photo="hasPhoto"
+            <BModal
+              :model-value="showNoFaceWarning"
+              centered
+              no-header
+              no-footer
+              :focus="false"
+              @hidden="noFaceWarningShown = false"
             >
-              <template #actions>
-                <BButton
-                  variant="primary"
-                  pill
-                  @click="noFaceWarningShown = false"
-                >
-                  {{
-                    hasPhoto
-                      ? t('onboarding.photos_no_face_add')
-                      : t('onboarding.photos_missing_add')
-                  }}
-                </BButton>
-                <BButton
-                  variant="outline-secondary"
-                  pill
-                  @click="handleNext"
-                >
-                  {{
-                    hasPhoto
-                      ? t('onboarding.photos_no_face_continue')
-                      : t('onboarding.photos_missing_continue')
-                  }}
-                </BButton>
-              </template>
-            </PhotoFaceWarning>
+              <PhotoFaceWarning :has-photo="hasPhoto">
+                <template #actions>
+                  <BButton
+                    variant="primary"
+                    pill
+                    @click="noFaceWarningShown = false"
+                  >
+                    {{
+                      hasPhoto
+                        ? t('onboarding.photos_no_face_add')
+                        : t('onboarding.photos_missing_add')
+                    }}
+                  </BButton>
+                  <BButton
+                    variant="outline-secondary"
+                    pill
+                    @click="handleNext"
+                  >
+                    {{
+                      hasPhoto
+                        ? t('onboarding.photos_no_face_continue')
+                        : t('onboarding.photos_missing_continue')
+                    }}
+                  </BButton>
+                </template>
+              </PhotoFaceWarning>
+            </BModal>
           </fieldset>
 
           <fieldset v-else-if="isCurrent('dating_mode')">
@@ -311,7 +317,7 @@ const siteName = __APP_CONFIG__.SITE_NAME
           <BButton
             @click="handleNext"
             :disabled="!current.state"
-            v-if="!isLast && !showNoFaceWarning"
+            v-if="!isLast"
             variant="primary"
             size="lg"
             class="px-md-5"

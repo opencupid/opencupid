@@ -23,6 +23,7 @@ const hasPhoto = computed(() => profileImageStore.images.length > 0)
     />
     <PhotoFaceWarning
       v-if="!hasFace"
+      class="alert alert-warning mt-3"
       :has-photo="hasPhoto"
     />
   </div>

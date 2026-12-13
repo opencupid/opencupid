@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 /**
  * Explains that without a face photo the viewer can't see others' photos
  * (see useProfilePhotoAccess). Shared by the onboarding photo step and the
- * profile photo editor. Callers decide when to show it and may add actions.
+ * profile photo editor. Callers decide when and in what frame (alert, modal)
+ * to show it, and may add actions.
  */
 defineProps<{
   /** Whether the gallery has any photo (picks "no face" vs "no photo" wording). */
@@ -16,7 +17,7 @@ const { t } = useI18n()
 
 <template>
   <div
-    class="alert alert-warning mt-3 text-center"
+    class="text-center"
     role="alert"
     data-testid="no-face-warning"
   >
