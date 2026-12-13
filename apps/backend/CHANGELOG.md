@@ -1,5 +1,11 @@
 # backend
 
+## 0.106.0
+
+### Minor Changes
+
+- 74faf0a: Name the sender in the new-like email body when the like is not anonymous
+
 ## 0.105.1
 
 ## 0.105.0
