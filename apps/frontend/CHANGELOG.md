@@ -1,5 +1,12 @@
 # frontend
 
+## 0.105.1
+
+### Patch Changes
+
+- 127a8a4: Image upload: shorter dating-only checkbox label with a "What is this?" hover popover; hidden while dating mode is off
+- 4246826: Keep the onboarding no-face photo warning and its buttons visible on small screens, and shorten its Hungarian wording
+
 ## 0.105.0
 
 ### Minor Changes
