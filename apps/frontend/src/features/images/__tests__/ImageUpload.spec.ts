@@ -161,7 +161,12 @@ describe('ImageUpload', () => {
   })
 
   describe('restriction checkbox', () => {
-    const stubs = modalStubs
+    const stubs = {
+      ...modalStubs,
+      BPopover: {
+        template: '<div><slot name="target" /><div data-testid="popover-body"><slot /></div></div>',
+      },
+    }
     const openPreview = async (store: GalleryStore) => {
       const wrapper = mount(ImageUpload, { props: { store }, global: { stubs } })
       const restore = stubFileReader()
@@ -179,7 +184,24 @@ describe('ImageUpload', () => {
       const restricted = await openPreview(makeStubStore({ restriction }))
       expect(restricted.find('[data-testid="image-upload-restrict"]').exists()).toBe(true)
       expect(restricted.text()).toContain('restrict.label')
-      expect(restricted.text()).toContain('restrict.hint')
+    })
+
+    it('is hidden while the restriction is inactive (dating mode off)', async () => {
+      const wrapper = await openPreview(
+        makeStubStore({ restriction: { ...restriction, isActive: false } })
+      )
+      expect(wrapper.find('[data-testid="image-upload-restrict"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="image-upload-restrict-hint"]').exists()).toBe(false)
+    })
+
+    it('shows the hint only in the "What is this?" popover', async () => {
+      const wrapper = await openPreview(makeStubStore({ restriction }))
+      expect(wrapper.find('[data-testid="image-upload-restrict-hint"]').text()).toBe(
+        'profiles.image_upload.restrict_hint_link'
+      )
+      const body = wrapper.find('[data-testid="popover-body"]')
+      expect(body.text()).toBe('restrict.hint')
+      expect(wrapper.text().split('restrict.hint').length - 1).toBe(1)
     })
 
     it('passes the ticked value to upload and resets it when the dialog closes', async () => {

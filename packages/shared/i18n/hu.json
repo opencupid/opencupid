@@ -503,7 +503,8 @@
       "looks_good": "Jó lesz, mehet",
       "nevermind": "Mégse",
       "restrict_hint": "Rajtuk kívül senki sem látja a fotót. Jelöld be, ha szeretnél egy kicsit többet megmutatni magadról azoknak, akikkel összeilletek.",
-      "restrict_label": "Ezt a képet csak azok a párkeresők lássák, akikkel kölcsönösen megfelelünk egymás preferenciáinak",
+      "restrict_hint_link": "Mi ez?",
+      "restrict_label": "Csak párkeresők lássák",
       "take_photo": "Lövök egy fotót",
       "title": "Kép hozzáadása",
       "try_another": "Válassz másik képet"

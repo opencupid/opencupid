@@ -192,19 +192,34 @@ function onModalHidden() {
       </div>
 
       <div
-        v-if="imageStore.restriction && !error"
-        class="mb-3 restrict-option"
+        v-if="imageStore.restriction?.isActive && !error"
+        class="mb-3 d-flex flex-wrap align-items-baseline justify-content-center column-gap-2"
       >
         <BFormCheckbox
           v-model="isRestricted"
+          class="mb-0"
           data-testid="image-upload-restrict"
           :disabled="isLoading"
         >
           {{ t(imageStore.restriction.labelKey) }}
         </BFormCheckbox>
-        <div class="form-text">
+        <BPopover
+          placement="top"
+          hover
+          title-class="d-none"
+        >
+          <template #target>
+            <BButton
+              variant="link"
+              size="sm"
+              class="p-0"
+              data-testid="image-upload-restrict-hint"
+            >
+              {{ t('profiles.image_upload.restrict_hint_link') }}
+            </BButton>
+          </template>
           {{ t(imageStore.restriction.hintKey) }}
-        </div>
+        </BPopover>
       </div>
 
       <div class="mb-3 justify-content-center d-flex flex-column gap-2 align-items-center">
@@ -312,11 +327,6 @@ img {
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
-}
-
-.restrict-option {
-  max-width: 32rem;
-  margin-inline: auto;
 }
 
 .preview-image {

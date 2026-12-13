@@ -499,7 +499,8 @@
       "looks_good": "Looks good!",
       "nevermind": "Nevermind",
       "restrict_hint": "Nobody else will see the photo. Tick this if you would like to show a bit more about yourself to others who you are compatible with.",
-      "restrict_label": "Show this picture only to people who are dating and our preferences mutually match",
+      "restrict_hint_link": "What is this?",
+      "restrict_label": "Show only to people dating",
       "take_photo": "Or take a photo with your camera",
       "title": "Add a photo",
       "try_another": "Choose a different photo"
