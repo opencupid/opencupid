@@ -192,11 +192,12 @@ export class InteractionService {
 
   /**
    * Hides a received like from the recipient's list. Scoped to toId so a
-   * profile can only hide likes it received. Returns false when no such like.
+   * profile can only hide likes it received. Idempotent, so a retried request
+   * succeeds again. Returns false when the profile received no such like.
    */
   async hideReceivedLike(profileId: string, likeId: string): Promise<boolean> {
     const { count } = await prisma.likedProfile.updateMany({
-      where: { id: likeId, toId: profileId, hiddenByRecipientAt: null },
+      where: { id: likeId, toId: profileId },
       data: { hiddenByRecipientAt: new Date() },
     })
     return count > 0

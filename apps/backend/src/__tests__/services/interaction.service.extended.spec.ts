@@ -114,12 +114,12 @@ describe('InteractionService.getLikesReceived', () => {
 })
 
 describe('InteractionService.hideReceivedLike', () => {
-  it('stamps only an unhidden like received by the caller', async () => {
+  it('stamps a like received by the caller, also when already hidden (retries)', async () => {
     mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 1 })
     const hidden = await service.hideReceivedLike('p1', 'like1')
     expect(hidden).toBe(true)
     expect(mockPrisma.likedProfile.updateMany).toHaveBeenCalledWith({
-      where: { id: 'like1', toId: 'p1', hiddenByRecipientAt: null },
+      where: { id: 'like1', toId: 'p1' },
       data: { hiddenByRecipientAt: expect.any(Date) },
     })
   })

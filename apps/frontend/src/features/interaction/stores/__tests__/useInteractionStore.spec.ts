@@ -195,4 +195,33 @@ describe('useInteractionStore.hideReceivedLike', () => {
     expect(store.receivedLikes).toHaveLength(1)
     expect(mockApi.get).not.toHaveBeenCalled()
   })
+
+  it('a slower, older refresh does not restore a like hidden since (two quick hides)', async () => {
+    const [a, b, c] = [
+      received('clike0000000000000000001'),
+      received('clike0000000000000000002'),
+      received('clike0000000000000000003'),
+    ]
+    const stats = (receivedLikes: ReceivedLike[]) => ({
+      data: { success: true, stats: { sent: [], matches: [], receivedLikes, newMatchesCount: 0 } },
+    })
+    let resolveStaleRefresh!: (v: unknown) => void
+    mockApi.patch.mockResolvedValue({ data: { success: true } })
+    mockApi.get
+      // Refresh after hiding A: snapshot taken before B was hidden, answers last.
+      .mockReturnValueOnce(new Promise((r) => (resolveStaleRefresh = r)))
+      // Refresh after hiding B: current, answers first.
+      .mockResolvedValueOnce(stats([c]))
+    const store = useInteractionStore()
+    store.receivedLikes = [a, b, c]
+
+    const hideA = store.hideReceivedLike(a.id)
+    await vi.waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(1))
+    await store.hideReceivedLike(b.id)
+    resolveStaleRefresh(stats([b, c]))
+    await hideA
+
+    expect(store.receivedLikes.map((l) => l.id)).toEqual([c.id])
+    expect(store.loading).toBe(false)
+  })
 })
