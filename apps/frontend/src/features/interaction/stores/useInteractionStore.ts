@@ -32,6 +32,9 @@ interface InteractionState {
   error: StoreError | null
 }
 
+// Sequence of fetchInteractions calls: only the latest one may write state.
+let fetchSeq = 0
+
 export const useInteractionStore = defineStore('interaction', {
   state: (): InteractionState => ({
     sent: [],
@@ -73,9 +76,13 @@ export const useInteractionStore = defineStore('interaction', {
     },
 
     async fetchInteractions() {
+      const seq = ++fetchSeq
       this.loading = true
       try {
         const res = await safeApiCall(() => api.get<InteractionStatsResponse>('/interactions'))
+        // A later fetch has started since: this snapshot may predate a change
+        // that one already reflects, so it must not overwrite it.
+        if (seq !== fetchSeq) return storeSuccess()
         const stats = InteractionStatsSchema.parse(res.data.stats)
         this.sent = stats.sent
         this.matches = stats.matches
@@ -86,7 +93,7 @@ export const useInteractionStore = defineStore('interaction', {
       } catch (error) {
         return storeError(error)
       } finally {
-        this.loading = false
+        if (seq === fetchSeq) this.loading = false
       }
     },
 
@@ -155,6 +162,20 @@ export const useInteractionStore = defineStore('interaction', {
         return storeSuccess()
       } catch (error) {
         console.error('Failed to unlike profile:', error)
+        return storeError(error)
+      }
+    },
+
+    async hideReceivedLike(likeId: string): Promise<StoreResponse<void>> {
+      try {
+        await safeApiCall(() => api.patch(`/interactions/received/${likeId}/hide`))
+        this.receivedLikes = this.receivedLikes.filter((l) => l.id !== likeId)
+        // The stats endpoint returns a capped page of received likes; refetch
+        // so the next one moves into the freed slot.
+        await this.fetchInteractions()
+        return storeSuccess()
+      } catch (error) {
+        console.error('Failed to hide received like:', error)
         return storeError(error)
       }
     },

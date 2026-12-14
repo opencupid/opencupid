@@ -104,6 +104,7 @@ describe('useInteractionStore.sendLike', () => {
 
   it('on a match, removes the now-mutual entry from receivedLikes', async () => {
     const stalePending: ReceivedLike = {
+      id: 'clike0000000000000000001',
       profile: profile(OTHER_ID, 'Other'),
       isMatch: false,
       isNew: true,
@@ -111,6 +112,7 @@ describe('useInteractionStore.sendLike', () => {
       createdAt: '2026-01-01T00:00:00.000Z',
     }
     const unrelatedPending: ReceivedLike = {
+      id: 'clike0000000000000000002',
       profile: profile('someone-else', 'Stranger'),
       isMatch: false,
       isNew: true,
@@ -129,6 +131,7 @@ describe('useInteractionStore.sendLike', () => {
 
   it('on a non-match, leaves receivedLikes untouched', async () => {
     const pending: ReceivedLike = {
+      id: 'clike0000000000000000003',
       profile: profile(OTHER_ID, 'Other'),
       isMatch: false,
       isNew: true,
@@ -142,5 +145,83 @@ describe('useInteractionStore.sendLike', () => {
     await store.sendLike(OTHER_ID, false)
 
     expect(store.receivedLikes).toHaveLength(1)
+  })
+})
+
+describe('useInteractionStore.hideReceivedLike', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  function received(id: string): ReceivedLike {
+    return {
+      id,
+      profile: null,
+      isMatch: false,
+      isNew: true,
+      isAnonymous: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+  }
+
+  it('hides the like on the server, then refetches the capped list', async () => {
+    const kept = received('clike0000000000000000002')
+    const next = received('clike0000000000000000003')
+    mockApi.patch.mockResolvedValueOnce({ data: { success: true } })
+    mockApi.get.mockResolvedValueOnce({
+      data: {
+        success: true,
+        stats: { sent: [], matches: [], receivedLikes: [kept, next], newMatchesCount: 0 },
+      },
+    })
+    const store = useInteractionStore()
+    store.receivedLikes = [received('clike0000000000000000001'), kept]
+
+    const res = await store.hideReceivedLike('clike0000000000000000001')
+
+    expect(res.success).toBe(true)
+    expect(mockApi.patch).toHaveBeenCalledWith(
+      '/interactions/received/clike0000000000000000001/hide'
+    )
+    expect(store.receivedLikes.map((l) => l.id)).toEqual([kept.id, next.id])
+  })
+
+  it('keeps the list when the server refuses', async () => {
+    mockApi.patch.mockRejectedValueOnce(new Error('404'))
+    const store = useInteractionStore()
+    store.receivedLikes = [received('clike0000000000000000001')]
+
+    const res = await store.hideReceivedLike('clike0000000000000000001')
+
+    expect(res.success).toBe(false)
+    expect(store.receivedLikes).toHaveLength(1)
+    expect(mockApi.get).not.toHaveBeenCalled()
+  })
+
+  it('a slower, older refresh does not restore a like hidden since (two quick hides)', async () => {
+    const [a, b, c] = [
+      received('clike0000000000000000001'),
+      received('clike0000000000000000002'),
+      received('clike0000000000000000003'),
+    ]
+    const stats = (receivedLikes: ReceivedLike[]) => ({
+      data: { success: true, stats: { sent: [], matches: [], receivedLikes, newMatchesCount: 0 } },
+    })
+    let resolveStaleRefresh!: (v: unknown) => void
+    mockApi.patch.mockResolvedValue({ data: { success: true } })
+    mockApi.get
+      // Refresh after hiding A: snapshot taken before B was hidden, answers last.
+      .mockReturnValueOnce(new Promise((r) => (resolveStaleRefresh = r)))
+      // Refresh after hiding B: current, answers first.
+      .mockResolvedValueOnce(stats([c]))
+    const store = useInteractionStore()
+    store.receivedLikes = [a, b, c]
+
+    const hideA = store.hideReceivedLike(a.id)
+    await vi.waitFor(() => expect(mockApi.get).toHaveBeenCalledTimes(1))
+    await store.hideReceivedLike(b.id)
+    resolveStaleRefresh(stats([b, c]))
+    await hideA
+
+    expect(store.receivedLikes.map((l) => l.id)).toEqual([c.id])
+    expect(store.loading).toBe(false)
   })
 })

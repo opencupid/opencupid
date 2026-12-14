@@ -143,6 +143,7 @@ export class InteractionService {
     return prisma.likedProfile.count({
       where: {
         toId: profileId,
+        hiddenByRecipientAt: null,
         from: {
           likesReceived: {
             none: {
@@ -158,6 +159,7 @@ export class InteractionService {
     const likes = await prisma.likedProfile.findMany({
       where: {
         toId: profileId,
+        hiddenByRecipientAt: null,
         from: {
           likesReceived: {
             none: {
@@ -177,6 +179,7 @@ export class InteractionService {
     const isEligible = await pairEligibility(likes.map((l) => [profileId, l.fromId] as const))
 
     return likes.map((like) => ({
+      id: like.id,
       profile: like.isAnonymous
         ? null
         : mapProfileSummary(withVisibleImages(like.from, isEligible(profileId, like.fromId))),
@@ -185,6 +188,19 @@ export class InteractionService {
       isAnonymous: like.isAnonymous,
       createdAt: like.createdAt.toISOString(),
     }))
+  }
+
+  /**
+   * Hides a received like from the recipient's list. Scoped to toId so a
+   * profile can only hide likes it received. Idempotent, so a retried request
+   * succeeds again. Returns false when the profile received no such like.
+   */
+  async hideReceivedLike(profileId: string, likeId: string): Promise<boolean> {
+    const { count } = await prisma.likedProfile.updateMany({
+      where: { id: likeId, toId: profileId },
+      data: { hiddenByRecipientAt: new Date() },
+    })
+    return count > 0
   }
 
   async getLikesSent(profileId: string): Promise<InteractionEdge[]> {

@@ -20,6 +20,9 @@ export const InteractionEdgePairSchema = z.object({
 export type InteractionEdgePair = z.infer<typeof InteractionEdgePairSchema>
 
 export const ReceivedLikeSchema = InteractionEdgeSchema.extend({
+  // The like row's id: an opaque handle for hiding it, which says nothing
+  // about the (possibly anonymous) sender.
+  id: z.string().cuid(),
   profile: ProfileSummarySchema.nullable(),
 })
 

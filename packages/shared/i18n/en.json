@@ -225,6 +225,7 @@
   "matches": {
     "anonymous_like_hint": "They smiled at you anonymously, at least for now. You'll find out who when you smile back. You can bump into them on the map — if you see someone marked like this, your preferences match.",
     "anonymous_like_hint_cta": "Discover the community",
+    "hide_like": "Hide",
     "notifications": {
       "you_have_likes": "{count, plural, one {Someone smiled at you} other {# people smiled at you}}"
     },

@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faXmark } from '@fortawesome/free-solid-svg-icons'
 import { useInteractionsViewModel } from '../composables/useInteractionsViewModel'
 import RevealedLikeCard from './RevealedLikeCard.vue'
 import AnonymousLikeCard from './AnonymousLikeCard.vue'
 import type { ReceivedLike } from '@zod/interaction/interaction.dto'
 
-const { receivedLikes, receivedLikesCount, haveReceivedLikes, refreshInteractions } =
-  useInteractionsViewModel()
+const {
+  receivedLikes,
+  receivedLikesCount,
+  haveReceivedLikes,
+  refreshInteractions,
+  hideReceivedLike,
+} = useInteractionsViewModel()
 
 onMounted(() => refreshInteractions())
 
@@ -31,8 +38,19 @@ const displayedLikes = computed(() => receivedLikes.value.slice(0, 4))
     >
       <BCol
         v-for="like in displayedLikes"
-        :key="like.createdAt"
+        :key="like.id"
+        class="position-relative"
       >
+        <button
+          type="button"
+          class="btn btn-secondary btn-rounded hide-like"
+          :aria-label="$t('matches.hide_like')"
+          :title="$t('matches.hide_like')"
+          data-testid="hide-received-like"
+          @click.stop="hideReceivedLike(like.id)"
+        >
+          <FontAwesomeIcon :icon="faXmark" />
+        </button>
         <div
           class="like-card dating p-2"
           v-if="like.profile"
@@ -55,6 +73,19 @@ const displayedLikes = computed(() => receivedLikes.value.slice(0, 4))
 </template>
 
 <style scoped>
+.hide-like {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
+  z-index: 1;
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  font-size: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
 
 .like-card:hover {
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.15);
