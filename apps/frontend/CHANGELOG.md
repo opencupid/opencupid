@@ -1,5 +1,11 @@
 # frontend
 
+## 0.107.0
+
+### Minor Changes
+
+- 8a73e25: Let users hide likes from their received likes list
+
 ## 0.106.0
 
 ## 0.105.1
