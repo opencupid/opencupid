@@ -348,14 +348,17 @@ enum ConversationStatus {
 }
 
 model LikedProfile {
-  id          String   @id @default(cuid())
-  from        Profile  @relation("LikesSent", fields: [fromId], references: [id])
-  fromId      String
-  to          Profile  @relation("LikesReceived", fields: [toId], references: [id])
-  toId        String
-  createdAt   DateTime @default(now())
-  isNew       Boolean  @default(true)
-  isAnonymous Boolean  @default(true)
+  id                  String    @id @default(cuid())
+  from                Profile   @relation("LikesSent", fields: [fromId], references: [id])
+  fromId              String
+  to                  Profile   @relation("LikesReceived", fields: [toId], references: [id])
+  toId                String
+  createdAt           DateTime  @default(now())
+  isNew               Boolean   @default(true)
+  isAnonymous         Boolean   @default(true)
+  // Set when the recipient dismisses the like from their received-likes list.
+  // Recipient-side only: the sender's like and any later match are unaffected.
+  hiddenByRecipientAt DateTime?
 
   @@unique([fromId, toId]) // Prevent double-like
 }

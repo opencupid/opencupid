@@ -159,6 +159,20 @@ export const useInteractionStore = defineStore('interaction', {
       }
     },
 
+    async hideReceivedLike(likeId: string): Promise<StoreResponse<void>> {
+      try {
+        await safeApiCall(() => api.patch(`/interactions/received/${likeId}/hide`))
+        this.receivedLikes = this.receivedLikes.filter((l) => l.id !== likeId)
+        // The stats endpoint returns a capped page of received likes; refetch
+        // so the next one moves into the freed slot.
+        await this.fetchInteractions()
+        return storeSuccess()
+      } catch (error) {
+        console.error('Failed to hide received like:', error)
+        return storeError(error)
+      }
+    },
+
     async passProfile(targetId: string): Promise<StoreResponse<void>> {
       try {
         await safeApiCall(() => api.post(`/interactions/pass/${targetId}`))

@@ -17,6 +17,7 @@ export function useInteractionsViewModel() {
     like: (targetId: string, isAnonymous?: boolean) => store.sendLike(targetId, isAnonymous),
     updateLike: store.updateLike,
     pass: store.passProfile,
+    hideReceivedLike: store.hideReceivedLike,
     refreshInteractions: store.fetchInteractions,
     fetchContext: store.fetchContext,
     contextFor: (profileId: MaybeRefOrGetter<string>) =>

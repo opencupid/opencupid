@@ -248,6 +248,34 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
   )
 
   /**
+   * PATCH /received/:likeId/hide
+   * Hides a received like from the current profile's received-likes list.
+   * The sender is not notified and their like stays in place.
+   * @param {string} likeId - The received like's id (CUID)
+   * @returns {{ success: boolean }}
+   */
+  fastify.patch<{ Params: { likeId: string } }>(
+    '/received/:likeId/hide',
+    {
+      onRequest: [fastify.authenticate],
+      config: rateLimitConfig(fastify, '1 minute', 10),
+    },
+    async (req, reply) => {
+      const { likeId } = z.object({ likeId: z.string().cuid() }).parse(req.params)
+      const myId = req.session.profileId
+
+      try {
+        const hidden = await service.hideReceivedLike(myId, likeId)
+        if (!hidden) return sendError(reply, 404, 'Like not found')
+        return reply.code(200).send({ success: true })
+      } catch (err) {
+        fastify.log.error(err)
+        return sendError(reply, 500, 'Failed to hide like')
+      }
+    }
+  )
+
+  /**
    * GET /sent
    * Returns all likes sent by the current profile.
    * @returns {InteractionEdgesResponse}

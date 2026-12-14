@@ -56,6 +56,7 @@ beforeEach(async () => {
     like: vi.fn(),
     pass: vi.fn(),
     updateLike: vi.fn(),
+    hideReceivedLike: vi.fn(),
   }
   mockProfileService = {
     getInteractionContextSourceById: vi.fn(),
@@ -308,6 +309,39 @@ describe('GET /received', () => {
     await handler(makeReq(), reply as any)
     expect(reply.statusCode).toBe(200)
     expect(reply.payload.edges).toBe(edges)
+  })
+})
+
+describe('PATCH /received/:likeId/hide', () => {
+  const likeId = 'clike0000000000000000001'
+
+  it('hides a like the caller received', async () => {
+    const handler = fastify.routes['PATCH /received/:likeId/hide']
+    mockService.hideReceivedLike.mockResolvedValue(true)
+
+    await handler(makeReq({ params: { likeId } }), reply as any)
+
+    expect(mockService.hideReceivedLike).toHaveBeenCalledWith('p1', likeId)
+    expect(reply.statusCode).toBe(200)
+    expect(reply.payload).toEqual({ success: true })
+  })
+
+  it('returns 404 when the caller did not receive that like', async () => {
+    const handler = fastify.routes['PATCH /received/:likeId/hide']
+    mockService.hideReceivedLike.mockResolvedValue(false)
+
+    await handler(makeReq({ params: { likeId } }), reply as any)
+
+    expect(reply.statusCode).toBe(404)
+  })
+
+  it('returns 500 when the service throws', async () => {
+    const handler = fastify.routes['PATCH /received/:likeId/hide']
+    mockService.hideReceivedLike.mockRejectedValue(new Error('db'))
+
+    await handler(makeReq({ params: { likeId } }), reply as any)
+
+    expect(reply.statusCode).toBe(500)
   })
 })
 
