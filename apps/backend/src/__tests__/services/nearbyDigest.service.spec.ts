@@ -134,7 +134,7 @@ describe('sendNearbyDigests', () => {
   })
 
   it('looks for new neighbours with the browse filter, blocklist, reference time and box', async () => {
-    const lastDigest = new Date('2026-11-16T09:00:00Z')
+    const lastDigest = new Date('2026-10-15T09:00:00Z')
     mockRun([recipient({ nearbySignupNotifications: [{ sentAt: lastDigest }] })], [])
     await sendNearbyDigests({ runDate: '2026-11-23', now: NOW })
 
@@ -241,7 +241,7 @@ describe('sendNearbyDigests', () => {
   })
 
   it('skips a recipient who already got the maximum digests this spell', async () => {
-    const sends = ['2026-11-16', '2026-11-09', '2026-11-02'].map((d) => ({
+    const sends = ['2026-10-16', '2026-10-09', '2026-10-02'].map((d) => ({
       sentAt: new Date(`${d}T09:00:00Z`),
     }))
     mockRun([recipient({ nearbySignupNotifications: sends })], [])
@@ -249,6 +249,25 @@ describe('sendNearbyDigests', () => {
     expect(await sendNearbyDigests({ runDate: '2026-11-23', now: NOW })).toBe(0)
     // No neighbour query at all for a capped recipient.
     expect(mockPrisma.profile.findMany).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips a visit-dormant recipient whose last digest is less than the dormancy window ago', async () => {
+    const sends = [{ sentAt: new Date(NOW.getTime() - (DORMANT_DAYS - 1) * 24 * 60 * 60 * 1000) }]
+    mockRun([recipient({ nearbySignupNotifications: sends })], [])
+
+    expect(await sendNearbyDigests({ runDate: '2026-11-23', now: NOW })).toBe(0)
+    // Gated before any neighbour query.
+    expect(mockPrisma.profile.findMany).toHaveBeenCalledTimes(1)
+  })
+
+  it('digests again once the dormancy window has passed since the last digest', async () => {
+    const sends = [{ sentAt: new Date(NOW.getTime() - (DORMANT_DAYS + 1) * 24 * 60 * 60 * 1000) }]
+    mockRun(
+      [recipient({ nearbySignupNotifications: sends })],
+      [neighbour('a', 1), neighbour('b', 1), neighbour('c', 1)]
+    )
+
+    expect(await sendNearbyDigests({ runDate: '2026-11-23', now: NOW })).toBe(1)
   })
 
   it('skips a profile without an activity summary', async () => {

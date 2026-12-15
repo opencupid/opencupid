@@ -7,7 +7,7 @@ import { notifierService } from './notifier.service'
 import { emailPreferencesSelect } from './emailPreference.service'
 import { UserService } from './user.service'
 
-/** A profile not seen for this long counts as dormant. */
+/** A profile counts as dormant once this long has passed since its last visit or last digest. */
 export const DORMANT_DAYS = 30
 /** New profiles within this straight-line distance count as nearby. */
 export const RADIUS_KM = 25
@@ -57,6 +57,7 @@ export function gridPath(lat: number, lon: number, since: Date): string {
 }
 
 async function findDormantRecipients(now: Date, profileIds?: string[]) {
+  const dormantBefore = new Date(now.getTime() - DORMANT_DAYS * DAY_MS)
   const profiles = await prisma.profile.findMany({
     where: {
       ...(profileIds ? { id: { in: profileIds } } : {}),
@@ -75,7 +76,8 @@ async function findDormantRecipients(now: Date, profileIds?: string[]) {
           },
         },
       ],
-      activitySummary: { lastSeenAt: { lt: new Date(now.getTime() - DORMANT_DAYS * DAY_MS) } },
+      // Cheap prefilter: the dormancy rule below only ever adds to this one.
+      activitySummary: { lastSeenAt: { lt: dormantBefore } },
     },
     include: {
       user: { include: { profile: { select: { publicName: true } }, ...emailPreferencesSelect } },
@@ -92,6 +94,8 @@ async function findDormantRecipients(now: Date, profileIds?: string[]) {
     const lastSeenAt = p.activitySummary?.lastSeenAt
     if (!lastSeenAt || p.lat === null || p.lon === null) return []
     const sentAts = p.nearbySignupNotifications.map((n) => n.sentAt)
+    // A digest counts as contact: the next one waits out the dormancy window again.
+    if (referenceTime(lastSeenAt, sentAts) >= dormantBefore) return []
     if (sendsThisSpell(lastSeenAt, sentAts) >= MAX_SENDS_PER_SPELL) return []
     return [
       { id: p.id, lat: p.lat, lon: p.lon, user: p.user, since: referenceTime(lastSeenAt, sentAts) },
