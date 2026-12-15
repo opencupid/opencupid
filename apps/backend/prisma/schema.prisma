@@ -1,3 +1,6 @@
+// TODO: remove patches/zod-prisma-types@3.3.11.patch (and its root
+// package.json patchedDependencies entry) when upgrading zod-prisma-types
+// to a release that fixes https://github.com/chrishoermann/zod-prisma-types/issues/364
 generator zod {
   provider         = "zod-prisma-types"
   output           = "../../../packages/shared/zod/generated"

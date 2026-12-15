@@ -102,6 +102,9 @@ patchedDependencies:
   vite-plugin-vue-mcp@0.3.2:
     hash: dd13284f0cd754ccb9ad4729b917019774e9fc64a677f6d7c79a03b0fec57ca2
     path: patches/vite-plugin-vue-mcp@0.3.2.patch
+  zod-prisma-types@3.3.11:
+    hash: b78788517fe1236b1a5f62cb03d85d8dad900571c5f1edb89185f3ed142be498
+    path: patches/zod-prisma-types@3.3.11.patch
 
 importers:
 
@@ -421,7 +424,7 @@ importers:
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.12.3)(@vitest/coverage-v8@4.1.12)(jsdom@28.1.0(canvas@3.2.1))(vite@6.4.6(@types/node@24.12.3)(jiti@2.7.0)(sass-embedded@1.108.2)(sass@1.108.2)(terser@5.43.1)(tsx@4.21.0)(yaml@2.8.4))
       zod-prisma-types:
         specifier: ^3.3.11
-        version: 3.3.11(@prisma/client@7.8.0(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3))(typescript@5.9.3))(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3))(zod@4.6.7)
+        version: 3.3.11(patch_hash=b78788517fe1236b1a5f62cb03d85d8dad900571c5f1edb89185f3ed142be498)(@prisma/client@7.8.0(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3))(typescript@5.9.3))(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3))(zod@4.6.7)
 
   apps/frontend:
     dependencies:
@@ -13817,7 +13820,7 @@ snapshots:
       grammex: 3.1.12
       graphmatch: 1.1.1
 
-  zod-prisma-types@3.3.11(@prisma/client@7.8.0(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3))(typescript@5.9.3))(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3))(zod@4.6.7):
+  zod-prisma-types@3.3.11(patch_hash=b78788517fe1236b1a5f62cb03d85d8dad900571c5f1edb89185f3ed142be498)(@prisma/client@7.8.0(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3))(typescript@5.9.3))(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3))(zod@4.6.7):
     dependencies:
       '@prisma/client': 7.8.0(prisma@7.8.0(@types/react@19.2.14)(magicast@0.5.2)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@5.9.3))(typescript@5.9.3)
       '@prisma/client-runtime-utils': 7.8.0
