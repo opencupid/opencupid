@@ -13,7 +13,18 @@ export const MAP_CLUSTER_RADIUS = 40
  * grid lists everything in the map area, so a minimum zoom keeps it from
  * listing whole regions at once (bulk harvesting).
  */
-export const BROWSE_GRID_MIN_ZOOM = 11
+export const BROWSE_GRID_MIN_ZOOM = 9
+
+/**
+ * From this zoom on the grid opens regardless of how many items are in view:
+ * the area is small, and in a dense city there is little or no zoom left to
+ * narrow it down. Between BROWSE_GRID_MIN_ZOOM and this, the map area may
+ * hold at most BROWSE_GRID_MAX_ITEMS.
+ */
+export const BROWSE_GRID_UNCAPPED_ZOOM = 11
+
+/** Most items a map area below BROWSE_GRID_UNCAPPED_ZOOM may hold for the grid to open. */
+export const BROWSE_GRID_MAX_ITEMS = 100
 
 /** Default zoom level used on map initialization. */
 export const MAP_DEFAULT_ZOOM = 8
