@@ -1,5 +1,11 @@
 # frontend
 
+## 0.108.1
+
+### Patch Changes
+
+- db6db4b: Hide the dating mode help button while dating mode is off.
+
 ## 0.108.0
 
 ### Minor Changes
