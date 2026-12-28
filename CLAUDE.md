@@ -15,7 +15,7 @@ This uses Turbo to run both the frontend (Vite, port 5173, 5174) and backend (Fa
 | Service                 | URL                             |
 | ----------------------- | ------------------------------- |
 | Frontend (entry point)  | <https://localhost:5173/browse> |
-| Backend API             | <https://localhost:3000>        |
+| Backend API             | <http://localhost:3000>         |
 | Mailpit (email inbox)   | <http://localhost:1080/>        |
 | Tolgee (translation UI) | <http://localhost:8085>         |
 
@@ -79,21 +79,21 @@ packages/
 
 ### Key frontend routes
 
-| Route                    | View                                               |
-| ------------------------ | -------------------------------------------------- |
-| `/`                      | Redirects to `/browse`                             |
-| `/auth`                  | Login (email entry)                                |
-| `/magic-link`            | Magic-link landing                                 |
-| `/browse`                | Browse profiles (social)                           |
-| `/profile/:profileId`    | Public profile                                     |
-| `/posts/:postId`         | Public post                                        |
-| `/me`                    | My profile                                         |
-| `/me/posts`              | My posts                                           |
-| `/me/settings`           | Settings                                           |
-| `/me/dating`             | Dating profile                                     |
-| `/inbox`                 | Conversation list                                  |
-| `/inbox/:conversationId` | Messaging                                          |
-| `/onboarding`            | Onboarding (only when profile `isActive` is false) |
+| Route                    | View                                              |
+| ------------------------ | ------------------------------------------------- |
+| `/`                      | Redirects to `/browse`                            |
+| `/auth`                  | Login (email entry)                               |
+| `/magic-link`            | Magic-link landing                                |
+| `/browse`                | Browse profiles (social)                          |
+| `/profile/:profileId`    | Public profile                                    |
+| `/posts/:postId`         | Public post                                       |
+| `/me`                    | My profile                                        |
+| `/me/posts`              | My posts                                          |
+| `/me/settings`           | Settings                                          |
+| `/me/dating`             | Dating profile                                    |
+| `/inbox`                 | Conversation list                                 |
+| `/inbox/:conversationId` | Messaging                                         |
+| `/onboarding`            | Onboarding (while the session token is `pending`) |
 
 ## Tests
 
@@ -174,7 +174,7 @@ The `postgres` MCP server provides direct SQL access to the dev database during 
 
 ## Git workflow
 
-> **HARD RULE — NO EXCEPTIONS:** You MUST NEVER commit anything to the `main` branch. Not documentation, not design files, not a single line. Every commit goes on a feature branch. If you are on `main`, stop and create a branch before touching anything. When creating a new feature branch, **always** create off of `main`. Always check before creating.
+> Never commit to `main`, including documentation and design files. Every commit goes on a feature branch. If you are on `main`, create a branch before changing anything. Create new feature branches from `main`, and check that you are on it first.
 
 Always work in a feature branch and open a Github pull request once task is complete and tests succeed.
 
@@ -189,7 +189,7 @@ gh pr create
 
 ## CI workflow
 
-Watch CI when **finalizing** a PR (all work done, ready for review/merge), in a background subagent rather than in the foreground:
+Watch CI when **finalizing** a PR (all work done, ready for review/merge). Run the watch as a background command, not in the foreground or in a subagent:
 
 ```bash
 gh run list --limit 1
@@ -197,7 +197,7 @@ gh run watch --exit-status    # blocks until the run finishes
 ```
 
 - If the run **passes**, you're done.
-- If the run **fails**, download the logs, diagnose the failure, fix the code, commit, push, and watch again (in the background):
+- If the run **fails**, download the logs, diagnose the failure, fix the code, commit, push, and watch again the same way:
 
 ```bash
 gh run view --log-failed     # show only the failed step logs
@@ -211,7 +211,7 @@ Each PR must contain **one logical change** — don't bundle unrelated fixes, fe
 
 ### Versioning strategy
 
-Each Docker image has its own semver version in its `apps/<service>/package.json`. Versions are managed with [Changesets](https://github.com/changesets/changesets).
+All apps (backend, frontend, admin, ingress) share one semver version, kept in each `apps/<service>/package.json`. Versions are managed with [Changesets](https://github.com/changesets/changesets).
 
 - **Bugfix-only changes**: patch bump (e.g. 1.0.0 → 1.0.1)
 - **New features or enhancements**: minor bump (e.g. 1.0.1 → 1.1.0)
@@ -219,7 +219,7 @@ Each Docker image has its own semver version in its `apps/<service>/package.json
 
 ### Changesets workflow
 
-> **HARD RULE — NO EXCEPTIONS:** Every PR that changes a service **must** include a changeset file before it is merged, as part of the finalization workflow. Never finalise a PR without one.
+> Every PR that changes a service must include a changeset file before it is finalized; CI checks for one.
 
 Since `pnpm changeset` requires an interactive TTY that is unavailable in Claude Code, write the file directly instead:
 
@@ -242,41 +242,17 @@ Bump type guide:
 
 ### Release process
 
-Run these steps in order:
-
-1. **Apply version bumps** from accumulated changesets:
-
-   ```bash
-   git checkout main && git pull
-   git checkout -b chore/release
-   pnpm changeset version    # bumps affected package.json versions, writes CHANGELOGs
-   # Also bump root package.json version if desired
-   git add . && git commit -m "chore: version packages"
-   git push -u origin chore/release
-   gh pr create --title "chore: release" --body "Apply changeset version bumps."
-   # merge the PR
-   ```
-
-2. **Create the GitHub release** targeting `main` with release notes:
-
-   ```bash
-   gh release create vX.Y.Z --target main --title "vX.Y.Z" --notes "<release notes>"
-   ```
-
-   - Generate release notes from `git log <previous-tag>..main --oneline --no-merges`
-   - Include only new features and enhancements, not bug fixes
-   - Keep summaries brief
-   - End with a full changelog link: `**Full Changelog**: https://github.com/opencupid/opencupid/compare/<previous-tag>...vX.Y.Z`
-
-3. **Watch the Docker build in the background** — creating the release auto-triggers the Docker workflow. CI detects which images have new version tags and only builds those:
+Releases run through the `Release` workflow. It needs at least one pending changeset on `main`:
 
 ```bash
-gh run watch --exit-status
+gh workflow run release.yml --ref main
 ```
+
+The workflow applies the version bumps, commits them to `main`, and creates the tag and the GitHub release with notes from the changelogs. The release then triggers the Docker build. Watch both runs in the background with `gh run watch --exit-status`.
 
 ## Production deployment
 
-**HARD RULE — NO EXCEPTIONS:** You MUST NEVER commit production configuration to the repository. This includes `.env` files, TLS certificates, secrets, API keys, or any host-specific configuration. Only `.env.example` exists in the repo as a reference template. The real production `.env` lives only on the production host — always preserve existing configuration when updating it (do not remove variables).
+Never commit production configuration to the repository. This includes `.env` files, TLS certificates, secrets, API keys, or any host-specific configuration. Only `.env.example` exists in the repo as a reference template. The real production `.env` lives only on the production host — always preserve existing configuration when updating it (do not remove variables).
 
 1. **Always ask for the hostname** before deploying
 2. **SSH access**: `ssh -A <hostname>` as current user (not root). The user is in the docker group so `sudo` is not needed for docker commands — only use `sudo` for system-level commands or accessing files outside `~/opencupid`
@@ -285,11 +261,11 @@ gh run watch --exit-status
 
    ```bash
    cd ~/opencupid && git fetch --tags && git checkout vX.Y.Z
-   # Update per-image version vars in .env (only changed images):
-   # BACKEND_VERSION=1.0.1  FRONTEND_VERSION=1.0.2  etc.
-   docker compose -f docker-compose.production.yml pull backend frontend admin
+   # Set the version vars in .env to the release (all apps share it):
+   # BACKEND_VERSION=X.Y.Z  FRONTEND_VERSION=X.Y.Z  ADMIN_VERSION=X.Y.Z
+   docker compose -f docker-compose.production.yml pull backend worker frontend admin
    docker compose -f docker-compose.production.yml up -d --no-deps frontend admin
-   docker compose -f docker-compose.production.yml up -d --no-deps backend
+   docker compose -f docker-compose.production.yml up -d --no-deps backend worker
    ```
 
 5. **Run migrations** (if schema changes were included):
