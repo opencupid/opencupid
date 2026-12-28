@@ -1,0 +1,23 @@
+name: Setup workspace
+description: Install Node, pnpm and workspace dependencies, and generate the Prisma client and zod types. Requires a prior checkout.
+
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@v6
+      with:
+        run_install: false
+
+    - uses: actions/setup-node@v6
+      with:
+        node-version: '24'
+        cache: 'pnpm'
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    # Needed by every app: the shared package imports the generated types.
+    - name: Generate Prisma
+      shell: bash
+      run: pnpm --filter backend exec npx prisma generate
