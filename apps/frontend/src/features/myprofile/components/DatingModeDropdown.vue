@@ -66,7 +66,7 @@ function toggleExpand() {
           </div>
         </div>
 
-        <DatingHelpButton />
+        <DatingHelpButton v-if="isDatingActive" />
       </div>
     </div>
     <BPopover
