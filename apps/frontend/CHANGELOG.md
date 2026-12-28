@@ -1,5 +1,15 @@
 # frontend
 
+## 0.108.0
+
+### Minor Changes
+
+- 043d6e8: Add a help button next to the dating mode toggle that explains matches and smiles
+
+### Patch Changes
+
+- 0b8e206: Close the event editor's date picker as soon as a day is selected
+
 ## 0.107.1
 
 ## 0.107.0
