@@ -158,7 +158,7 @@ function nextHourFromNow(): Date {
         :min-date="new Date()"
         :enable-time-picker="true"
         :clearable="false"
-        :auto-apply="false"
+        :auto-apply="true"
         :placeholder="$t('events.placeholders.starts_at')"
         :ui="{ navBtnPrev: 'btn btn-outline-primary', navBtnNext: 'btn btn-outline-primary' }"
         format="yyyy-MM-dd HH:mm"
