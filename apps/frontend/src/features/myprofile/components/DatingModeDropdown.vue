@@ -3,6 +3,7 @@ import IconHeart from '@/assets/icons/interface/heart.svg'
 import IconSlider from '@/assets/icons/interface/setting.svg'
 import IconProfile from '@/assets/icons/interface/user.svg'
 import { ref } from 'vue'
+import DatingHelpButton from './DatingHelpButton.vue'
 
 const isDatingActive = defineModel<boolean>('isDatingActive', {
   default: false,
@@ -64,6 +65,8 @@ function toggleExpand() {
             </BFormCheckbox>
           </div>
         </div>
+
+        <DatingHelpButton />
       </div>
     </div>
     <BPopover
@@ -83,7 +86,6 @@ function toggleExpand() {
   border-radius: 9999px;
   background-color: var(--surface-inset-bg);
   overflow: hidden;
-  white-space: nowrap;
 }
 
 .expand-grid {
