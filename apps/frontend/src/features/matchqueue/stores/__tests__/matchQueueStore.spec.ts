@@ -11,6 +11,8 @@ vi.mock('@/lib/api', () => ({
 
 import { bus } from '@/lib/bus'
 import { useInteractionStore } from '@/features/interaction/stores/useInteractionStore'
+import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
+import type { OwnerProfile } from '@zod/profile/profile.dto'
 import { useMatchQueueStore } from '../matchQueueStore'
 
 const id = (name: string) => `cprofile${name}000`
@@ -77,6 +79,10 @@ const save = (index: number) => {
   return posts[index]!.resolve({ pair: { isMatch: false, from: edge, to: edge } })
 }
 
+const setDating = (isDatingActive: boolean) => {
+  useOwnerProfileStore().profile = { id: 'me', isDatingActive } as OwnerProfile
+}
+
 let store: ReturnType<typeof useMatchQueueStore>
 const names = () => store.items.map((i) => i.profile.publicName)
 const byName = (name: string) => store.items.find((i) => i.profile.publicName === name)!
@@ -99,6 +105,7 @@ beforeEach(() => {
   })
   mockApi.post.mockImplementation((url: string) => record(posts, url))
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  setDating(true)
   store = useMatchQueueStore()
 })
 
@@ -411,6 +418,42 @@ describe('status', () => {
     vi.advanceTimersByTime(500)
 
     expect(statuses).toHaveLength(1)
+  })
+
+  it('asks nothing and shows nobody as new with dating off', async () => {
+    void store.refreshStatus()
+    await statuses[0]!.resolve({ hasNew: true })
+
+    setDating(false)
+    await store.refreshStatus()
+
+    expect(statuses).toHaveLength(1)
+    expect(store.hasNew).toBe(false)
+  })
+
+  it('asks nothing while the profile is unknown', async () => {
+    useOwnerProfileStore().profile = null
+    await store.refreshStatus()
+
+    expect(statuses).toHaveLength(0)
+  })
+
+  it('ignores an answer that arrives after dating was switched off', async () => {
+    void store.refreshStatus()
+    setDating(false)
+    await store.refreshStatus()
+    await statuses[0]!.resolve({ hasNew: true })
+
+    expect(store.hasNew).toBe(false)
+  })
+
+  it('does not refresh after a received smile with dating off', () => {
+    vi.useFakeTimers()
+    bus.emit('ws:new_like')
+    setDating(false)
+    vi.advanceTimersByTime(5000)
+
+    expect(statuses).toHaveLength(0)
   })
 
   it('markShown tells the server', async () => {

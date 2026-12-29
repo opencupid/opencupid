@@ -55,6 +55,7 @@ import OwnerDrawerControls from '../components/OwnerDrawerControls.vue'
 import NearbyFeatures from '../components/NearbyFeatures.vue'
 import BrowseGridChip from '../components/BrowseGridChip.vue'
 import BrowseGridPanel from '../components/BrowseGridPanel.vue'
+import { useMatchQueueStore } from '@/features/matchqueue/stores/matchQueueStore'
 import MatchQueuePanel from '@/features/matchqueue/components/MatchQueuePanel.vue'
 import type { BrowseListItem } from '@zod/browse/browseList.dto'
 import type { PublicTag } from '@zod/tag/tag.dto'
@@ -293,11 +294,14 @@ watch(canOpenGridFromMap, (canOpen) => {
 
 // Closes the grid or the match queue.
 function closeOverlay() {
-  // Step back when the overlay was opened from the map, so the back button
-  // doesn't reopen it; otherwise (deep link) replace it with the map.
+  // Step back when the overlay was opened from the map (the queue also from
+  // the grid), so the back button doesn't reopen it; otherwise (deep link)
+  // replace it with the map.
   const back = window.history.state?.back
-  if (back && back === router.resolve({ name: 'Browse' }).fullPath) router.back()
-  else router.replace({ name: 'Browse' })
+  const openedFrom = back && router.resolve(back).name
+  if (openedFrom === 'Browse' || (isMatchQueueOpen.value && openedFrom === GRID_ROUTE)) {
+    router.back()
+  } else router.replace({ name: 'Browse' })
 }
 
 function onGridSelect(item: BrowseListItem) {
@@ -399,7 +403,19 @@ function handleMarkerSelect(id: string) {
 }
 
 // ── Match queue ────────────────────────────────────────────────────
+const matchQueueStore = useMatchQueueStore()
 const isMatchQueueOpen = computed(() => route.name === 'MatchQueue')
+
+function openMatchQueue() {
+  router.push({ name: 'MatchQueue' })
+}
+
+// The dot on its button: loaded with the profile and when dating is switched
+// on, cleared when it is switched off. Also refreshed in onActivated below.
+watch(
+  () => viewerProfile.value?.isDatingActive,
+  () => matchQueueStore.refreshStatus()
+)
 
 // The queue is only for people with dating on.
 watch(
@@ -434,6 +450,7 @@ async function initialize() {
 
 onActivated(async () => {
   if (checkOnboarding()) return
+  void matchQueueStore.refreshStatus()
   if (!isInitialized.value) {
     await initialize()
   }
@@ -476,6 +493,7 @@ onMounted(async () => {
         <OwnerDrawerControls
           @open:inbox="openInboxDrawer()"
           @open:profile="openProfileDrawer()"
+          @open:matches="openMatchQueue()"
         />
       </div>
     </div>

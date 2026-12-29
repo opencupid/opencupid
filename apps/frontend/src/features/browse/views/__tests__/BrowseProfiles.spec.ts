@@ -1,6 +1,6 @@
-import { mount } from '@vue/test-utils'
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { nextTick, ref, computed } from 'vue'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { afterEach, describe, it, expect, beforeEach, vi } from 'vitest'
+import { defineComponent, h, KeepAlive, nextTick, ref, computed, type Component } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (k: string) => k }) }))
 
@@ -58,8 +58,9 @@ vi.mock('@/features/community/components/CommunityFullView.vue', () => ({
 }))
 vi.mock('@/features/browse/components/OwnerDrawerControls.vue', () => ({
   default: {
+    name: 'OwnerDrawerControls',
     template: '<div class="owner-drawer-controls" />',
-    emits: ['open:inbox', 'open:profile'],
+    emits: ['open:inbox', 'open:profile', 'open:matches'],
   },
 }))
 vi.mock('../../components/NearbyFeatures.vue', () => ({
@@ -163,7 +164,9 @@ vi.mock('vue-router', () => ({
     push: mockPush,
     back: mockBack,
     replace: mockReplace,
-    resolve: () => ({ fullPath: '/browse' }),
+    resolve: (path: string) => ({
+      name: { '/browse': 'Browse', '/browse/grid?tags=t1': 'BrowseGrid' }[path],
+    }),
   }),
   useRoute: () => ({
     get name() {
@@ -302,7 +305,11 @@ const InviteCtaShareDialog = {
 }
 
 import BrowseProfiles from '../BrowseProfiles.vue'
+import { useMatchQueueStore } from '@/features/matchqueue/stores/matchQueueStore'
 import { BROWSE_GRID_MIN_ZOOM, MAP_DEFAULT_CENTER } from '@shared/maps'
+
+// Views left mounted would react to the state the next test sets up.
+enableAutoUnmount(afterEach)
 
 describe('BrowseProfiles view', () => {
   beforeEach(() => {
@@ -331,8 +338,8 @@ describe('BrowseProfiles view', () => {
     mockReplace.mockClear()
   })
 
-  const mountComponent = () => {
-    return mount(BrowseProfiles, {
+  const mountComponent = (component: Component = BrowseProfiles) => {
+    return mount(component, {
       global: {
         stubs: {
           BButton,
@@ -952,6 +959,60 @@ describe('BrowseProfiles view', () => {
       await wrapper.findComponent({ name: 'MatchQueuePanel' }).vm.$emit('close')
 
       expect(mockReplace).toHaveBeenCalledWith({ name: 'Browse' })
+    })
+
+    it('opens from the button beside inbox and profile', async () => {
+      const wrapper = mountComponent()
+      await wrapper.findComponent({ name: 'OwnerDrawerControls' }).vm.$emit('open:matches')
+
+      expect(mockPush).toHaveBeenCalledWith({ name: 'MatchQueue' })
+    })
+
+    it.each([
+      ['the map', '/browse'],
+      ['the grid', '/browse/grid?tags=t1'],
+    ])('steps back to %s when it was opened from there', async (_from, back) => {
+      mockRouteName.value = 'MatchQueue'
+      vmState.viewerProfile.value = viewer(true)
+      window.history.replaceState({ back }, '')
+      const wrapper = mountComponent()
+      await wrapper.findComponent({ name: 'MatchQueuePanel' }).vm.$emit('close')
+
+      expect(mockBack).toHaveBeenCalledOnce()
+      expect(mockReplace).not.toHaveBeenCalled()
+      window.history.replaceState(null, '')
+    })
+
+    it('checks for new people each time the shell activates', async () => {
+      const refresh = vi.spyOn(useMatchQueueStore(), 'refreshStatus').mockResolvedValue()
+      vmState.viewerProfile.value = viewer(true)
+      const visible = ref(true)
+      mountComponent(
+        defineComponent(
+          () => () => h(KeepAlive, null, () => (visible.value ? h(BrowseProfiles) : null))
+        )
+      )
+      expect(refresh).toHaveBeenCalledTimes(1)
+
+      visible.value = false
+      await nextTick()
+      visible.value = true
+      await nextTick()
+
+      expect(refresh).toHaveBeenCalledTimes(2)
+    })
+
+    it('checks again when the profile loads and when dating is switched on or off', async () => {
+      const refresh = vi.spyOn(useMatchQueueStore(), 'refreshStatus').mockResolvedValue()
+      vmState.viewerProfile.value = null as unknown as Record<string, any>
+      mountComponent()
+      expect(refresh).not.toHaveBeenCalled()
+
+      for (const [calls, isDatingActive] of [true, false, true].entries()) {
+        vmState.viewerProfile.value = viewer(isDatingActive)
+        await nextTick()
+        expect(refresh).toHaveBeenCalledTimes(calls + 1)
+      }
     })
   })
 })

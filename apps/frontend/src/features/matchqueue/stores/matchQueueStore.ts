@@ -5,6 +5,7 @@ import { api, safeApiCall } from '@/lib/api'
 import { bus } from '@/lib/bus'
 import { storeError, storeSuccess, type StoreResponse } from '@/store/helpers'
 import { useInteractionStore } from '@/features/interaction/stores/useInteractionStore'
+import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
 import type { InteractionEdgePair } from '@zod/interaction/interaction.dto'
 import type { MatchQueueResponse, MatchQueueStatusResponse } from '@zod/apiResponse.dto'
 import { MatchQueueItemSchema, type MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
@@ -100,8 +101,13 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
   const pass = (item: MatchQueueItem): Promise<StoreResponse<void>> =>
     save(item, () => useInteractionStore().passProfile(item.profile.id))
 
+  /** With dating off nobody is new, and the server isn't asked: it would refuse. */
   async function refreshStatus(): Promise<void> {
     const seq = ++statusSeq
+    if (!useOwnerProfileStore().profile?.isDatingActive) {
+      hasNew.value = false
+      return
+    }
     try {
       const res = await safeApiCall(() => api.get<MatchQueueStatusResponse>('/match-queue/status'))
       if (seq === statusSeq) hasNew.value = res.data.hasNew

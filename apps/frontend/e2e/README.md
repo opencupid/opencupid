@@ -60,6 +60,10 @@ also blocks the reset when an AI agent runs it, until the user consents.
   over 1 km outside the grid, so each gets its own marker at the map's
   maximum zoom (12). The grid lists 24 results per page in random order, so
   keep that area under 24 items. Users nobody looks for live in Hamburg.
+- The `queue` persona has a match queue of 6 people, who are on nobody's map.
+  The stack runs no worker, so the seed creates the queue entries itself.
+  Smiles and passes last until the next reset: the spec takes whoever is in
+  front and uses up 2 people per attempt.
 - Map markers are buttons named after the person or the content; off-screen
   markers stay in the DOM, so assert `toBeInViewport()` rather than
   visibility.
