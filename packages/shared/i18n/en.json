@@ -228,6 +228,8 @@
     "empty_title": "You're all caught up",
     "intro_button": "Got it",
     "intro_title": "Smiles you send here are anonymous",
+    "retry_button": "Try again",
+    "smile_stamp": "Smile",
     "title": "Your matches"
   },
   "matches": {

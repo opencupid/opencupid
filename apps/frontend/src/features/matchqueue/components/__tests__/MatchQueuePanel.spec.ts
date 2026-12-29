@@ -464,7 +464,10 @@ describe('no card', () => {
     await open(new Error('failed'), ['a'])
     expect(state()).toEqual({ loading: false, empty: false, error: true })
 
-    await wrapper.find('[role="alert"] button').trigger('click')
+    const retry = wrapper.find('[role="alert"] button')
+    expect(wrapper.find('[role="alert"] h2').text()).toBe('uicomponents.error.title')
+    expect(retry.text()).toBe('match_queue.retry_button')
+    await retry.trigger('click')
     await flushPromises()
 
     expect(front()).toBe('a')
