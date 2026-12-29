@@ -1,6 +1,6 @@
 # Match queue: smile or pass, one profile at a time
 
-Status: draft for approval, 2026-12-29
+Status: approved, 2026-12-29
 
 Items marked **(builder call)** were filled in by the author, not decided by
 the product owner. They can be changed without reopening the design.
@@ -177,18 +177,18 @@ Route `/matches`, full screen over the browse area. **(builder call on path)**
 
 ### Wording
 
-Hungarian texts are drafts for the product owner to approve with this document.
+The product owner approved these texts with this document.
 
 | Where                                   | English                                                   | Hungarian                                                    |
 | --------------------------------------- | --------------------------------------------------------- | ------------------------------------------------------------ |
 | Title                                   | Your matches                                              | Hozzád illő emberek                                          |
 | First visit, heading **(builder call)** | Smiles you send here are anonymous                        | Az innen küldött mosolyok névtelenek                         |
 | First visit, message                    | They won't know who sent it until they smile back at you. | Csak akkor derül ki, hogy tőled jött, ha visszamosolyog rád. |
-| First visit, button                     | Got it                                                    | Értem                                                        |
+| First visit, button                     | Got it                                                    | Rendben                                                      |
 | Empty, heading                          | You're all caught up                                      | Mindenkit megnéztél                                          |
 | Empty, text                             | We'll let you know when there's someone new.              | Szólunk, ha lesz valaki új.                                  |
 | Empty, button                           | Browse the map                                            | Irány a térkép                                               |
-| Email subject                           | {count} new people match what you're looking for          | {count} új ember, aki illik hozzád                           |
+| Email subject                           | {count} new people match what you're looking for          | {count} új hozzád illő ember                                 |
 
 The first-visit message is the existing `interactions.anonymous_like_explanation`
 text, which stays unchanged on the profile page. "They smiled at you", "Pass",
