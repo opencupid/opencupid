@@ -85,6 +85,18 @@ describe('findClustersForMapBounds', () => {
     expect(mockGet).toHaveBeenCalledTimes(1)
   })
 
+  it('tracks the area its clusters cover, and clears it when a fetch fails', async () => {
+    const bounds = { south: 47, north: 48, west: 18, east: 19 }
+    mockGet.mockResolvedValueOnce({ data: { success: true, features: [], tags: [] } })
+    await store.findClustersForMapBounds(bounds, 10)
+    expect(store.clusterBounds!.south).toBeLessThan(bounds.south)
+    expect(store.clusterBounds!.north).toBeGreaterThan(bounds.north)
+
+    mockGet.mockRejectedValueOnce(new Error('offline'))
+    await store.findClustersForMapBounds(bounds, 11)
+    expect(store.clusterBounds).toBeNull()
+  })
+
   it('fetches clusters and tags from the cluster endpoint', async () => {
     const mockFeatures = [
       { type: 'cluster', id: 1, lat: 47.5, lon: 19.0, count: 5, expansionZoom: 8 },

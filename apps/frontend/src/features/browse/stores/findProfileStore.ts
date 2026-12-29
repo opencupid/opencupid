@@ -17,7 +17,6 @@ let clusterAbortController: AbortController | null = null
 let lastFetchedBounds: MapBounds | null = null
 let lastFetchedZoom: number | null = null
 let cachedClusterZoom: number | null = null
-let cachedClusterBounds: MapBounds | null = null
 let cachedClusterTagSig = ''
 let cachedClusterKindsSig = ''
 const popupCache = new Map<string, PublicProfile>()
@@ -71,7 +70,6 @@ function sameViewport(
 function invalidateBoundsCache(): void {
   lastFetchedBounds = null
   lastFetchedZoom = null
-  cachedClusterBounds = null
   cachedClusterZoom = null
   cachedClusterTagSig = ''
   cachedClusterKindsSig = ''
@@ -80,6 +78,8 @@ function invalidateBoundsCache(): void {
 
 type FindProfileStoreState = {
   clusterFeatures: MapFeature[]
+  /** The area clusterFeatures covers; null while they don't match the current filters. */
+  clusterBounds: MapBounds | null
   /** The map's current viewport, recorded by setViewport as soon as the map settles. */
   lastMapBounds: MapBounds | null
   /** The map's current zoom (integer). */
@@ -99,6 +99,7 @@ type FindProfileStoreState = {
 export const useFindProfileStore = defineStore('findProfile', {
   state: (): FindProfileStoreState => ({
     clusterFeatures: [] as MapFeature[],
+    clusterBounds: null,
     lastMapBounds: null,
     lastMapZoom: null,
     isLoading: false,
@@ -133,8 +134,8 @@ export const useFindProfileStore = defineStore('findProfile', {
         sameTags &&
         sameKinds &&
         !zoomChanged &&
-        cachedClusterBounds &&
-        boundsContain(cachedClusterBounds, bounds)
+        this.clusterBounds &&
+        boundsContain(this.clusterBounds, bounds)
       ) {
         this.isLoading = false
         return storeSuccess()
@@ -159,7 +160,7 @@ export const useFindProfileStore = defineStore('findProfile', {
         const parsed = ClusterMapResponseSchema.parse(res.data)
         this.clusterFeatures = parsed.features
         this.availableTags = parsed.tags
-        cachedClusterBounds = paddedBounds
+        this.clusterBounds = paddedBounds
         cachedClusterZoom = zoom
         cachedClusterTagSig = sig
         cachedClusterKindsSig = kindsSig
@@ -170,6 +171,7 @@ export const useFindProfileStore = defineStore('findProfile', {
           return storeSuccess()
         }
         this.clusterFeatures = []
+        this.clusterBounds = null
         return storeError(error, 'Failed to fetch map clusters')
       } finally {
         if (clusterAbortController === controller) {
@@ -232,6 +234,7 @@ export const useFindProfileStore = defineStore('findProfile', {
 
     async refetchBounds(): Promise<void> {
       invalidateBoundsCache()
+      this.clusterBounds = null
       if (this.lastMapBounds && this.lastMapZoom !== null) {
         await this.findClustersForMapBounds(this.lastMapBounds, this.lastMapZoom)
       }
@@ -244,6 +247,7 @@ export const useFindProfileStore = defineStore('findProfile', {
       }
       invalidateBoundsCache()
       this.clusterFeatures = []
+      this.clusterBounds = null
       this.lastMapBounds = null
       this.lastMapZoom = null
       this.isLoading = false

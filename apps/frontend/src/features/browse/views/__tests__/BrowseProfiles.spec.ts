@@ -294,7 +294,12 @@ const InviteCtaShareDialog = {
 }
 
 import BrowseProfiles from '../BrowseProfiles.vue'
-import { BROWSE_GRID_MIN_ZOOM, MAP_DEFAULT_CENTER } from '@shared/maps'
+import {
+  BROWSE_GRID_MAX_ITEMS,
+  BROWSE_GRID_MIN_ZOOM,
+  BROWSE_GRID_UNCAPPED_ZOOM,
+  MAP_DEFAULT_CENTER,
+} from '@shared/maps'
 
 describe('BrowseProfiles view', () => {
   beforeEach(() => {
@@ -553,7 +558,7 @@ describe('BrowseProfiles view', () => {
     it('shows the grid button with the number of map items in view', async () => {
       const store = useFindProfileStore()
       store.lastMapBounds = bounds
-      store.lastMapZoom = BROWSE_GRID_MIN_ZOOM
+      store.lastMapZoom = BROWSE_GRID_UNCAPPED_ZOOM
       store.clusterFeatures = [
         { type: 'cluster', id: 1, lat: 47.5, lon: 19, count: 4, expansionZoom: 9 },
         {
@@ -586,7 +591,7 @@ describe('BrowseProfiles view', () => {
     it('closes the grid when the map zooms out below the minimum zoom', async () => {
       mockGridOpen.value = true
       const store = useFindProfileStore()
-      store.lastMapZoom = BROWSE_GRID_MIN_ZOOM
+      store.lastMapZoom = BROWSE_GRID_UNCAPPED_ZOOM
       mountComponent()
       await nextTick()
       mockReplace.mockClear()
@@ -597,15 +602,15 @@ describe('BrowseProfiles view', () => {
       expect(mockReplace).toHaveBeenCalledWith({ name: 'Browse' })
     })
 
-    it('keeps the grid open while the map stays at or above the minimum zoom', async () => {
+    it('keeps the grid open while the map stays at or above the uncapped zoom', async () => {
       mockGridOpen.value = true
       const store = useFindProfileStore()
-      store.lastMapZoom = BROWSE_GRID_MIN_ZOOM
+      store.lastMapZoom = BROWSE_GRID_UNCAPPED_ZOOM
       mountComponent()
       await nextTick()
       mockReplace.mockClear()
 
-      store.lastMapZoom = BROWSE_GRID_MIN_ZOOM + 1
+      store.lastMapZoom = BROWSE_GRID_UNCAPPED_ZOOM + 1
       await nextTick()
 
       expect(mockReplace).not.toHaveBeenCalledWith({ name: 'Browse' })
@@ -613,7 +618,7 @@ describe('BrowseProfiles view', () => {
 
     it('does nothing on zooming out while the grid is closed', async () => {
       const store = useFindProfileStore()
-      store.lastMapZoom = BROWSE_GRID_MIN_ZOOM
+      store.lastMapZoom = BROWSE_GRID_UNCAPPED_ZOOM
       mountComponent()
       await nextTick()
       mockReplace.mockClear()
@@ -634,8 +639,79 @@ describe('BrowseProfiles view', () => {
       expect(wrapper.find('.grid-chip-stub').exists()).toBe(false)
     })
 
+    describe('item limit on wide areas', () => {
+      const clusterOf = (count: number) =>
+        [{ type: 'cluster', id: 1, lat: 47.5, lon: 19, count, expansionZoom: 12 }] as any
+      const chipShown = (wrapper: ReturnType<typeof mountComponent>) =>
+        wrapper.find('.grid-chip-stub').exists()
+
+      function setMap(zoom: number, count: number) {
+        const store = useFindProfileStore()
+        store.lastMapBounds = bounds
+        store.lastMapZoom = zoom
+        store.clusterBounds = bounds
+        store.clusterFeatures = clusterOf(count)
+        return store
+      }
+
+      it.each([
+        [BROWSE_GRID_MIN_ZOOM, BROWSE_GRID_MAX_ITEMS, true],
+        [BROWSE_GRID_MIN_ZOOM, BROWSE_GRID_MAX_ITEMS + 1, false],
+        [BROWSE_GRID_UNCAPPED_ZOOM - 1, BROWSE_GRID_MAX_ITEMS + 1, false],
+        [BROWSE_GRID_UNCAPPED_ZOOM, BROWSE_GRID_MAX_ITEMS + 1, true],
+        [BROWSE_GRID_MIN_ZOOM - 1, 1, false],
+      ])('at zoom %i with %i items, button shown: %s', async (zoom, count, shown) => {
+        setMap(zoom, count)
+        const wrapper = mountComponent()
+        await nextTick()
+
+        expect(chipShown(wrapper)).toBe(shown)
+      })
+
+      it('stays hidden until the items of the area have loaded', async () => {
+        const store = setMap(BROWSE_GRID_MIN_ZOOM, 0)
+        store.clusterBounds = null
+        const wrapper = mountComponent()
+        await nextTick()
+        expect(chipShown(wrapper)).toBe(false)
+
+        store.clusterBounds = bounds
+        await nextTick()
+        expect(chipShown(wrapper)).toBe(true)
+      })
+
+      it('keeps the button while the items of a new area load', async () => {
+        const store = setMap(BROWSE_GRID_MIN_ZOOM, 4)
+        const wrapper = mountComponent()
+        await nextTick()
+
+        store.lastMapBounds = { south: 49, north: 50, west: 18.5, east: 19.5 }
+        await nextTick()
+
+        expect(chipShown(wrapper)).toBe(true)
+      })
+
+      it('closes an open grid once a wider area turns out to hold too many items', async () => {
+        mockGridOpen.value = true
+        const store = setMap(BROWSE_GRID_UNCAPPED_ZOOM, BROWSE_GRID_MAX_ITEMS + 1)
+        mountComponent()
+        await nextTick()
+        mockReplace.mockClear()
+
+        const wider = { south: 46, north: 49, west: 17.5, east: 20.5 }
+        store.lastMapBounds = wider
+        store.lastMapZoom = BROWSE_GRID_MIN_ZOOM
+        await nextTick()
+        expect(mockReplace).not.toHaveBeenCalledWith({ name: 'Browse' })
+
+        store.clusterBounds = wider
+        await nextTick()
+        expect(mockReplace).toHaveBeenCalledWith({ name: 'Browse' })
+      })
+    })
+
     it('opens the grid from the grid button with the current tags and area', async () => {
-      useFindProfileStore().lastMapZoom = BROWSE_GRID_MIN_ZOOM
+      useFindProfileStore().lastMapZoom = BROWSE_GRID_UNCAPPED_ZOOM
       const wrapper = mountComponent()
       await nextTick()
       await wrapper.find('.grid-chip-stub').trigger('click')

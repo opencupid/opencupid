@@ -11,7 +11,12 @@ import { useBrowseViewModel } from '../composables/useBrowseViewModel'
 import { useSearchStore } from '@/features/browse/stores/searchStore'
 import { useFindProfileStore } from '@/features/browse/stores/findProfileStore'
 import { isValidLatLng, toLatLng } from '@/features/map/utils/mapUtils'
-import { BROWSE_GRID_MIN_ZOOM, MAP_DEFAULT_CENTER } from '@shared/maps'
+import {
+  BROWSE_GRID_MAX_ITEMS,
+  BROWSE_GRID_MIN_ZOOM,
+  BROWSE_GRID_UNCAPPED_ZOOM,
+  MAP_DEFAULT_CENTER,
+} from '@shared/maps'
 import {
   useDetailRouteState,
   detailRoute,
@@ -19,7 +24,7 @@ import {
 } from '@/features/shared/composables/useDetailRouteState'
 import { useDetailPanel } from '@/features/app/composables/useDetailPanel'
 import { useBrowseGridStore } from '@/features/browse/stores/browseGridStore'
-import { countFeaturesInBounds } from '@/features/browse/utils/boundsUtils'
+import { boundsContain, countFeaturesInBounds } from '@/features/browse/utils/boundsUtils'
 import { browseItemTarget } from '@/features/browse/utils/browseListItem'
 import { isMdUp } from '@/lib/responsive'
 import { useAreaName } from '@/features/geocoding/composables/useAreaName'
@@ -89,7 +94,7 @@ watch(selectedTagIds, () => {
   findProfileStore.refetchBounds()
 })
 
-const { selectedLayers, lastMapBounds, lastMapZoom, clusterFeatures } =
+const { selectedLayers, lastMapBounds, lastMapZoom, clusterFeatures, clusterBounds } =
   storeToRefs(findProfileStore)
 
 // Placeholder visibility. Flipped by @map:ready from OsmPoiMap once the
@@ -256,15 +261,24 @@ function handleProfileSelect(profile: { id: string }) {
 // sync is set up).
 const gridStore = useBrowseGridStore()
 
-// The grid lists everything in the map area; below a minimum zoom the map
-// offers no way into it, so whole regions can't be listed at once.
-const canOpenGridFromMap = computed(
-  () => lastMapZoom.value !== null && lastMapZoom.value >= BROWSE_GRID_MIN_ZOOM
-)
-
 const gridChipCount = computed(() =>
   lastMapBounds.value ? countFeaturesInBounds(clusterFeatures.value, lastMapBounds.value) : 0
 )
+
+// The grid lists everything in the map area, so the map only offers a way
+// into it for a small area, or a wider one holding few enough items.
+const canOpenGridFromMap = computed<boolean>((previous) => {
+  const zoom = lastMapZoom.value
+  const bounds = lastMapBounds.value
+  if (zoom === null || zoom < BROWSE_GRID_MIN_ZOOM) return false
+  if (zoom >= BROWSE_GRID_UNCAPPED_ZOOM) return true
+  // The clusters load after the map settles. Until they cover its new area
+  // the count is too low, so keep the previous answer.
+  const isCountKnown =
+    bounds !== null && clusterBounds.value !== null && boundsContain(clusterBounds.value, bounds)
+  if (!isCountKnown) return previous ?? false
+  return gridChipCount.value <= BROWSE_GRID_MAX_ITEMS
+})
 
 // The grid's query (tags, map area) while the grid or a detail over it is
 // open; details over the grid carry it so closing them restores the grid.
@@ -284,8 +298,8 @@ function onMaxZoomCluster() {
   if (!isGridOpen.value) openGrid()
 }
 
-// Zooming the map out below the grid button's minimum zoom closes an open
-// grid, so the grid is never left listing a wide area.
+// An open grid closes once its button would no longer be offered, so it is
+// never left listing a wide area or too many items.
 watch(canOpenGridFromMap, (canOpen) => {
   if (!canOpen && isGridOpen.value) closeGrid()
 })
