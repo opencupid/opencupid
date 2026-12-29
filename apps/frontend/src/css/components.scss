@@ -60,6 +60,108 @@ main {
   }
 }
 
+// ─── Map tool panels ─────────────────────────────────────────────────
+// Solid strips of buttons over the map (owner controls, map tools). Flush
+// with the right screen edge on phones, floating from md. Deliberately no
+// overflow: hidden (it would clip pop-outs), so the end cells are rounded.
+.tool-panel {
+  --tool-panel-radius: 0.7rem;
+  background: var(--bs-body-bg);
+  border-radius: var(--tool-panel-radius) 0 0 var(--tool-panel-radius);
+  box-shadow:
+    0 0 0 1px var(--bs-border-color-translucent),
+    0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+.tool-panel-cell {
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+
+  .svg-icon {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  // Inset, so neighbouring cells don't cover the ring.
+  &:focus-visible {
+    outline: 2px solid var(--bs-secondary);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
+  &.btn-primary:focus-visible {
+    outline-color: var(--bs-white);
+  }
+}
+
+// Cells without a Bootstrap variant show the panel behind them.
+button.tool-panel-cell:not(.btn) {
+  background: transparent;
+  color: var(--bs-body-color);
+
+  &:hover {
+    background: var(--bs-tertiary-bg);
+  }
+}
+
+.tool-panel > * + * {
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.tool-panel > :first-child,
+.tool-panel > :first-child .tool-panel-cell {
+  border-top-left-radius: var(--tool-panel-radius);
+}
+
+.tool-panel > :last-child,
+.tool-panel > :last-child .tool-panel-cell {
+  border-bottom-left-radius: var(--tool-panel-radius);
+}
+
+@include media-breakpoint-up(md) {
+  .tool-panel {
+    border-radius: var(--tool-panel-radius);
+  }
+
+  .tool-panel > :first-child,
+  .tool-panel > :first-child .tool-panel-cell {
+    border-top-right-radius: var(--tool-panel-radius);
+  }
+
+  .tool-panel > :last-child,
+  .tool-panel > :last-child .tool-panel-cell {
+    border-bottom-right-radius: var(--tool-panel-radius);
+  }
+}
+
+// Tiles in a button's popover (map layers, create menu): icon over a label.
+.popover-tiles {
+  user-select: none;
+
+  .btn {
+    width: 100%;
+    height: 100%;
+    padding-inline: 0.25rem;
+  }
+
+  .svg-icon-lg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+}
+
+.popover-tile-label {
+  font-size: 0.7rem;
+  line-height: 1.1;
+}
+
 // SVG icon styles
 .svg-icon {
   width: 1rem;

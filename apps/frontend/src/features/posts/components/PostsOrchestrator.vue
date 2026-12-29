@@ -10,7 +10,7 @@ import type { OwnerCommunity } from '@zod/community/community.dto'
 import type { OwnerUserContent } from '@zod/userContent/publicContent.dto'
 import FloatingButton from '@/features/shared/components/FloatingButton.vue'
 import MyContentList from '@/features/userContent/components/MyContentList.vue'
-import UserContentCreateSpeedDial from '@/features/userContent/components/UserContentCreateSpeedDial.vue'
+import UserContentCreateMenu from '@/features/userContent/components/UserContentCreateMenu.vue'
 import EditPostDialog from './EditPostDialog.vue'
 import EditEventDialog from '@/features/events/components/EditEventDialog.vue'
 import EditCommunityDialog from '@/features/community/components/EditCommunityDialog.vue'
@@ -144,7 +144,7 @@ async function handleHide(item: OwnerUserContent) {
     />
 
     <FloatingButton>
-      <UserContentCreateSpeedDial
+      <UserContentCreateMenu
         @create:post="openCreatePost"
         @create:event="openCreateEvent"
         @create:community="openCreateCommunity"

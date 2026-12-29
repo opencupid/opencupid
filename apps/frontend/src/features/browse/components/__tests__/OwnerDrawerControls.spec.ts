@@ -9,7 +9,7 @@ const icon = vi.hoisted(() => (name: string) => ({
 vi.mock('@/assets/icons/interface/message.svg', () => icon('message'))
 vi.mock('@/assets/icons/interface/user.svg', () => icon('user'))
 vi.mock('@/assets/icons/emojis/smiling-emoji.svg', () => icon('smile'))
-vi.mock('@/features/userContent/components/UserContentCreateSpeedDial.vue', () => icon('create'))
+vi.mock('@/features/userContent/components/UserContentCreateMenu.vue', () => icon('create'))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
@@ -67,5 +67,30 @@ describe('OwnerDrawerControls: matches button', () => {
     await wrapper.find(MATCHES).trigger('click')
 
     expect(wrapper.emitted('open:matches')).toHaveLength(1)
+  })
+})
+
+describe('OwnerDrawerControls: panel', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('stacks avatar, inbox, matches and create in that order', () => {
+    setDating(true)
+    const cells = Array.from<Element>(mountControls().element.children)
+
+    expect(
+      cells.map((el) => el.getAttribute('aria-label') ?? el.getAttribute('data-icon'))
+    ).toEqual(['nav.profile', 'nav.inbox', 'nav.matches', 'create'])
+  })
+
+  it.each([
+    ['nav.profile', 'open:profile'],
+    ['nav.inbox', 'open:inbox'],
+  ])('clicking %s emits %s', async (label, event) => {
+    const wrapper = mountControls()
+    await wrapper.find(`button[aria-label="${label}"]`).trigger('click')
+
+    expect(wrapper.emitted(event)).toHaveLength(1)
   })
 })

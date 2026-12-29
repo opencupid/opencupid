@@ -2,7 +2,7 @@
 /**
  * A container that floats in the bottom-right corner of its positioned
  * ancestor. Owns only positioning; consumers provide the visible content
- * via the default slot. For a speed-dial menu, wrap a SpeedDial inside.
+ * via the default slot.
  */
 </script>
 

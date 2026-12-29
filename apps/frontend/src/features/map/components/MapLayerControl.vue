@@ -1,9 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { BButton, BFormCheckbox, BPopover } from 'bootstrap-vue-next'
+import { BFormCheckbox, BPopover } from 'bootstrap-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { USER_CONTENT_KINDS, type UserContentKind } from '@shared/maps'
-import { useTimeoutFn } from '@vueuse/core'
 
 import IconLayer from '@/assets/icons/interface/layer.svg'
 import { CONTENT_KIND_DISPLAY } from '../utils/contentKinds'
@@ -23,46 +21,33 @@ function toggle(kind: UserContentKind) {
 function isLocked(kind: UserContentKind) {
   return model.value.length === 1 && model.value[0] === kind
 }
-
-const popoverRef = ref<InstanceType<typeof BPopover> | null>(null)
-const POPOVER_AUTO_HIDE_MS = 3000
-
-// Hover-driven auto-hide: timer counts while the cursor is outside the
-// popover body, pauses while it's inside. Mouseleave starts a fresh
-// 3-second deadline; mouseenter cancels it.
-const { start: startHideTimer, stop: stopHideTimer } = useTimeoutFn(
-  () => {
-    popoverRef.value?.hide()
-  },
-  POPOVER_AUTO_HIDE_MS,
-  { immediate: false }
-)
 </script>
 
 <template>
   <div class="map-layer-control">
+    <!-- Teleported: the map's stacking context would put it under the search bar. -->
     <BPopover
-      ref="popoverRef"
-      placement="bottom"
+      click
+      teleport-to="body"
+      placement="left"
       close-on-hide
       :boundary-padding="20"
       body-class="p-1"
       :title="t('map.layer_control.aria_label')"
     >
-      <template #target>
-        <BButton
-          class="btn-rounded shadow btn btn-light"
-          variant="outline-secondary"
+      <template #target="{ visible }">
+        <button
+          type="button"
+          class="tool-panel-cell"
+          :aria-expanded="visible"
           :aria-label="t('map.layer_control.aria_label')"
         >
           <IconLayer class="svg-icon" />
-        </BButton>
+        </button>
       </template>
       <BRow
         cols="2"
-        class="g-2 py-2 px-1 layer-control-grid"
-        @mouseenter="stopHideTimer"
-        @mouseleave="startHideTimer"
+        class="g-2 py-2 px-1 layer-control-grid popover-tiles"
       >
         <BCol
           v-for="kind in USER_CONTENT_KINDS"
@@ -77,7 +62,6 @@ const { start: startHideTimer, stop: stopHideTimer } = useTimeoutFn(
                 : 'outline-secondary'
             "
             size="lg"
-            class="btn-layer-select"
             :model-value="model.includes(kind)"
             :disabled="isLocked(kind)"
             @update:model-value="toggle(kind)"
@@ -86,7 +70,7 @@ const { start: startHideTimer, stop: stopHideTimer } = useTimeoutFn(
               :is="CONTENT_KIND_DISPLAY[kind].icon"
               class="svg-icon-lg"
             />
-            <div class="layer-label mt-1">{{ t(CONTENT_KIND_DISPLAY[kind].label) }}</div>
+            <div class="popover-tile-label mt-1">{{ t(CONTENT_KIND_DISPLAY[kind].label) }}</div>
           </BFormCheckbox>
         </BCol>
       </BRow>
@@ -101,13 +85,5 @@ const { start: startHideTimer, stop: stopHideTimer } = useTimeoutFn(
 .layer-control-grid {
   width: 100%;
   margin: 0;
-}
-.btn-layer-select :deep(.btn) {
-  width: 100%;
-  padding-inline: 0.25rem;
-}
-.layer-label {
-  font-size: 0.7rem;
-  line-height: 1.1;
 }
 </style>

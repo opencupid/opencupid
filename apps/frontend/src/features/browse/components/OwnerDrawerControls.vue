@@ -8,7 +8,7 @@ import IconSmile from '@/assets/icons/emojis/smiling-emoji.svg'
 import IconMessage from '@/assets/icons/interface/message.svg'
 import IconUser from '@/assets/icons/interface/user.svg'
 import { useRouter } from 'vue-router'
-import UserContentCreateSpeedDial from '@/features/userContent/components/UserContentCreateSpeedDial.vue'
+import UserContentCreateMenu from '@/features/userContent/components/UserContentCreateMenu.vue'
 
 defineOptions({ name: 'OwnerDrawerControls' })
 
@@ -38,55 +38,102 @@ function openCreateCommunity() {
 </script>
 
 <template>
-  <div class="owner-drawer-controls d-flex flex-column flex-md-row gap-2">
-    <BButton
-      variant="light"
-      class="btn-rounded shadow overflow-hidden order-1 order-md-1"
+  <div class="owner-drawer-controls tool-panel d-flex flex-column flex-md-row">
+    <button
+      type="button"
+      class="owner-avatar tool-panel-cell order-md-2"
+      :aria-label="$t('nav.profile')"
+      @click="$emit('open:profile')"
+    >
+      <span
+        v-if="ownerProfileStore.profile?.profileImages?.length"
+        class="owner-avatar__photo overflow-hidden"
+      >
+        <ProfileImage
+          :profile="ownerProfileStore.profile"
+          variant="thumb"
+          class="img-fluid w-100 h-100"
+        />
+      </span>
+      <IconUser
+        v-else
+        class="svg-icon"
+      />
+    </button>
+
+    <button
+      type="button"
+      class="tool-panel-cell order-md-1"
       :aria-label="$t('nav.inbox')"
       @click="$emit('open:inbox')"
     >
       <NotificationDot :show="hasUnreadMessages || hasMatchNotifications">
         <IconMessage class="svg-icon" />
       </NotificationDot>
-    </BButton>
+    </button>
 
-    <BButton
+    <button
       v-if="ownerProfileStore.profile?.isDatingActive"
-      variant="light"
-      class="btn-rounded shadow overflow-hidden order-1 order-md-1"
+      type="button"
+      class="tool-panel-cell order-md-1"
       :aria-label="$t('nav.matches')"
       @click="$emit('open:matches')"
     >
       <NotificationDot :show="matchQueueStore.hasNew">
         <IconSmile class="svg-icon" />
       </NotificationDot>
-    </BButton>
+    </button>
 
-    <BButton
-      variant="light"
-      class="btn-rounded p-0 shadow overflow-hidden order-md-2"
-      :aria-label="$t('nav.profile')"
-      @click="$emit('open:profile')"
-    >
-      <ProfileImage
-        v-if="ownerProfileStore.profile?.profileImages?.length"
-        :profile="ownerProfileStore.profile"
-        variant="thumb"
-        class="img-fluid w-100 h-100"
-      />
-      <IconUser
-        v-else
-        class="svg-icon"
-      />
-    </BButton>
-
-    <UserContentCreateSpeedDial
-      class="order-2 order-md-0"
-      trigger-class="btn-rounded shadow"
-      action-class="btn-rounded shadow"
+    <UserContentCreateMenu
+      class="owner-create order-md-0"
+      trigger-class="tool-panel-cell"
       @create:post="openCreatePost"
       @create:event="openCreateEvent"
       @create:community="openCreateCommunity"
     />
   </div>
 </template>
+
+<style scoped lang="scss">
+@import 'bootstrap/scss/functions';
+@import 'bootstrap/scss/variables';
+@import 'bootstrap/scss/mixins/breakpoints';
+
+.owner-avatar__photo {
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+
+  :deep(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+// The "+" is filled, so it needs no separator.
+.owner-drawer-controls > .owner-create {
+  border: 0;
+}
+
+// From md the panel is a row, shown as create, inbox, matches, avatar: the
+// DOM (phone) order reversed at both ends, so separators and corners move.
+@include media-breakpoint-up(md) {
+  .owner-drawer-controls > * {
+    border-top: 0;
+    border-left: 1px solid var(--bs-border-color);
+  }
+
+  .owner-drawer-controls > .owner-create {
+    border-left: 0;
+  }
+
+  .owner-drawer-controls > .owner-avatar.tool-panel-cell {
+    border-radius: 0 var(--tool-panel-radius) var(--tool-panel-radius) 0;
+  }
+
+  .owner-drawer-controls > .owner-create :deep(.tool-panel-cell) {
+    border-radius: var(--tool-panel-radius) 0 0 var(--tool-panel-radius);
+  }
+}
+</style>

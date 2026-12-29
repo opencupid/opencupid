@@ -43,7 +43,9 @@ const { popupItem, popupFullData, popupTarget, zoomIn, zoomOut } = useMapControl
       class="osm-poi-map-controls"
       @zoom:in="zoomIn"
       @zoom:out="zoomOut"
-    />
+    >
+      <slot name="tools" />
+    </MapControls>
 
     <!--
       All content kinds and profiles fetch their full detail DTO before
@@ -80,6 +82,12 @@ const { popupItem, popupFullData, popupTarget, zoomIn, zoomOut } = useMapControl
   bottom: calc(var(--map-controls-bottom-inset) + 0.75rem);
   z-index: 1000;
   transition: bottom 200ms ease;
+}
+
+@media (max-width: 767.98px) {
+  .osm-poi-map-controls {
+    right: 0;
+  }
 }
 
 /* Cluster badge */
