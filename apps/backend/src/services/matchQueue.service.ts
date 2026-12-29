@@ -124,7 +124,9 @@ export async function disablePair(tx: Tx, aId: string, bId: string): Promise<voi
 /**
  * After a new smile, brings the sender back to the queue of a recipient who had
  * passed on them, and removes that pass. Happens once per entry, and not when
- * the two have a conversation in any status. Returns whether it did.
+ * the two have a conversation in any status. Eligibility isn't checked: a smile
+ * sent while the pair is ineligible uses up the single return, and the sender is
+ * back only once the pair is eligible again. Returns whether it reopened.
  */
 export async function reopenAfterSmile(tx: Tx, fromId: string, toId: string): Promise<boolean> {
   const pair = { viewerId: toId, candidateId: fromId }

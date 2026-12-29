@@ -760,7 +760,8 @@ export class MessageService {
         },
       })
       // Without lockMatchQueue, so a send never holds it. An entry that a
-      // concurrent sync inserts at the same moment is closed by the nightly sync.
+      // concurrent sync inserts, or a simultaneous smile reopens, can stay open;
+      // the nightly sync closes it.
       await closePair(tx, profileAId, profileBId)
       return { convo: created, wasCreated: true }
     } catch (err: any) {

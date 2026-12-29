@@ -18,7 +18,9 @@ vi.mock('../../queues/activityQueue', () => ({ activityQueue: {} }))
 vi.mock('../../queues/onboardingReminderQueue', () => ({ onboardingReminderQueue: {} }))
 vi.mock('../../queues/profileTrustQueue', () => ({ profileTrustQueue: {} }))
 vi.mock('../../queues/nearbyDigestQueue', () => ({ nearbyDigestQueue: {} }))
+vi.mock('../../queues/matchQueueQueue', () => ({ matchQueueQueue: { name: 'match-queue-sync' } }))
 
+import { BullMQAdapter } from '@bull-board/api/bullMQAdapter'
 import bullBoardPlugin from '../../plugins/bull-board'
 
 class MockFastify {
@@ -61,6 +63,12 @@ beforeEach(async () => {
   fastify = new MockFastify()
   reply = new MockReply()
   await bullBoardPlugin(fastify as any, {})
+})
+
+describe('bull-board queues', () => {
+  it('lists the match queue sync, whose first full run is started by hand', () => {
+    expect(BullMQAdapter).toHaveBeenCalledWith({ name: 'match-queue-sync' })
+  })
 })
 
 describe('bull-board auth guard', () => {

@@ -18,8 +18,10 @@ vi.mock('@/workers/activityWorker', () => ({ processActivityDistillJob: vi.fn() 
 vi.mock('@/workers/onboardingReminderWorker', () => ({ processOnboardingReminderJob: vi.fn() }))
 vi.mock('@/workers/profileTrustWorker', () => ({ processProfileTrustJob: vi.fn() }))
 vi.mock('@/workers/nearbyDigestWorker', () => ({ processNearbyDigestJob: vi.fn() }))
+vi.mock('@/workers/matchQueueWorker', () => ({ processMatchQueueSyncJob: vi.fn() }))
 
 import { registerWorkers, BULK_EMAIL_INTERVAL_MS } from '../registerWorkers'
+import { processMatchQueueSyncJob } from '@/workers/matchQueueWorker'
 
 describe('registerWorkers', () => {
   it('rate-limits only the bulk email queue, to one email per 15 s', () => {
@@ -30,5 +32,18 @@ describe('registerWorkers', () => {
     expect(BULK_EMAIL_INTERVAL_MS).toBe(15_000)
     expect(opts('emails-bulk')).toMatchObject({ limiter: { max: 1, duration: 15_000 } })
     expect(opts('emails')).not.toHaveProperty('limiter')
+  })
+
+  it('runs match queue sync jobs', async () => {
+    vi.spyOn(process, 'once').mockImplementation(() => process)
+    MockWorker.mockClear()
+    registerWorkers()
+
+    const processor = MockWorker.mock.calls.find(([n]) => n === 'match-queue-sync')?.[1] as (
+      job: unknown
+    ) => Promise<void>
+    const job = { data: { profileId: 'p1' } }
+    await processor(job)
+    expect(processMatchQueueSyncJob).toHaveBeenCalledWith(job)
   })
 })

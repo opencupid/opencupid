@@ -8,6 +8,7 @@ import { registerWorkers } from './registerWorkers'
 import { registerDistillJob } from './queues/activityQueue'
 import { registerOnboardingReminderJob } from './queues/onboardingReminderQueue'
 import { registerProfileTrustJobs } from './queues/profileTrustQueue'
+import { registerMatchQueueSyncJob } from './queues/matchQueueQueue'
 // The weekly digest stays off until a test cohort run checks out; send to
 // chosen profiles from Bull Board with { "profileIds": [...] } meanwhile.
 // import { registerNearbyDigestJob } from './queues/nearbyDigestQueue'
@@ -32,6 +33,7 @@ async function main() {
     registerDistillJob(),
     registerOnboardingReminderJob(),
     registerProfileTrustJobs(),
+    registerMatchQueueSyncJob(),
     // registerNearbyDigestJob(),
   ])
 

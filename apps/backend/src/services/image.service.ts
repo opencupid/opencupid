@@ -12,6 +12,7 @@ import type { Image } from '@zod/generated'
 import sharp from 'sharp'
 
 import { ImageProcessor } from './imageprocessor'
+import { enqueueMatchQueueSync } from '@/queues/matchQueueQueue'
 import { syncProfileHasFace } from './profile.service'
 
 /** A Profile gallery member: the ImageAttachment row with its image. */
@@ -249,6 +250,7 @@ export class ImageService {
       await tx.imageAttachment.create({ data: { imageId, profileId, isRestricted } })
       await syncProfileHasFace(tx, profileId)
     })
+    void enqueueMatchQueueSync(profileId)
   }
 
   /**
@@ -328,6 +330,7 @@ export class ImageService {
       }
       await syncProfileHasFace(tx, requesterProfileId)
     })
+    void enqueueMatchQueueSync(requesterProfileId)
   }
 
   /**
@@ -465,6 +468,7 @@ export class ImageService {
       await tx.image.delete({ where: { id: imageId } }) // cascades its attachment
       await syncProfileHasFace(tx, image.ownerProfileId)
     })
+    void enqueueMatchQueueSync(image.ownerProfileId)
 
     await this.unlinkImageFiles(image.storagePath)
   }
@@ -517,6 +521,7 @@ export class ImageService {
       await reorderGallery(tx, { profileId }, items)
       await syncProfileHasFace(tx, profileId)
     })
+    void enqueueMatchQueueSync(profileId)
     return this.listProfileGallery(profileId)
   }
 

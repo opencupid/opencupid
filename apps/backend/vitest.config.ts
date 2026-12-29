@@ -15,6 +15,7 @@ export default defineConfig({
     environment: 'node',
     globals: true,
     include: ['src/**/__tests__/**/*.ts'],
+    setupFiles: ['src/test-utils/setupUnitTests.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
@@ -24,9 +25,9 @@ export default defineConfig({
         'src/__integration_tests__/',
         '**/*.d.ts',
         'prisma/',
-        'dist/'
-      ]
-    }
+        'dist/',
+      ],
+    },
   },
   server: {
     deps: { external: ['dotenv'] },

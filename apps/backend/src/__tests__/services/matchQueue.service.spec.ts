@@ -495,6 +495,17 @@ describe('coming back after a pass', () => {
     expect(likes).toMatchObject([{ fromId: ALICE, toId: BOB }])
   })
 
+  it('uses up the single return when the smile comes while the pair is ineligible', async () => {
+    await interactions.pass(BOB, ALICE)
+    entry(BOB, ALICE)!.isEligible = false
+
+    await interactions.like(ALICE, BOB)
+
+    expect(entry(BOB, ALICE)).toMatchObject({ isEligible: false, closedAt: null })
+    expect(entry(BOB, ALICE)!.reopenedAt).toBeInstanceOf(Date)
+    expect(passes).toEqual([])
+  })
+
   it('reopenAfterSmile reports whether it reopened, and needs a pass and an entry', async () => {
     expect(await reopenAfterSmile(holder.prisma, ALICE, BOB)).toBe(false)
     expect(entry(BOB, ALICE)).toMatchObject({ reopenedAt: null, shownAt: EARLIER })

@@ -26,6 +26,7 @@ import { mapMessageToDTO } from '../mappers/messaging.mappers'
 import { broadcastNewMessage } from '@/services/messageBroadcast'
 import { ProfileTrustService } from '@/services/profileTrust.service'
 import { ClusterService } from '@/services/cluster.service'
+import { enqueueMatchQueueSync } from '@/queues/matchQueueQueue'
 import { ImageService } from '@/services/image.service'
 import { computeHiddenFromResults } from '@/services/profileVisibility.service'
 import { emailPreferencesSelect, toEmailPreferences } from '@/services/emailPreference.service'
@@ -560,7 +561,7 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
       //   is in-memory, so sockets held by other replicas stay open.
       // Unblocking only clears the flag: revoked sessions aren't restored,
       // so the user has to log in again.
-      const user = await prisma.user.update({
+      const { profile, ...user } = await prisma.user.update({
         where: { id },
         data: data.isBlocked
           ? { ...data, tokenVersion: { increment: 1 }, loginToken: null, loginTokenExp: null }
@@ -570,14 +571,12 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
           loginToken: true,
           loginTokenExp: true,
         },
+        include: { profile: { select: { id: true } } },
       })
+      if (profile && data.isBlocked !== undefined) void enqueueMatchQueueSync(profile.id)
 
       if (data.isBlocked) {
         await fastify.deleteUserSessions(id)
-        const profile = await prisma.profile.findUnique({
-          where: { userId: id },
-          select: { id: true },
-        })
         for (const socket of (profile && fastify.connections.get(profile.id)) || []) {
           socket.close()
         }
@@ -1381,6 +1380,7 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
           select: { id: true, hasFace: true },
         })
       )
+      void enqueueMatchQueueSync(profile.id)
       return reply.code(200).send({ success: true, profile })
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {

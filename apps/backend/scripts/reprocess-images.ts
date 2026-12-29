@@ -2,6 +2,7 @@ import 'dotenv/config'
 import path from 'path'
 import fs from 'fs'
 import { prisma } from '@/lib/prisma'
+import { bullConnection } from '@/lib/redis'
 import { ImageService } from '../src/services/image.service'
 import { getMediaRoot, imageBasePath } from '../src/lib/media'
 import { ImageProcessor } from '../src/services/imageprocessor'
@@ -80,4 +81,6 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect()
+    // Opened by the queue that ImageService imports; it would keep the process alive.
+    await bullConnection.quit()
   })

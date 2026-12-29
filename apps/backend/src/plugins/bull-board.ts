@@ -8,6 +8,7 @@ import { activityQueue } from '../queues/activityQueue'
 import { onboardingReminderQueue } from '../queues/onboardingReminderQueue'
 import { profileTrustQueue } from '../queues/profileTrustQueue'
 import { nearbyDigestQueue } from '../queues/nearbyDigestQueue'
+import { matchQueueQueue } from '../queues/matchQueueQueue'
 
 const bullBoardPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => {
   // Guard: only allow requests that passed nginx mTLS admin proxy
@@ -27,6 +28,7 @@ const bullBoardPlugin: FastifyPluginAsync = async (fastify: FastifyInstance) => 
       new BullMQAdapter(onboardingReminderQueue),
       new BullMQAdapter(profileTrustQueue),
       new BullMQAdapter(nearbyDigestQueue),
+      new BullMQAdapter(matchQueueQueue),
     ],
     serverAdapter,
   })
