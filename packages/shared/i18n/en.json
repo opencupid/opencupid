@@ -88,6 +88,11 @@
       "footer": "If you didn't request this, you can ignore this email.",
       "subject": "Your login link"
     },
+    "match_queue_digest": {
+      "callToActionLabel": "See who's new",
+      "contentBody": "Hey there, {count} new people match what you're looking for on {siteName}. Take a look!",
+      "subject": "{count} new people match what you're looking for"
+    },
     "nearby_digest": {
       "callToActionLabel": "See who's new",
       "contentBody": "Hey there, {count, plural, one {# new person has} other {# new people have}} joined {siteName} near you since your last visit. Take a look and say hello!",
@@ -116,7 +121,7 @@
       "subject": "Forgot your profile?"
     },
     "unsubscribe_link": "Unsubscribe from these emails",
-    "unsubscribe_link_nearby_signups": "Stop emails about new people near you",
+    "unsubscribe_link_reminders": "Stop reminder emails",
     "welcome": {
       "callToActionLabel": "Go connect with people",
       "contentBody": "Hey there, welcome aboard!",

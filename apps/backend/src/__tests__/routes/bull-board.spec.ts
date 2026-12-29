@@ -19,6 +19,9 @@ vi.mock('../../queues/onboardingReminderQueue', () => ({ onboardingReminderQueue
 vi.mock('../../queues/profileTrustQueue', () => ({ profileTrustQueue: {} }))
 vi.mock('../../queues/nearbyDigestQueue', () => ({ nearbyDigestQueue: {} }))
 vi.mock('../../queues/matchQueueQueue', () => ({ matchQueueQueue: { name: 'match-queue-sync' } }))
+vi.mock('../../queues/matchQueueDigestQueue', () => ({
+  matchQueueDigestQueue: { name: 'match-queue-digest' },
+}))
 
 import { BullMQAdapter } from '@bull-board/api/bullMQAdapter'
 import bullBoardPlugin from '../../plugins/bull-board'
@@ -68,6 +71,10 @@ beforeEach(async () => {
 describe('bull-board queues', () => {
   it('lists the match queue sync, whose first full run is started by hand', () => {
     expect(BullMQAdapter).toHaveBeenCalledWith({ name: 'match-queue-sync' })
+  })
+
+  it('lists the match queue digest, which is only started by hand until it is scheduled', () => {
+    expect(BullMQAdapter).toHaveBeenCalledWith({ name: 'match-queue-digest' })
   })
 })
 

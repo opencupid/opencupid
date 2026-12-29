@@ -255,6 +255,18 @@ export async function markShown(viewerId: string, candidateId: string): Promise<
   })
 }
 
+/** Records that these candidates were counted in an email to the viewer. */
+export async function markEmailed(
+  viewerId: string,
+  candidateIds: string[],
+  at: Date
+): Promise<void> {
+  await prisma.matchQueueEntry.updateMany({
+    where: { viewerId, candidateId: { in: candidateIds } },
+    data: { emailedAt: at },
+  })
+}
+
 type Pair = { viewerId: string; candidateId: string }
 
 const bothDirections = (aId: string, bId: string): Pair[] => [

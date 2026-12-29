@@ -466,7 +466,7 @@ describe('NotifierService', () => {
       const t = vi.fn((key: string) => key)
       mockGetFixedT.mockReturnValue(t)
       const [payload] = await sendDigest()
-      expect(payload.templateProps.unsubscribeLabel).toBe('emails.unsubscribe_link_nearby_signups')
+      expect(payload.templateProps.unsubscribeLabel).toBe('emails.unsubscribe_link_reminders')
     })
 
     it('is sent when only reminders are granted', async () => {
@@ -490,6 +490,72 @@ describe('NotifierService', () => {
         { path: '/browse', count: 4 }
       )
       expect(mockDispatchEmail).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('match_queue_digest', () => {
+    async function sendDigest(language = 'en', emailPreferences = granted('reminders')) {
+      const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
+      await service.notifyLoadedUser(
+        {
+          id: 'user-digest',
+          email: 'digest@example.com',
+          originDomain: 'frontend.test',
+          language,
+          emailPreferences,
+          profile: { publicName: 'Dora' },
+        } as any,
+        'match_queue_digest',
+        { path: '/magic-link?token=T1&redirect=%2Fmatches', count: 3 },
+        { dedupSuffix: '2026-12-29' }
+      )
+      return mockDispatchEmail.mock.calls[0]
+    }
+
+    it('goes on the bulk queue with one dispatch key per user per run', async () => {
+      const [, key, opts] = await sendDigest()
+      expect(key).toBe('match_queue_digest-user-digest-2026-12-29')
+      expect(opts).toEqual({ bulk: true })
+    })
+
+    it('is suppressed when the user turned off reminder emails', async () => {
+      await sendDigest('en', [...granted('notifications'), { scope: 'reminders', granted: false }])
+      expect(mockDispatchEmail).not.toHaveBeenCalled()
+    })
+
+    it('carries a labelled unsubscribe link scoped to reminder emails', async () => {
+      const [payload] = await sendDigest()
+      const { verifyUnsubscribeToken } = await import('../../services/email/unsubscribeToken')
+      const token = payload.templateProps.unsubscribeUrl.split('/unsubscribe/')[1].split('?')[0]
+      expect(verifyUnsubscribeToken(token)?.scopes).toEqual(['reminders'])
+      expect(payload.templateProps.unsubscribeLabel).toBe(
+        'emails.unsubscribe_link_reminders-translated'
+      )
+    })
+
+    it('links to the queue through the magic link', async () => {
+      const [payload] = await sendDigest()
+      const url = new URL(payload.templateProps.callToActionUrl)
+      expect(url.origin + url.pathname).toBe('https://frontend.test/magic-link')
+      expect(url.searchParams.get('token')).toBe('T1')
+      expect(url.searchParams.get('redirect')).toBe('/matches')
+      expect(url.searchParams.get('utm_campaign')).toBe('match_queue_digest')
+    })
+
+    it.each([
+      ['en', "3 new people match what you're looking for"],
+      ['hu', '3 új hozzád illő ember'],
+    ])('has the count in the %s subject and every text translated', async (language, subject) => {
+      const { tFor } = await vi.importActual<typeof import('../../lib/i18n')>('@/lib/i18n')
+      mockGetFixedT.mockImplementation((lng: string) => tFor(defaultBrand, lng))
+
+      const [payload] = await sendDigest(language)
+
+      expect(payload.subject).toBe(subject)
+      const { contentBody, callToActionLabel, unsubscribeLabel } = payload.templateProps
+      for (const text of [contentBody, callToActionLabel, unsubscribeLabel]) {
+        expect(text).not.toMatch(/emails\.\w|[{}]/)
+      }
     })
   })
 

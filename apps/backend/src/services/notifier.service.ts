@@ -19,6 +19,7 @@ type NotificationType =
   | 'new_match'
   | 'onboarding_reminder'
   | 'nearby_digest'
+  | 'match_queue_digest'
 
 // Which preference each email type is sent under; null is auth/transactional
 // (always sent, never carries an unsubscribe link or List-Unsubscribe header).
@@ -32,11 +33,16 @@ const EMAIL_TYPE_SCOPE: Record<NotificationType, EmailScope | null> = {
   new_match: 'notifications',
   onboarding_reminder: 'notifications',
   nearby_digest: 'reminders',
+  match_queue_digest: 'reminders',
 }
 
 // Bulk types go to the rate-limited emails-bulk queue; everything else is
 // transactional and sent without delay.
-const BULK_TYPES: ReadonlySet<NotificationType> = new Set(['onboarding_reminder', 'nearby_digest'])
+const BULK_TYPES: ReadonlySet<NotificationType> = new Set([
+  'onboarding_reminder',
+  'nearby_digest',
+  'match_queue_digest',
+])
 
 // Call-to-action buttons of every other type carry UTM tags (campaign = type).
 // The login link is auth, not engagement, so it is left untagged.
@@ -45,7 +51,7 @@ const UNTAGGED_TYPES: ReadonlySet<NotificationType> = new Set(['login_link'])
 // The footer link says what it turns off.
 const UNSUBSCRIBE_LABEL_KEYS: Record<EmailScope, string> = {
   notifications: 'emails.unsubscribe_link',
-  reminders: 'emails.unsubscribe_link_nearby_signups',
+  reminders: 'emails.unsubscribe_link_reminders',
   newsletter: 'emails.unsubscribe_link',
 }
 
@@ -83,6 +89,8 @@ interface NotificationParams {
   onboarding_reminder: { path: string }
   /** count drives the ICU plural in emails.nearby_digest.contentBody. */
   nearby_digest: { path: string; count: number }
+  /** count is also in the subject. */
+  match_queue_digest: { path: string; count: number }
 }
 
 export class NotifierService {
@@ -124,6 +132,7 @@ export class NotifierService {
       case 'welcome':
       case 'onboarding_reminder':
       case 'nearby_digest':
+      case 'match_queue_digest':
         return `${emailType}-${user.id}`
       case 'new_message': {
         const { senderId } = args as NotificationParams['new_message']
@@ -203,7 +212,7 @@ export class NotifierService {
     // emailType maps 1:1 to the i18n key under `emails.*` (e.g. emails.new_message.subject).
     return {
       to: user.email,
-      subject: t(`emails.${emailType}.subject`, { siteName }),
+      subject: t(`emails.${emailType}.subject`, { siteName, ...args }),
       language: user.language,
       brand,
       templateProps: {
