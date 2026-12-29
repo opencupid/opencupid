@@ -77,8 +77,10 @@ async function handleCloseAccount(confirmInput: string) {
 </script>
 
 <template>
-  <div class="px-3 p-md-4 h-100 w-100 d-flex flex-column justify-content-center">
-    <fieldset class="d-flex align-items-center mb-3">
+  <div class="px-3 p-md-4 h-100 w-100 d-flex flex-column overflow-auto">
+    <!-- Auto margins here and on the version line centre short content; unlike
+         justify-content-center they keep the top reachable when it overflows. -->
+    <fieldset class="d-flex align-items-center mt-auto mb-3">
       <IconGlobe class="svg-icon svg-icon-lg me-2" />
       <LanguageSelectorDropdown size="md" />
     </fieldset>
@@ -122,7 +124,7 @@ async function handleCloseAccount(confirmInput: string) {
       </BButton>
     </fieldset>
 
-    <div class="mt-auto pt-3 position-absolute bottom-0 start-0 w-100 pb-2">
+    <div class="mt-auto pt-3 pb-2">
       <VersionInfo />
     </div>
 
