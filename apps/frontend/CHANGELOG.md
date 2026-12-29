@@ -1,5 +1,23 @@
 # frontend
 
+## 0.109.0
+
+### Minor Changes
+
+- 7803c64: Add a button beside inbox and profile on the browse screen that opens the match queue, for people with dating on. It has a dot while someone in the queue has not been shown yet.
+- 0404392: Rework the match queue screen: the next person's card shows behind the current one, a close button replaces the back arrow, and smiling no longer shows a toast. In Hungarian the screen is now called "Fészer".
+- 2baefe4: Add the match queue at /matches for people with dating on: everyone they could match with, one at a time and nearest first, to smile at or pass on by swiping, with buttons or with the arrow keys. Smiles sent there are anonymous. Nothing links to it yet. Up to 60 smiles and 60 passes a minute are allowed, instead of 3.
+
+  A smile is now refused when either person has blocked the other, when an admin has blocked them, or when they don't fit each other's dating preferences. Repeated smiles from the same person notify the recipient at most once in 24 hours; matches always do. Escape no longer closes the match pop-up, including on the profile page.
+
+- e40c99f: Make the buttons on the browse map stand out from the map markers: the profile, inbox, matches and create buttons form a solid panel at the screen edge, and the map layers button has moved next to the zoom buttons, where a second tap on it closes the layers again. The create button now opens a "Post something" popover with labelled advert, event and community tiles, on the map and in My posts.
+- 5443b5d: Show a card deck icon on the match queue button instead of the smile
+
+### Patch Changes
+
+- 85d77cb: Make the settings panel scroll on small screens, so the language selector and the delete account button are no longer cut off, and shorten the Hungarian dating mode label so it no longer wraps in the profile panel
+- 4607dd2: Use Nunito for headings, so the Hungarian ő and ű are easy to tell from ö and ü
+
 ## 0.108.1
 
 ### Patch Changes

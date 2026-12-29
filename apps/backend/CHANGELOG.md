@@ -1,5 +1,22 @@
 # backend
 
+## 0.109.0
+
+### Minor Changes
+
+- 2baefe4: Add the match queue at /matches for people with dating on: everyone they could match with, one at a time and nearest first, to smile at or pass on by swiping, with buttons or with the arrow keys. Smiles sent there are anonymous. Nothing links to it yet. Up to 60 smiles and 60 passes a minute are allowed, instead of 3.
+
+  A smile is now refused when either person has blocked the other, when an admin has blocked them, or when they don't fit each other's dating preferences. Repeated smiles from the same person notify the recipient at most once in 24 hours; matches always do. Escape no longer closes the match pop-up, including on the profile page.
+
+- 1b949e4: Prepare the match queue: store which dating profiles each member could smile at or pass on, and keep it up to date when profiles, preferences, photos, smiles, passes, messages or blocks change, plus a full sync every night at 03:30. Nothing is visible to users yet.
+- c071198: Add an email about new people in the match queue, for people with dating on who get reminder emails: at least 3 new people, and at most one email a week. It is not scheduled yet and can only be started by hand. The unsubscribe link in reminder emails now says that it stops all of them.
+
+### Patch Changes
+
+- 2b8bc9c: Passing on someone now removes only your own smile. The smile they sent you stays, and they get no live update unless your smile was removed.
+- 573c621: Stop sending the sender's profile in the like live updates, so an anonymous smile no longer identifies who sent it.
+- 14fb1cf: The match queue sync job now logs one line per profile with what changed, and a full sync shows its progress in Bull Board.
+
 ## 0.108.1
 
 ## 0.108.0
