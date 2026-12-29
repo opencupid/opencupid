@@ -99,7 +99,7 @@ defineExpose({
         :style="{ opacity: stampOpacity(offsetX) }"
       >
         <IconSmile class="svg-icon" />
-        {{ t('interactions.send_a_like') }}
+        {{ t('match_queue.smile_stamp') }}
       </div>
       <div
         class="stamp stamp-pass"
