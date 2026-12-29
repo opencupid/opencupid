@@ -11,7 +11,6 @@ import { defaultOptions as toastDefaults } from '@/lib/toast'
 import { tracker } from '@/lib/umami'
 import { useAuthStore } from '@/features/auth/stores/authStore'
 import MatchPopup from '@/features/interaction/components/MatchPopup.vue'
-import IconBack from '@/assets/icons/arrows/arrow-single-left.svg'
 import { useMatchQueueStore } from '../stores/matchQueueStore'
 import type { SwipeOutcome } from '../composables/useSwipeCard'
 import MatchQueueCard from './MatchQueueCard.vue'
@@ -33,6 +32,8 @@ const introSeen = useLocalStorage('match-queue-intro-seen', false)
 /** The person on the card; nobody while the intro is up. */
 const front = computed(() => (introSeen.value ? store.items[0] : undefined))
 const frontId = computed(() => front.value?.profile.id)
+/** Who comes after them, waiting behind the card until it is dragged away. */
+const next = computed(() => (introSeen.value ? store.items[1] : undefined))
 
 void store.load()
 
@@ -162,18 +163,16 @@ onUnmounted(async () => {
     :aria-label="t('match_queue.title')"
   >
     <header
-      class="d-flex align-items-center gap-2 px-2 py-2 border-bottom"
+      class="position-relative p-3 border-bottom"
       :inert="isMatchOpen || undefined"
     >
+      <h1 class="h6 mb-0 text-center">{{ t('match_queue.title') }}</h1>
       <button
         type="button"
-        class="btn btn-icon flex-shrink-0"
-        :aria-label="t('uicomponents.back_button_title')"
+        class="btn-close position-absolute top-50 end-0 translate-middle-y me-3"
+        :aria-label="t('uicomponents.close_button_title')"
         @click="emit('close')"
-      >
-        <IconBack class="svg-icon" />
-      </button>
-      <h1 class="h6 mb-0">{{ t('match_queue.title') }}</h1>
+      />
     </header>
 
     <div
@@ -198,6 +197,16 @@ onUnmounted(async () => {
               v-bind="cardProps"
             />
           </Transition>
+
+          <!-- Only to look at: whoever moves to the front gets a new card. -->
+          <MatchQueueCard
+            v-if="next"
+            :key="next.profile.id"
+            class="next-card"
+            :item="next"
+            inert
+            aria-hidden="true"
+          />
 
           <div
             v-if="!front"
@@ -257,6 +266,26 @@ onUnmounted(async () => {
 }
 .stage {
   max-width: 26rem;
+  // Keeps the next card's z-index in here.
+  isolation: isolate;
+}
+
+// Exactly behind the card in front. Don't scale it: the photo carousel measures
+// itself on mount and would keep the wrong width.
+.next-card {
+  position: absolute;
+  inset: 0.5rem 0.5rem 0;
+  height: auto !important;
+  z-index: -1;
+  opacity: 0.5;
+
+  :deep(.card-actions) {
+    visibility: hidden;
+  }
+  // It would darken the shadow of the card in front.
+  :deep(.card-surface) {
+    box-shadow: none;
+  }
 }
 
 // The card that leaves lies over the next one, whose buttons are in the same

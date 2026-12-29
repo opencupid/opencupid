@@ -234,7 +234,6 @@
     "intro_button": "Got it",
     "intro_title": "Smiles you send here are anonymous",
     "retry_button": "Try again",
-    "smile_stamp": "Smile",
     "title": "Your matches"
   },
   "matches": {
@@ -565,6 +564,7 @@
   },
   "uicomponents": {
     "back_button_title": "Go back",
+    "close_button_title": "Close",
     "connection_error": {
       "description": "Apologies for the interruption.  The Machine Elves need a few seconds to sort things out, we'll be back in a bit.",
       "title": "It's not you, it's us."
