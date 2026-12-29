@@ -41,13 +41,16 @@ export async function lockMatchQueue(tx: Tx): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('match-queue'))`
 }
 
+/** How many entries a sync wrote, by kind of change. */
+export type SyncChanges = { added: number; enabled: number; disabled: number; closed: number }
+
 /**
  * Brings every entry with this profile, as viewer or as candidate, in line with
  * who is eligible now and who has been acted on. Idempotent; writes only rows
  * that change, never deletes an entry and never clears `closedAt`.
  */
-export async function syncProfile(profileId: string): Promise<void> {
-  await prisma.$transaction(async (tx) => {
+export async function syncProfile(profileId: string): Promise<SyncChanges> {
+  return prisma.$transaction(async (tx) => {
     await lockMatchQueue(tx)
 
     const entries = await tx.matchQueueEntry.findMany({
@@ -79,32 +82,45 @@ export async function syncProfile(profileId: string): Promise<void> {
       const OR = changed.map(({ viewerId, candidateId }) => ({ viewerId, candidateId }))
       await tx.matchQueueEntry.updateMany({ where: { ...where, OR }, data })
     }
-    await updateEntries(
-      entries.filter((e) => !e.isEligible && eligible.has(e)),
-      { isEligible: true }
-    )
-    await updateEntries(
-      entries.filter((e) => e.isEligible && !eligible.has(e)),
-      { isEligible: false }
-    )
-    await updateEntries(
-      entries.filter((e) => !e.closedAt && acted.has(e)),
-      { closedAt: now },
-      { closedAt: null }
-    )
+    const enabled = entries.filter((e) => !e.isEligible && eligible.has(e))
+    const disabled = entries.filter((e) => e.isEligible && !eligible.has(e))
+    const closed = entries.filter((e) => !e.closedAt && acted.has(e))
+    await updateEntries(enabled, { isEligible: true })
+    await updateEntries(disabled, { isEligible: false })
+    await updateEntries(closed, { closedAt: now }, { closedAt: null })
+
+    return {
+      added: missing.length,
+      enabled: enabled.length,
+      disabled: disabled.length,
+      closed: closed.length,
+    }
   })
+}
+
+export interface SyncAllCallbacks {
+  onSynced?: (profileId: string, changes: SyncChanges) => Promise<void> | void
+  /** Called after each profile is synced. */
+  onProgress?: (synced: number, total: number) => Promise<void> | void
 }
 
 /**
  * Syncs everyone with dating on, plus viewers who still have an eligible entry
  * (dating may have been switched off without a sync). Returns how many.
  */
-export async function syncAllDatingProfiles(): Promise<number> {
+export async function syncAllDatingProfiles({
+  onSynced,
+  onProgress,
+}: SyncAllCallbacks = {}): Promise<number> {
   const profiles = await prisma.profile.findMany({
     where: { OR: [{ isDatingActive: true }, { matchQueue: { some: { isEligible: true } } }] },
     select: { id: true },
   })
-  for (const { id } of profiles) await syncProfile(id)
+  for (const [i, { id }] of profiles.entries()) {
+    const changes = await syncProfile(id)
+    await onSynced?.(id, changes)
+    await onProgress?.(i + 1, profiles.length)
+  }
   return profiles.length
 }
 
