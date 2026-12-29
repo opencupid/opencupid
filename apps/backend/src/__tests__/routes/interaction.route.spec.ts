@@ -186,6 +186,45 @@ describe('POST /like/:targetId', () => {
     expect(notifierService.notifyProfile).not.toHaveBeenCalled()
   })
 
+  it.each([true, false])(
+    'broadcasts ws:new_like without a payload when isAnonymous is %s',
+    async (isAnonymous) => {
+      const { broadcastToProfile } = await import('../../utils/wsUtils')
+      const handler = fastify.routes['POST /like/:targetId']
+      mockService.like.mockResolvedValue({
+        isMatch: false,
+        isNewLike: true,
+        to: { profile: { id: 'p2' }, isMatch: false },
+        from: { profile: { id: 'p1', publicName: 'Alice' }, isMatch: false, isAnonymous },
+      })
+
+      await handler(makeReq({ params: { targetId: 'cm000000000000000000000p2' } }), reply as any)
+
+      expect(broadcastToProfile).toHaveBeenCalledWith(fastify, 'cm000000000000000000000p2', {
+        type: 'ws:new_like',
+      })
+    }
+  )
+
+  it('broadcasts ws:new_match with the sender edge on a match', async () => {
+    const { broadcastToProfile } = await import('../../utils/wsUtils')
+    const handler = fastify.routes['POST /like/:targetId']
+    const from = { profile: { id: 'p1', publicName: 'Alice' }, isMatch: true }
+    mockService.like.mockResolvedValue({
+      isMatch: true,
+      isNewLike: true,
+      to: { profile: { id: 'p2' }, isMatch: true },
+      from,
+    })
+
+    await handler(makeReq({ params: { targetId: 'cm000000000000000000000p2' } }), reply as any)
+
+    expect(broadcastToProfile).toHaveBeenCalledWith(fastify, 'cm000000000000000000000p2', {
+      type: 'ws:new_match',
+      payload: from,
+    })
+  })
+
   it('returns 500 on error', async () => {
     const handler = fastify.routes['POST /like/:targetId']
     mockService.like.mockRejectedValue(new Error('fail'))
@@ -229,27 +268,27 @@ describe('PATCH /like/:targetId', () => {
     })
   })
 
-  it('broadcasts ws:update_like to the recipient on every update', async () => {
-    const { broadcastToProfile } = await import('../../utils/wsUtils')
-    const handler = fastify.routes['PATCH /like/:targetId']
-    const pair = {
-      isMatch: false,
-      to: { profile: { id: 'p2' }, isMatch: false, isAnonymous: true },
-      from: { profile: { id: 'p1' }, isMatch: false, isAnonymous: true },
+  it.each([true, false])(
+    'broadcasts ws:update_like without a payload when isAnonymous changes to %s',
+    async (isAnonymous) => {
+      const { broadcastToProfile } = await import('../../utils/wsUtils')
+      const handler = fastify.routes['PATCH /like/:targetId']
+      mockService.updateLike.mockResolvedValue({
+        isMatch: false,
+        to: { profile: { id: 'p2' }, isMatch: false, isAnonymous },
+        from: { profile: { id: 'p1' }, isMatch: false, isAnonymous },
+      })
+
+      await handler(
+        makeReq({ params: { targetId: 'cm000000000000000000000p2' }, body: { isAnonymous } }),
+        reply as any
+      )
+
+      expect(broadcastToProfile).toHaveBeenCalledWith(fastify, 'cm000000000000000000000p2', {
+        type: 'ws:update_like',
+      })
     }
-    mockService.updateLike.mockResolvedValue(pair)
-
-    const req = makeReq({
-      params: { targetId: 'cm000000000000000000000p2' },
-      body: { isAnonymous: true },
-    })
-    await handler(req, reply as any)
-
-    expect(broadcastToProfile).toHaveBeenCalledWith(fastify, 'cm000000000000000000000p2', {
-      type: 'ws:update_like',
-      payload: pair.from,
-    })
-  })
+  )
 
   it('returns 500 on error', async () => {
     const handler = fastify.routes['PATCH /like/:targetId']

@@ -129,18 +129,20 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
         reply.code(200).send(response)
 
         if (isNewLike) {
-          // Broadcast to the recipient — send the initiator's edge so they see who liked/matched them
-          broadcastToProfile(fastify, targetId, {
-            type: likeResult.isMatch ? 'ws:new_match' : 'ws:new_like',
-            payload: likeResult.from,
-          })
-
           if (likeResult.isMatch) {
+            // A match is mutual and names both people, so it carries the initiator's edge
+            broadcastToProfile(fastify, targetId, {
+              type: 'ws:new_match',
+              payload: likeResult.from,
+            })
             await notifierService.notifyProfile(targetId, 'new_match', {
               name: likeResult.from.profile.publicName,
               path: '/inbox',
             })
           } else {
+            // No payload: it would identify an anonymous sender
+            broadcastToProfile(fastify, targetId, { type: 'ws:new_like' })
+
             // Only a non-anonymous like reveals the sender's name.
             const { isAnonymous, profile } = likeResult.from
             await notifierService.notifyProfile(targetId, 'new_like', {
@@ -179,12 +181,9 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
         const response: InteractionEdgeResponse = { success: true, pair }
         reply.code(200).send(response)
 
-        // Broadcast to the recipient — send the initiator's edge so they see the
-        // updated anonymity state (reveal or re-hide).
-        broadcastToProfile(fastify, targetId, {
-          type: 'ws:update_like',
-          payload: pair.from,
-        })
+        // Notify the recipient to refetch after a reveal or re-hide. No payload: it
+        // would identify an anonymous sender.
+        broadcastToProfile(fastify, targetId, { type: 'ws:update_like' })
       } catch (err) {
         fastify.log.error(err)
         return sendError(reply, 500, 'Failed to update like')
