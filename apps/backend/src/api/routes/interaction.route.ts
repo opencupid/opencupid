@@ -14,13 +14,14 @@ import { ProfileMatchService } from '@/services/profileMatch.service'
 import { mapInteractionContext } from '@/api/mappers/interaction.mappers'
 import { broadcastToProfile } from '@/utils/wsUtils'
 import { notifierService } from '@/services/notifier.service'
+import { claimSmileNotification } from '@/services/smileNotification.service'
 
 // Route params for ID lookups
 const TargetLookupParamsSchema = z.object({
   targetId: z.string().cuid(),
 })
 
-const RATE_LIMIT_LIKE_OR_PASS = 3 // per-minute ceiling for deliberate like/pass actions
+const RATE_LIMIT_LIKE_OR_PASS = 60 // per-minute ceiling for deliberate like/pass actions
 
 const interactionRoutes: FastifyPluginAsync = async (fastify) => {
   const service = InteractionService.getInstance()
@@ -107,7 +108,9 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
   /**
    * POST /like/:targetId
    * Likes a profile. Creates a new like or returns existing. If mutual, triggers a match.
-   * Notifies the target via WebSocket and email.
+   * Notifies the target via WebSocket and email: of every match, but of at most one
+   * smile from the same sender in 24 hours. 404 for every smile that is refused, so
+   * the answer doesn't tell a block from any other reason.
    * @param {string} targetId - Profile ID to like (CUID)
    * @body {boolean} [isAnonymous=true] - Whether the like is anonymous (hidden from recipient)
    * @returns {InteractionEdgeResponse}
@@ -124,7 +127,10 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       const body = z.object({ isAnonymous: z.boolean().default(true) }).parse(req.body ?? {})
 
       try {
-        const { isNewLike, ...likeResult } = await service.like(myId, targetId, body.isAnonymous)
+        const result = await service.like(myId, targetId, body.isAnonymous)
+        if (!result) return sendError(reply, 404, 'Profile not found')
+
+        const { isNewLike, ...likeResult } = result
         const response: InteractionEdgeResponse = { success: true, pair: likeResult }
         reply.code(200).send(response)
 
@@ -139,7 +145,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
               name: likeResult.from.profile.publicName,
               path: '/inbox',
             })
-          } else {
+          } else if (await claimSmileNotification(fastify.redis, myId, targetId)) {
             // No payload: it would identify an anonymous sender
             broadcastToProfile(fastify, targetId, { type: 'ws:new_like' })
 
@@ -149,6 +155,9 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
               path: '/browse',
               ...(isAnonymous ? {} : { name: profile.publicName }),
             })
+          } else {
+            // Already notified: only refetch, as after the pass that took the last one back
+            broadcastToProfile(fastify, targetId, { type: 'ws:update_like' })
           }
         }
       } catch (err) {
@@ -195,7 +204,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
    * POST /pass/:targetId
    * Records a pass on a profile and removes the like the current profile sent it,
    * if any. A like received from that profile stays. The target is only told to
-   * refetch when a like was removed.
+   * refetch when a like was removed. 404 when the profile no longer exists.
    * @param {string} targetId - Profile ID to pass on (CUID)
    * @returns {{ success: boolean }}
    */
@@ -210,12 +219,13 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       const myId = req.session.profileId
 
       try {
-        const { ownLikeRemoved } = await service.pass(myId, targetId)
+        const result = await service.pass(myId, targetId)
+        if (!result) return sendError(reply, 404, 'Profile not found')
         reply.code(200).send({ success: true })
 
         // Only a removed like changes anything for the target. Any other pass stays
         // silent, so they can't learn about it.
-        if (ownLikeRemoved) {
+        if (result.ownLikeRemoved) {
           broadcastToProfile(fastify, targetId, { type: 'ws:update_like' })
         }
       } catch (err) {

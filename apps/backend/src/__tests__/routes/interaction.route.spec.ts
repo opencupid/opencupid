@@ -5,6 +5,7 @@ import { MockFastify, MockReply } from '../../test-utils/fastify'
 let fastify: MockFastify
 let reply: MockReply
 let mockService: any
+let redisSet: any
 let mockProfileService: any
 let mockProfileMatchService: any
 let mockMapInteractionContext: (...args: unknown[]) => unknown
@@ -65,7 +66,24 @@ beforeEach(async () => {
     areProfilesMutuallyCompatible: vi.fn().mockResolvedValue(false),
   }
   mockMapInteractionContext = vi.fn().mockReturnValue({ stub: 'context' })
+  // Redis SET NX over a plain map; expiry is not simulated.
+  const keys = new Map<string, string>()
+  redisSet = vi.fn(async (key: string, value: string) =>
+    keys.has(key) ? null : (keys.set(key, value), 'OK')
+  )
+  fastify.redis = { set: redisSet }
   await interactionRoutes(fastify as any, {})
+})
+
+describe('like and pass limits', () => {
+  it.each(['/like/:targetId', '/pass/:targetId'])('POST %s allows 60 per minute', async (path) => {
+    const app = new MockFastify()
+    const post = vi.spyOn(app, 'post')
+    await interactionRoutes(app as any, {})
+
+    const options = post.mock.calls.find(([p]) => p === path)![1]
+    expect(options.config.rateLimit).toMatchObject({ max: 60, timeWindow: '1 minute' })
+  })
 })
 
 describe('GET / (interaction stats)', () => {
@@ -235,6 +253,102 @@ describe('POST /like/:targetId', () => {
   })
 })
 
+describe('POST /like/:targetId, refused', () => {
+  it('answers 404 and tells the target nothing', async () => {
+    const { broadcastToProfile } = await import('../../utils/wsUtils')
+    const { notifierService } = await import('../../services/notifier.service')
+    mockService.like.mockResolvedValue(null)
+
+    await fastify.routes['POST /like/:targetId'](
+      makeReq({ params: { targetId: 'cm000000000000000000000p2' } }),
+      reply as any
+    )
+
+    expect(reply.statusCode).toBe(404)
+    expect(reply.payload).toEqual({ success: false, message: 'Profile not found' })
+    expect(broadcastToProfile).not.toHaveBeenCalled()
+    expect(notifierService.notifyProfile).not.toHaveBeenCalled()
+    expect(redisSet).not.toHaveBeenCalled()
+  })
+})
+
+describe('POST /like/:targetId, repeated after a pass', () => {
+  const ALICE = 'cm000000000000000000alice'
+  const BOB = 'cm00000000000000000000bob'
+  const CAROL = 'cm000000000000000000carol'
+
+  /** A new smile, as the service reports it after each take-back. */
+  async function smile(from: string, to: string, { isMatch = false, isAnonymous = true } = {}) {
+    mockService.like.mockResolvedValue({
+      isMatch,
+      isNewLike: true,
+      to: { profile: { id: to }, isMatch },
+      from: { profile: { id: from, publicName: 'Alice' }, isMatch, isAnonymous },
+    })
+    reply = new MockReply()
+    await fastify.routes['POST /like/:targetId'](
+      makeReq({
+        session: { profileId: from, profile: { isDatingActive: true } },
+        params: { targetId: to },
+        body: { isAnonymous },
+      }),
+      reply as any
+    )
+    expect(reply.statusCode).toBe(200)
+  }
+
+  /** What the target was sent: live update types and emails, in order. */
+  async function sent() {
+    const { broadcastToProfile } = await import('../../utils/wsUtils')
+    const { notifierService } = await import('../../services/notifier.service')
+    return {
+      live: vi.mocked(broadcastToProfile).mock.calls.map(([, to, message]) => [to, message]),
+      emails: vi.mocked(notifierService.notifyProfile).mock.calls.map(([to, type]) => [to, type]),
+    }
+  }
+
+  it('notifies once; later smiles only refresh the received list', async () => {
+    await smile(ALICE, BOB)
+    await smile(ALICE, BOB)
+    await smile(ALICE, BOB, { isAnonymous: false })
+
+    expect(await sent()).toEqual({
+      live: [
+        [BOB, { type: 'ws:new_like' }],
+        [BOB, { type: 'ws:update_like' }],
+        [BOB, { type: 'ws:update_like' }],
+      ],
+      emails: [[BOB, 'new_like']],
+    })
+  })
+
+  it('counts each sender and recipient apart', async () => {
+    await smile(ALICE, BOB)
+    await smile(CAROL, BOB)
+    await smile(ALICE, CAROL)
+    await smile(BOB, ALICE)
+
+    expect((await sent()).emails).toEqual([
+      [BOB, 'new_like'],
+      [BOB, 'new_like'],
+      [CAROL, 'new_like'],
+      [ALICE, 'new_like'],
+    ])
+  })
+
+  it('always notifies of a match', async () => {
+    await smile(ALICE, BOB)
+    await smile(ALICE, BOB, { isMatch: true })
+    await smile(ALICE, BOB, { isMatch: true })
+
+    expect((await sent()).emails).toEqual([
+      [BOB, 'new_like'],
+      [BOB, 'new_match'],
+      [BOB, 'new_match'],
+    ])
+  })
+})
+
 describe('PATCH /like/:targetId', () => {
   it('updates the isAnonymous flag', async () => {
     const handler = fastify.routes['PATCH /like/:targetId']
@@ -347,6 +461,21 @@ describe('POST /pass/:targetId', () => {
     const req = makeReq({ params: { targetId: 'cm000000000000000000000p2' } })
     await handler(req, reply as any)
     expect(reply.statusCode).toBe(500)
+  })
+})
+
+describe('POST /pass/:targetId, refused', () => {
+  it('answers 404 when the person no longer exists', async () => {
+    const { broadcastToProfile } = await import('../../utils/wsUtils')
+    mockService.pass.mockResolvedValue(null)
+
+    await fastify.routes['POST /pass/:targetId'](
+      makeReq({ params: { targetId: 'cm000000000000000000000p2' } }),
+      reply as any
+    )
+
+    expect(reply.statusCode).toBe(404)
+    expect(broadcastToProfile).not.toHaveBeenCalled()
   })
 })
 

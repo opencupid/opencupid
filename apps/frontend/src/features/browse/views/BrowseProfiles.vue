@@ -55,6 +55,7 @@ import OwnerDrawerControls from '../components/OwnerDrawerControls.vue'
 import NearbyFeatures from '../components/NearbyFeatures.vue'
 import BrowseGridChip from '../components/BrowseGridChip.vue'
 import BrowseGridPanel from '../components/BrowseGridPanel.vue'
+import MatchQueuePanel from '@/features/matchqueue/components/MatchQueuePanel.vue'
 import type { BrowseListItem } from '@zod/browse/browseList.dto'
 import type { PublicTag } from '@zod/tag/tag.dto'
 import { useUserContentStore } from '@/features/userContent/stores/userContentStore'
@@ -287,11 +288,12 @@ function onMaxZoomCluster() {
 // Zooming the map out below the grid button's minimum zoom closes an open
 // grid, so the grid is never left listing a wide area.
 watch(canOpenGridFromMap, (canOpen) => {
-  if (!canOpen && isGridOpen.value) closeGrid()
+  if (!canOpen && isGridOpen.value) closeOverlay()
 })
 
-function closeGrid() {
-  // Step back when the grid was opened from the map, so the back button
+// Closes the grid or the match queue.
+function closeOverlay() {
+  // Step back when the overlay was opened from the map, so the back button
   // doesn't reopen it; otherwise (deep link) replace it with the map.
   const back = window.history.state?.back
   if (back && back === router.resolve({ name: 'Browse' }).fullPath) router.back()
@@ -327,7 +329,7 @@ function onGridLocate(item: BrowseListItem) {
   if (point) highlightedLocation.value = [point.lat, point.lon]
   pulsePoi.value = { id, point }
   // On phones the grid covers the map: close it to show the item.
-  if (!isMdUp.value) closeGrid()
+  if (!isMdUp.value) closeOverlay()
 }
 
 function onGridTagToggle(tag: PublicTag) {
@@ -396,6 +398,18 @@ function handleMarkerSelect(id: string) {
   else handleProfileSelect({ id })
 }
 
+// ── Match queue ────────────────────────────────────────────────────
+const isMatchQueueOpen = computed(() => route.name === 'MatchQueue')
+
+// The queue is only for people with dating on.
+watch(
+  [isMatchQueueOpen, viewerProfile],
+  ([open, profile]) => {
+    if (open && profile && !profile.isDatingActive) router.replace({ name: 'MeDating' })
+  },
+  { immediate: true }
+)
+
 // ── Onboarding guard ───────────────────────────────────────────────
 // TODO: remove (#1718). Only for sessions from before router/onboardingGate.ts.
 function checkOnboarding(): boolean {
@@ -440,6 +454,7 @@ onMounted(async () => {
     <div
       class="search-bar-wrapper position-absolute w-100 top-0 end-0 d-flex align-items-start justify-content-end gap-2 p-2"
       style="z-index: 1010"
+      :inert="isMatchQueueOpen || undefined"
     >
       <div class="flex-grow-1 d-flex">
         <SearchBar
@@ -464,7 +479,10 @@ onMounted(async () => {
         />
       </div>
     </div>
-    <main class="list-view d-flex flex-column justify-content-start">
+    <main
+      class="list-view d-flex flex-column justify-content-start"
+      :inert="isMatchQueueOpen || undefined"
+    >
       <div class="overflow-auto hide-scrollbar flex-grow-1 position-relative">
         <InviteCtaShareDialog
           :trigger="isNoOneAround"
@@ -501,14 +519,14 @@ onMounted(async () => {
         />
 
         <NearbyFeatures
-          v-if="!isGridOpen"
+          v-if="!isGridOpen && !isMatchQueueOpen"
           :items="contentStore.feedItems"
           @item:select="onNearbyItemSelect"
           @height:changed="nearbyPanelHeight = $event"
         />
 
         <BrowseGridChip
-          v-if="!isGridOpen && canOpenGridFromMap"
+          v-if="!isGridOpen && !isMatchQueueOpen && canOpenGridFromMap"
           class="browse-grid-chip-position position-absolute start-50 translate-middle-x"
           :count="gridChipCount"
           :loading="findProfileStore.isLoading"
@@ -533,7 +551,7 @@ onMounted(async () => {
         :share-payload="shareInvitePayload"
         :since="gridSince"
         @since:clear="clearSince"
-        @close="closeGrid"
+        @close="closeOverlay"
         @place:select="onGridPlaceSelect"
         @select="onGridSelect"
         @locate="onGridLocate"
@@ -541,6 +559,14 @@ onMounted(async () => {
         @tag:add="onGridTagToggle"
         @tag:remove="onGridTagToggle"
         @load-more="gridStore.loadMore()"
+      />
+    </Transition>
+
+    <Transition name="grid-drawer">
+      <MatchQueuePanel
+        v-if="isMatchQueueOpen && viewerProfile?.isDatingActive"
+        class="match-queue-overlay"
+        @close="closeOverlay"
       />
     </Transition>
   </div>
@@ -598,6 +624,15 @@ $grid-panel-width: 26rem;
     border-left: 1px solid var(--bs-border-color);
     box-shadow: var(--bs-box-shadow);
   }
+}
+
+// Covers the map and its controls at every width.
+.match-queue-overlay {
+  position: absolute;
+  inset: 0 0 auto;
+  // As for .list-view: keeps the buttons above a mobile browser's toolbar.
+  height: 100dvh;
+  z-index: 1020;
 }
 
 // Same motion as Bootstrap's offcanvas (the owner drawer): in from the right.

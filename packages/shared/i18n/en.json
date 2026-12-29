@@ -222,6 +222,16 @@
       "posts": "Posts"
     }
   },
+  "match_queue": {
+    "empty_button": "Browse the map",
+    "empty_text": "We'll let you know when there's someone new.",
+    "empty_title": "You're all caught up",
+    "intro_button": "Got it",
+    "intro_title": "Smiles you send here are anonymous",
+    "retry_button": "Try again",
+    "smile_stamp": "Smile",
+    "title": "Your matches"
+  },
   "matches": {
     "anonymous_like_hint": "They smiled at you anonymously, at least for now. You'll find out who when you smile back. You can bump into them on the map — if you see someone marked like this, your preferences match.",
     "anonymous_like_hint_cta": "Discover the community",

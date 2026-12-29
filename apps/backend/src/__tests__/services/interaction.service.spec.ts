@@ -31,6 +31,11 @@ beforeEach(async () => {
     grantMessageImages: async (messages: unknown[]) => messages,
     grantMessageImage: async (message: unknown) => message,
   }))
+  vi.doMock('../../services/profileMatch.service', () => ({
+    ProfileMatchService: {
+      getInstance: () => ({ areProfilesMutuallyCompatible: async () => true }),
+    },
+  }))
   vi.doMock('../../services/messaging.service', () => ({
     MessageService: {
       getInstance: () => mockMessageService,
@@ -49,6 +54,7 @@ describe('InteractionService.like', () => {
 
     mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => {
       const result = await fn({
+        profile: { findFirst: vi.fn().mockResolvedValue({ id: toId }) },
         hiddenProfile: { deleteMany: vi.fn() },
         likedProfile: {
           findUnique: vi.fn().mockResolvedValue(null), // no existing like
@@ -73,6 +79,7 @@ describe('InteractionService.like', () => {
 
     mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => {
       const result = await fn({
+        profile: { findFirst: vi.fn().mockResolvedValue({ id: toId }) },
         hiddenProfile: { deleteMany: vi.fn() },
         likedProfile: {
           findUnique: vi.fn().mockResolvedValue({ fromId, toId, createdAt: new Date() }), // already exists
@@ -98,6 +105,7 @@ describe('InteractionService.like', () => {
     // Mock the transaction to return a like
     mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => {
       const result = await fn({
+        profile: { findFirst: vi.fn().mockResolvedValue({ id: toId }) },
         hiddenProfile: { deleteMany: vi.fn() },
         likedProfile: {
           findUnique: vi.fn().mockResolvedValue(null),
@@ -134,6 +142,7 @@ describe('InteractionService.like', () => {
     // Mock the transaction to return a like
     mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => {
       const result = await fn({
+        profile: { findFirst: vi.fn().mockResolvedValue({ id: toId }) },
         hiddenProfile: { deleteMany: vi.fn() },
         likedProfile: {
           findUnique: vi.fn().mockResolvedValue(null),
@@ -165,6 +174,7 @@ describe('InteractionService.like and the match queue', () => {
   function mockLikeTransaction(existing: object | null) {
     const like = { fromId: 'p1', toId: 'p2', createdAt: new Date() }
     const tx = {
+      profile: { findFirst: vi.fn().mockResolvedValue({ id: 'p2' }) },
       hiddenProfile: { deleteMany: vi.fn() },
       likedProfile: {
         findUnique: vi.fn().mockResolvedValue(existing),
@@ -182,6 +192,7 @@ describe('InteractionService.like and the match queue', () => {
     await service.like('p1', 'p2')
 
     expect(matchQueue.lockMatchQueue).toHaveBeenCalledExactlyOnceWith(tx)
+    expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(tx.profile.findFirst)
     expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(tx.hiddenProfile.deleteMany)
     expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(tx.likedProfile.findUnique)
     expect(matchQueue.closeEntry).toHaveBeenCalledExactlyOnceWith(tx, 'p1', 'p2')

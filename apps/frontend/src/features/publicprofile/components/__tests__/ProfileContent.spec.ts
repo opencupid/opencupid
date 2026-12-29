@@ -8,7 +8,11 @@ vi.mock('@/assets/icons/interface/heart-filled.svg', () => ({
   default: { template: '<svg class="icon-heart" />' },
 }))
 vi.mock('../ImageCarousel.vue', () => ({
-  default: { template: '<div class="carousel-stub" />', props: ['images'] },
+  default: {
+    name: 'ImageCarousel',
+    template: '<div class="carousel-stub" />',
+    props: ['images', 'photoNavigation'],
+  },
 }))
 vi.mock('@/features/shared/profiledisplay/GenderPronounLabel.vue', () => ({
   default: { template: '<div />', props: ['profile'] },
@@ -81,6 +85,23 @@ describe('ProfileContent photo gating', () => {
       expect(wrapper.find('[data-testid="hidden-profile-photo"]').exists()).toBe(false)
     }
   )
+})
+
+describe('ProfileContent photo navigation', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    useOwnerProfileStore().profile = { id: 'me', hasFace: true } as any
+  })
+
+  const navigation = (photoNavigation?: 'swipe' | 'tap') =>
+    mount(ProfileContent, { props: { profile: makeProfile('other'), photoNavigation } })
+      .findComponent({ name: 'ImageCarousel' })
+      .props('photoNavigation')
+
+  it('swipes through photos unless told to tap', () => {
+    expect(navigation()).toBe('swipe')
+    expect(navigation('tap')).toBe('tap')
+  })
 })
 
 describe('ProfileContent dating match heart', () => {

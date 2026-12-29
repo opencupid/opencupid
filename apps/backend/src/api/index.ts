@@ -10,6 +10,7 @@ import imageRoutes from './routes/image.route'
 import findProfileRoutes from './routes/findProfile.route'
 import appRoutes from './routes/app.route'
 import interactionRoutes from './routes/interaction.route'
+import matchQueueRoutes from './routes/matchQueue.route'
 import postRoutes from './routes/content/post.route'
 import eventRoutes from './routes/content/event.route'
 import communityRoutes from './routes/content/community.route'
@@ -27,6 +28,7 @@ const api: FastifyPluginAsync = async (fastify) => {
   fastify.register(tagsRoutes, { prefix: '/tags' })
   fastify.register(profileRoutes, { prefix: '/profiles' })
   fastify.register(interactionRoutes, { prefix: '/interactions' })
+  fastify.register(matchQueueRoutes, { prefix: '/match-queue' })
   fastify.register(messageRoutes, { prefix: '/messages' })
   fastify.register(captchaRoutes, { prefix: '/captcha' })
   fastify.register(pushRoutes, { prefix: '/push' })

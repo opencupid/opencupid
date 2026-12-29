@@ -141,6 +141,7 @@ beforeEach(() => {
     entries.filter((e) => matches(e, where)).forEach((e) => Object.assign(e, data))
   })
   const first = (rows: () => Row[]) => async (args: Row) => (await find(rows)(args))[0] ?? null
+  prisma.profile.findUnique.mockImplementation(first(withQueue))
   prisma.profile.findUniqueOrThrow.mockImplementation(first(withQueue))
   prisma.conversation.findFirst.mockImplementation(first(() => conversations))
   prisma.matchQueueEntry.findFirst.mockImplementation(first(() => entries))
@@ -458,6 +459,18 @@ describe('coming back after a pass', () => {
     expect(passes).toMatchObject([{ fromId: BOB, toId: ALICE }])
   })
 
+  it('returns for a smile sent again soon after one she took back', async () => {
+    await interactions.like(ALICE, BOB)
+    await interactions.pass(ALICE, BOB)
+    await interactions.pass(BOB, ALICE)
+
+    // Bob is not notified a second time, which is up to the route.
+    expect(await interactions.like(ALICE, BOB)).toMatchObject({ isNewLike: true })
+
+    expect(entry(BOB, ALICE)).toMatchObject({ closedAt: null, shownAt: null })
+    expect(entry(BOB, ALICE)!.reopenedAt).toBeInstanceOf(Date)
+  })
+
   it('does not return for a smile sent before the pass, repeated or made named', async () => {
     await interactions.like(ALICE, BOB)
     await interactions.pass(BOB, ALICE)
@@ -517,5 +530,86 @@ describe('coming back after a pass', () => {
     passes.push({ fromId: BOB, toId: ALICE })
     expect(await reopenAfterSmile(holder.prisma, ALICE, BOB)).toBe(false)
     expect(passes).toHaveLength(1)
+  })
+})
+
+describe('smiles that are refused', () => {
+  const ALICE = 'f1'
+  const BOB = 'm1'
+  const interactions = InteractionService.getInstance()
+  let alice: Row
+  let bob: Row
+
+  beforeEach(async () => {
+    alice = addProfile(ALICE)
+    bob = addProfile(BOB)
+    await syncProfile(ALICE)
+  })
+
+  /** Bob smiles at Alice; nothing may change. */
+  async function expectRefused() {
+    const before = structuredClone({ likes, passes, entries })
+
+    expect(await interactions.like(BOB, ALICE)).toBeNull()
+
+    expect({ likes, passes, entries }).toEqual(before)
+  }
+
+  it.each([
+    ['the target blocked the smiler', () => block(alice, bob)],
+    ['the smiler blocked the target', () => block(bob, alice)],
+    ['the target switched dating off', () => (alice.isDatingActive = false)],
+    ['the smiler switched dating off', () => (bob.isDatingActive = false)],
+    ['the target was blocked by an admin', () => (alice.user = { isBlocked: true })],
+    ['they no longer fit', () => (alice.prefGender = ['female'])],
+    ['the target no longer exists', () => profiles.splice(profiles.indexOf(alice), 1)],
+  ])('when %s', async (_, change) => {
+    change()
+    await expectRefused()
+  })
+
+  it('also after an earlier smile and pass, which stay as they are', async () => {
+    likes.push({ fromId: ALICE, toId: BOB, isAnonymous: true })
+    passes.push({ fromId: BOB, toId: ALICE }, { fromId: ALICE, toId: BOB })
+    block(alice, bob)
+
+    await expectRefused()
+  })
+
+  it('when the block is saved while the smile waits for the lock', async () => {
+    holder.prisma.$executeRaw.mockImplementationOnce(async () => block(alice, bob))
+
+    await expectRefused()
+  })
+
+  it('checks on the transaction, not on a second connection', async () => {
+    const { profile, ...rest } = holder.prisma
+    const outside = { ...rest, profile: { ...profile, findFirst: vi.fn(), findMany: vi.fn() } }
+    const tx = holder.prisma
+    outside.$transaction = (fn: (client: unknown) => unknown) => fn(tx)
+    holder.prisma = outside
+
+    expect(await interactions.like(BOB, ALICE)).not.toBeNull()
+
+    expect(outside.profile.findFirst).not.toHaveBeenCalled()
+    expect(outside.profile.findMany).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the target is hidden from results', () => (alice.isHiddenFromResults = true)],
+    ['the target profile is not active', () => (alice.isActive = false)],
+    ['the smiler passed on them before', () => passes.push({ fromId: BOB, toId: ALICE })],
+    ['they have a conversation', () => conversations.push({ profileAId: ALICE, profileBId: BOB })],
+  ])('but not when %s, as the profile page offers it', async (_, change) => {
+    change()
+
+    expect(await interactions.like(BOB, ALICE)).toMatchObject({ isNewLike: true })
+    expect(likes).toMatchObject([{ fromId: BOB, toId: ALICE }])
+  })
+
+  it('nor when the smile was sent before, so that a retry succeeds', async () => {
+    await interactions.like(BOB, ALICE)
+
+    expect(await interactions.like(BOB, ALICE)).toMatchObject({ isNewLike: false })
   })
 })

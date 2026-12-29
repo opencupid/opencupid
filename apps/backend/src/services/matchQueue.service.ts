@@ -1,10 +1,21 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { mapProfileToPublic } from '@/api/mappers/profile.mappers'
 import { blocklistWhereClause } from '@/db/includes/blocklistWhereClause'
+import { haversineKm } from '@shared/maps'
+import { toGeoPoint } from '@zod/dto/location.dto'
+import type { MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
 import { DatingEligibleProfileSchema } from '@zod/profile/profile.db'
+import { SEGMENT_WITHOUT_SUMMARY } from './browseRanking.service'
+import { rankQueue } from './matchQueueRanking'
+import { ProfileService } from './profile.service'
 import { areMutuallyCompatible, statusFlags } from './profileMatch.service'
+import { pairEligibility } from './restrictedPhotoGrant'
 
 type Tx = Prisma.TransactionClient
+
+/** Most candidates returned at once; the client asks again when it runs out. */
+const QUEUE_LIMIT = 50
 
 const eligibilitySelect = {
   id: true,
@@ -124,9 +135,10 @@ export async function disablePair(tx: Tx, aId: string, bId: string): Promise<voi
 /**
  * After a new smile, brings the sender back to the queue of a recipient who had
  * passed on them, and removes that pass. Happens once per entry, and not when
- * the two have a conversation in any status. Eligibility isn't checked: a smile
- * sent while the pair is ineligible uses up the single return, and the sender is
- * back only once the pair is eligible again. Returns whether it reopened.
+ * the two have a conversation in any status. The entry's eligibility isn't checked:
+ * a smile sent while it is ineligible, e.g. because the sender is hidden from
+ * results, uses up the single return, and the sender is back only once it is
+ * eligible again. Returns whether it reopened.
  */
 export async function reopenAfterSmile(tx: Tx, fromId: string, toId: string): Promise<boolean> {
   const pair = { viewerId: toId, candidateId: fromId }
@@ -155,6 +167,92 @@ export async function reopenAfterSmile(tx: Tx, fromId: string, toId: string): Pr
     data: { reopenedAt: new Date(), closedAt: null, shownAt: null },
   })
   return true
+}
+
+/**
+ * The entries whose candidate the viewer can smile at or pass on. The candidate's
+ * status is checked again, because entries can lag behind it until the sync has run.
+ */
+const offeredTo = (viewerId: string) =>
+  ({
+    viewerId,
+    isEligible: true,
+    closedAt: null,
+    candidate: { ...statusFlags, isHiddenFromResults: false },
+  }) satisfies Prisma.MatchQueueEntryWhereInput
+
+/**
+ * The viewer's best candidates in order. Distance and activity only decide the
+ * order, and an anonymous smile has no effect on the result. Dating and preferences
+ * are checked again, for the same reason as the status in `offeredTo`.
+ */
+export async function getQueue(viewerId: string, locale: string): Promise<MatchQueueItem[]> {
+  const [viewer, entries] = await Promise.all([
+    prisma.profile.findUniqueOrThrow({
+      where: { id: viewerId },
+      select: { lat: true, lon: true },
+    }),
+    prisma.matchQueueEntry.findMany({
+      where: offeredTo(viewerId),
+      select: {
+        candidateId: true,
+        candidate: {
+          select: { lat: true, lon: true, activitySummary: { select: { segment: true } } },
+        },
+      },
+    }),
+  ])
+
+  const isEligible = await pairEligibility(entries.map((e) => [viewerId, e.candidateId] as const))
+  const eligible = entries.filter((e) => isEligible(viewerId, e.candidateId))
+
+  const home = toGeoPoint(viewer)
+  const ids = rankQueue(
+    eligible.map(({ candidateId, candidate }) => {
+      const location = toGeoPoint(candidate)
+      return {
+        id: candidateId,
+        distanceKm: home && location ? haversineKm(home, location) : null,
+        segment: candidate.activitySummary?.segment ?? SEGMENT_WITHOUT_SUMMARY,
+      }
+    })
+  ).slice(0, QUEUE_LIMIT)
+
+  const [profiles, namedSmiles] = await Promise.all([
+    ProfileService.getInstance().getProfilesPublicByIds(ids, viewerId, { includeRestricted: true }),
+    prisma.likedProfile.findMany({
+      where: { toId: viewerId, fromId: { in: ids }, isAnonymous: false },
+      select: { fromId: true },
+    }),
+  ])
+  const byId = new Map(profiles.map((p) => [p.id, p]))
+  const smiledAtMe = new Set(namedSmiles.map((l) => l.fromId))
+
+  return ids.flatMap((id) => {
+    const raw = byId.get(id)
+    if (!raw) return []
+    // The pair is eligible, which grants the dating fields and restricted photos.
+    return [
+      { profile: mapProfileToPublic(raw, true, locale, true), smiledAtMe: smiledAtMe.has(id) },
+    ]
+  })
+}
+
+/** Whether anyone offered to the viewer has not been shown yet. */
+export async function hasNew(viewerId: string): Promise<boolean> {
+  const entry = await prisma.matchQueueEntry.findFirst({
+    where: { ...offeredTo(viewerId), shownAt: null },
+    select: { candidateId: true },
+  })
+  return entry !== null
+}
+
+/** Records when the candidate's card was first displayed to the viewer. */
+export async function markShown(viewerId: string, candidateId: string): Promise<void> {
+  await prisma.matchQueueEntry.updateMany({
+    where: { viewerId, candidateId, shownAt: null },
+    data: { shownAt: new Date() },
+  })
 }
 
 type Pair = { viewerId: string; candidateId: string }

@@ -286,6 +286,14 @@ vi.mock('../../components/BrowseGridPanel.vue', () => ({
   },
 }))
 
+vi.mock('@/features/matchqueue/components/MatchQueuePanel.vue', () => ({
+  default: {
+    name: 'MatchQueuePanel',
+    template: '<div class="match-queue-stub" />',
+    emits: ['close'],
+  },
+}))
+
 const BButton = { template: '<button><slot /></button>' }
 const BContainer = { template: '<div class="container"><slot /></div>' }
 const InviteCtaShareDialog = {
@@ -885,6 +893,65 @@ describe('BrowseProfiles view', () => {
       await wrapper.findComponent({ name: 'BrowseGridPanel' }).vm.$emit('tag:remove', tag)
 
       expect(mockToggleTag).toHaveBeenCalledWith(tag)
+    })
+  })
+  describe('match queue', () => {
+    const viewer = (isDatingActive: boolean) => ({
+      isDatingActive,
+      location: { country: 'HU', cityName: 'Budapest', lat: 47.5, lon: 19.0 },
+    })
+
+    it('covers the map, which cannot be reached behind it', () => {
+      mockRouteName.value = 'MatchQueue'
+      vmState.viewerProfile.value = viewer(true)
+      const wrapper = mountComponent()
+
+      expect(wrapper.find('.match-queue-stub').exists()).toBe(true)
+      expect(wrapper.find('.nearby-features-stub').exists()).toBe(false)
+      expect(wrapper.find('.grid-chip-stub').exists()).toBe(false)
+      expect(wrapper.find('main').attributes('inert')).toBeDefined()
+      expect(wrapper.find('.search-bar-wrapper').attributes('inert')).toBeDefined()
+      expect(mockReplace).not.toHaveBeenCalled()
+    })
+
+    it('is not there on other routes', () => {
+      vmState.viewerProfile.value = viewer(true)
+      const wrapper = mountComponent()
+
+      expect(wrapper.find('.match-queue-stub').exists()).toBe(false)
+      expect(wrapper.find('main').attributes('inert')).toBeUndefined()
+    })
+
+    it('goes to the dating settings when dating is off, once the profile has loaded', async () => {
+      mockRouteName.value = 'MatchQueue'
+      vmState.viewerProfile.value = null as unknown as Record<string, any>
+      const wrapper = mountComponent()
+      await nextTick()
+      expect(mockReplace).not.toHaveBeenCalled()
+      expect(wrapper.find('.match-queue-stub').exists()).toBe(false)
+
+      vmState.viewerProfile.value = viewer(false)
+      await nextTick()
+
+      expect(mockReplace).toHaveBeenCalledWith({ name: 'MeDating' })
+      expect(wrapper.find('.match-queue-stub').exists()).toBe(false)
+    })
+
+    it('leaves people with dating off alone on other routes', async () => {
+      vmState.viewerProfile.value = viewer(false)
+      mountComponent()
+      await nextTick()
+
+      expect(mockReplace).not.toHaveBeenCalled()
+    })
+
+    it('closes to the map', async () => {
+      mockRouteName.value = 'MatchQueue'
+      vmState.viewerProfile.value = viewer(true)
+      const wrapper = mountComponent()
+      await wrapper.findComponent({ name: 'MatchQueuePanel' }).vm.$emit('close')
+
+      expect(mockReplace).toHaveBeenCalledWith({ name: 'Browse' })
     })
   })
 })

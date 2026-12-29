@@ -10,25 +10,48 @@ import ChevronRightIcon from '@/assets/icons/arrows/arrow-single-right.svg'
 import BlurhashImage from '@/features/images/components/BlurhashImage.vue'
 import FullscreenImageModal from '@/features/images/components/FullscreenImageModal.vue'
 
-const props = defineProps<{
-  images: ReadonlyArray<OwnerImage | PublicImage>
-}>()
+const props = withDefaults(
+  defineProps<{
+    images: ReadonlyArray<OwnerImage | PublicImage>
+    /**
+     * `swipe`: drag to change the photo, tap for the full-screen view.
+     * `tap`: tap the left or right half to change the photo, for places where
+     * a sideways drag means something else. No full-screen view.
+     */
+    photoNavigation?: 'swipe' | 'tap'
+  }>(),
+  { photoNavigation: 'swipe' }
+)
 
+const rootEl = shallowRef<HTMLElement | null>(null)
 const showFullscreen = shallowRef(false)
 const inlineSlide = shallowRef(0)
 
-const handleImageClick = () => {
-  showFullscreen.value = true
+const isTap = computed(() => props.photoNavigation === 'tap')
+
+const handleImageClick = (event: MouseEvent) => {
+  if (isTap.value) showNeighbour(event.clientX)
+  else showFullscreen.value = true
 }
 
-const carouselProps = {
-  itemsToShow: 1,
-  snapAlign: 'start',
-  mouseDrag: false,
-  touchDrag: true,
-  wrapAround: true,
-  mouseWheel: false,
-} as const
+function showNeighbour(clientX: number) {
+  const { left, width } = rootEl.value!.getBoundingClientRect()
+  const step = clientX < left + width / 2 ? -1 : 1
+  const count = props.images.length
+  inlineSlide.value = (inlineSlide.value + step + count) % count
+}
+
+const carouselProps = computed(
+  () =>
+    ({
+      itemsToShow: 1,
+      snapAlign: 'start',
+      mouseDrag: false,
+      touchDrag: !isTap.value,
+      wrapAround: true,
+      mouseWheel: false,
+    }) as const
+)
 
 const shouldShowNavButtons = computed(() => props.images.length > 1)
 
@@ -41,7 +64,10 @@ watch(
 </script>
 
 <template>
-  <div class="image-carousel h-100">
+  <div
+    ref="rootEl"
+    class="image-carousel h-100"
+  >
     <Carousel
       v-model="inlineSlide"
       v-show="!showFullscreen"
@@ -74,7 +100,21 @@ watch(
       </template>
     </Carousel>
 
+    <div
+      v-if="isTap && shouldShowNavButtons"
+      class="photo-marks"
+      aria-hidden="true"
+    >
+      <span
+        v-for="(img, index) in props.images"
+        :key="img.position"
+        class="photo-mark"
+        :class="{ active: index === inlineSlide }"
+      />
+    </div>
+
     <FullscreenImageModal
+      v-if="!isTap"
       v-model="showFullscreen"
       :teleport-disabled="true"
     >
@@ -140,6 +180,27 @@ watch(
     height: 100%;
     object-fit: cover;
     object-position: center;
+  }
+
+  .photo-marks {
+    position: absolute;
+    inset: 0.5rem 0.5rem auto;
+    z-index: 2;
+    display: flex;
+    gap: 0.25rem;
+    pointer-events: none;
+  }
+
+  .photo-mark {
+    flex: 1;
+    height: 0.25rem;
+    border-radius: 0.125rem;
+    background-color: rgba(255, 255, 255, 0.45);
+    box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+
+    &.active {
+      background-color: #fff;
+    }
   }
 }
 
