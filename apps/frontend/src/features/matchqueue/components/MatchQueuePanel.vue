@@ -78,8 +78,8 @@ const cardProps = computed(() => {
  * The next one takes over the toast on screen, and passing the timeout starts
  * its time again.
  */
-function showToast(type: TYPE, content: string) {
-  const options = { type, timeout: toastDefaults.timeout }
+function showToast(content: string) {
+  const options = { type: TYPE.ERROR, timeout: toastDefaults.timeout }
   toast.update('match-queue', { content, options }, true)
 }
 
@@ -88,19 +88,18 @@ async function smile(item: MatchQueueItem) {
   tracker.track('interaction-create-like', { anonymous: true, source: 'queue' })
   const result = await store.smile(item)
   if (!result.success) {
-    showToast(TYPE.ERROR, t('interactions.like_error'))
+    showToast(t('interactions.like_error'))
     return
   }
   shownIds.delete(profile.id)
   if (result.data?.isMatch) matches.value = [...matches.value, { profile, pair: result.data }]
-  else showToast(TYPE.INFO, t('interactions.you_smiled_at', { name: profile.publicName }))
 }
 
 async function pass(item: MatchQueueItem) {
   tracker.track('interaction-pass', { source: 'queue' })
   const result = await store.pass(item)
   if (result.success) shownIds.delete(item.profile.id)
-  else showToast(TYPE.ERROR, t('interactions.like_error'))
+  else showToast(t('interactions.like_error'))
 }
 
 // Capturing, so a focused photo carousel doesn't act on the same key.
@@ -174,7 +173,7 @@ onUnmounted(async () => {
       >
         <IconBack class="svg-icon" />
       </button>
-      <h1 class="h6 fw-bold mb-0">{{ t('match_queue.title') }}</h1>
+      <h1 class="h6 mb-0">{{ t('match_queue.title') }}</h1>
     </header>
 
     <div

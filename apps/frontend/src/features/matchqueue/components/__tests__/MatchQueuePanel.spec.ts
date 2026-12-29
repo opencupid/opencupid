@@ -332,13 +332,12 @@ describe('smile and pass', () => {
     expect(front()).toBe('b')
   })
 
-  it('confirms a smile, by name', async () => {
+  it('says nothing about a smile', async () => {
     await open(['a', 'b'])
     await press('ArrowRight')
-    expect(toasts()).toEqual([])
     await saves[0]!.answer(saved())
 
-    expect(toasts()).toEqual([['info', 'interactions.you_smiled_at:{"name":"a"}']])
+    expect(toasts()).toEqual([])
     expect(popups()).toEqual([])
   })
 
@@ -383,7 +382,7 @@ describe('smile and pass', () => {
 })
 
 describe('match', () => {
-  it('opens the pop-up instead of the toast, and arrow keys wait for it to close', async () => {
+  it('opens the pop-up without a toast, and arrow keys wait for it to close', async () => {
     await open(['a', 'b', 'c'])
     await press('ArrowRight')
     await saves[0]!.answer(saved(true))
