@@ -36,12 +36,33 @@ jobs:
       - name: Backend tests
         run: pnpm --filter backend exec vitest run
 
-      - name: Type check
-        if: github.event_name == 'pull_request'
-        run: pnpm --filter backend type-check
+  type-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
 
-  # Covers both SPAs (frontend and admin) and the shared i18n files
-  frontend:
+      - uses: ./.github/actions/setup
+
+      - name: Type check
+        run: pnpm --filter backend --filter frontend --filter admin --workspace-concurrency=1 type-check
+
+  frontend-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: ./.github/actions/setup
+
+      - name: Frontend unit tests
+        run: pnpm --filter frontend exec vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+
+  # Also checks the shared i18n files
+  frontend-build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -54,12 +75,17 @@ jobs:
       - name: Run lint
         run: pnpm --filter frontend lint
 
-      - name: Frontend unit tests
-        run: pnpm --filter frontend exec vitest run
-
-      - name: Type check
-        if: github.event_name == 'pull_request'
-        run: pnpm --filter frontend --filter admin --workspace-concurrency=1 type-check
-
       - name: Build frontend
         run: pnpm --filter frontend exec pnpm build-only
+
+  # The branch ruleset requires a check named `frontend`. A skipped required
+  # check counts as passed, so this job must always run and fail explicitly.
+  # `type-check` is skipped outside pull requests, which is fine.
+  frontend:
+    if: always()
+    needs: [type-check, frontend-tests, frontend-build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if a needed job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
