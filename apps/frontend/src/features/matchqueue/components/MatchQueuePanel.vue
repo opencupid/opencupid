@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useToast } from 'vue-toastification'
+import { TYPE, useToast } from 'vue-toastification'
 import { useEventListener, useLocalStorage, usePreferredReducedMotion } from '@vueuse/core'
 import type { MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
 import type { InteractionEdgePair } from '@zod/interaction/interaction.dto'
 import type { PublicProfile } from '@zod/profile/profile.dto'
 
+import { defaultOptions as toastDefaults } from '@/lib/toast'
 import { tracker } from '@/lib/umami'
 import { useAuthStore } from '@/features/auth/stores/authStore'
 import MatchPopup from '@/features/interaction/components/MatchPopup.vue'
@@ -72,24 +73,34 @@ const cardProps = computed(() => {
   )
 })
 
+/**
+ * One toast at a time, so that quick swipes don't pile them up over the card.
+ * The next one takes over the toast on screen, and passing the timeout starts
+ * its time again.
+ */
+function showToast(type: TYPE, content: string) {
+  const options = { type, timeout: toastDefaults.timeout }
+  toast.update('match-queue', { content, options }, true)
+}
+
 async function smile(item: MatchQueueItem) {
   const { profile } = item
   tracker.track('interaction-create-like', { anonymous: true, source: 'queue' })
   const result = await store.smile(item)
   if (!result.success) {
-    toast.error(t('interactions.like_error'))
+    showToast(TYPE.ERROR, t('interactions.like_error'))
     return
   }
   shownIds.delete(profile.id)
   if (result.data?.isMatch) matches.value = [...matches.value, { profile, pair: result.data }]
-  else toast.info(t('interactions.you_smiled_at', { name: profile.publicName }))
+  else showToast(TYPE.INFO, t('interactions.you_smiled_at', { name: profile.publicName }))
 }
 
 async function pass(item: MatchQueueItem) {
   tracker.track('interaction-pass', { source: 'queue' })
   const result = await store.pass(item)
   if (result.success) shownIds.delete(item.profile.id)
-  else toast.error(t('interactions.like_error'))
+  else showToast(TYPE.ERROR, t('interactions.like_error'))
 }
 
 // Capturing, so a focused photo carousel doesn't act on the same key.

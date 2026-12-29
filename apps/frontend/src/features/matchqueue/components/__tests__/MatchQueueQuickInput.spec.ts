@@ -4,7 +4,10 @@ import { createPinia, setActivePinia } from 'pinia'
 import type { MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (k: string) => k }) }))
-vi.mock('vue-toastification', () => ({ useToast: () => ({ info: vi.fn(), error: vi.fn() }) }))
+vi.mock('vue-toastification', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useToast: () => ({ update: vi.fn() }),
+}))
 vi.mock('@/lib/umami', () => ({ tracker: { track: vi.fn() } }))
 const icon = vi.hoisted(() => ({ default: { template: '<svg />' } }))
 vi.mock('@/assets/icons/arrows/arrow-single-left.svg', () => icon)

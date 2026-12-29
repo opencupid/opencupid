@@ -10,8 +10,11 @@ vi.mock('vue-i18n', () => ({
     t: (k: string, p?: Record<string, unknown>) => (p ? `${k}:${JSON.stringify(p)}` : k),
   }),
 }))
-const toast = vi.hoisted(() => ({ info: vi.fn(), error: vi.fn() }))
-vi.mock('vue-toastification', () => ({ useToast: () => toast }))
+const toast = vi.hoisted(() => ({ update: vi.fn() }))
+vi.mock('vue-toastification', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useToast: () => toast,
+}))
 const track = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/umami', () => ({ tracker: { track } }))
 const mockApi = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
@@ -104,6 +107,10 @@ const saved = (isMatch = false): StoreResponse<any> => ({
   data: { isMatch, from: {}, to: {} },
 })
 const failed: StoreResponse<any> = { success: false, message: 'failed' }
+
+/** The toasts shown, as type and text. */
+const toasts = () =>
+  toast.update.mock.calls.map(([, { content, options }]) => [options.type, content])
 
 async function open(...loads: typeof queues) {
   queues = loads
@@ -325,10 +332,10 @@ describe('smile and pass', () => {
   it('confirms a smile, by name', async () => {
     await open(['a', 'b'])
     await press('ArrowRight')
-    expect(toast.info).not.toHaveBeenCalled()
+    expect(toasts()).toEqual([])
     await saves[0]!.answer(saved())
 
-    expect(toast.info).toHaveBeenCalledExactlyOnceWith('interactions.you_smiled_at:{"name":"a"}')
+    expect(toasts()).toEqual([['info', 'interactions.you_smiled_at:{"name":"a"}']])
     expect(popups()).toEqual([])
   })
 
@@ -337,8 +344,7 @@ describe('smile and pass', () => {
     await press('ArrowLeft')
     await saves[0]!.answer({ success: true, data: undefined })
 
-    expect(toast.info).not.toHaveBeenCalled()
-    expect(toast.error).not.toHaveBeenCalled()
+    expect(toasts()).toEqual([])
   })
 
   it.each(['ArrowLeft', 'ArrowRight'])('reports a failed save (%s)', async (key) => {
@@ -346,9 +352,21 @@ describe('smile and pass', () => {
     await press(key)
     await saves[0]!.answer(failed)
 
-    expect(toast.error).toHaveBeenCalledExactlyOnceWith('interactions.like_error')
+    expect(toasts()).toEqual([['error', 'interactions.like_error']])
     expect(front()).toBe('a')
   })
+
+  it.each(['ArrowLeft', 'ArrowRight'])(
+    'reports a refused save and moves on to the next person (%s)',
+    async (key) => {
+      await open(['a', 'b'])
+      await press(key)
+      await saves[0]!.answer({ ...failed, status: 404 })
+
+      expect(toasts()).toEqual([['error', 'interactions.like_error']])
+      expect(front()).toBe('b')
+    }
+  )
 
   it('keeps the keyboard focus on the card in front', async () => {
     await open(['a', 'b'])
@@ -367,7 +385,7 @@ describe('match', () => {
     await press('ArrowRight')
     await saves[0]!.answer(saved(true))
     expect(popups()).toEqual(['a'])
-    expect(toast.info).not.toHaveBeenCalled()
+    expect(toasts()).toEqual([])
 
     await press('ArrowRight')
     expect(front()).toBe('b')
