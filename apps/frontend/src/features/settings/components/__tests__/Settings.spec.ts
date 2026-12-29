@@ -36,6 +36,16 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
+describe('Settings layout', () => {
+  it('scrolls, with the version line in the flow, so no control is cut off on small screens', () => {
+    const wrapper = mountSettings()
+
+    expect(wrapper.classes()).toContain('overflow-auto')
+    expect(wrapper.classes()).not.toContain('justify-content-center')
+    expect(wrapper.find('.position-absolute').exists()).toBe(false)
+  })
+})
+
 describe('Settings logout', () => {
   it('logs out and goes to Login', async () => {
     const wrapper = shallowMount(Settings, {
