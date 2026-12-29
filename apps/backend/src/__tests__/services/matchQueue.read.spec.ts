@@ -36,6 +36,18 @@ let likes: Row[]
 let profiles: Row[]
 let viewer: Row
 
+/** The candidate as related to an entry: someone who may be offered. */
+const member = (overrides: Row = {}): Row => ({
+  isActive: true,
+  isOnboarded: true,
+  isHiddenFromResults: false,
+  user: { isBlocked: false },
+  lat: 47,
+  lon: 19,
+  activitySummary: { segment: 'frequent' },
+  ...overrides,
+})
+
 /** An offered candidate, `degrees` of latitude (about 111 km each) from the viewer. */
 function offer(name: string, degrees: number, overrides: Row = {}) {
   const candidateId = id(name)
@@ -45,7 +57,7 @@ function offer(name: string, degrees: number, overrides: Row = {}) {
     isEligible: true,
     closedAt: null,
     shownAt: null,
-    candidate: { lat: 47 + degrees, lon: 19, activitySummary: { segment: 'frequent' } },
+    candidate: member({ lat: 47 + degrees }),
     ...overrides,
   })
   profiles.push({
@@ -87,11 +99,12 @@ function offer(name: string, degrees: number, overrides: Row = {}) {
 const smile = (fromId: string, isAnonymous: boolean) =>
   likes.push({ fromId, toId: VIEWER, isAnonymous })
 
-/** Equality and `in`, all that these queries filter by. */
-const matches = (row: Row, where: Row) =>
-  Object.entries(where).every(([key, cond]) =>
-    cond !== null && typeof cond === 'object' ? cond.in.includes(row[key]) : row[key] === cond
-  )
+/** Equality, `in` and related rows, all that these queries filter by. */
+const matches = (row: Row, where: Row): boolean =>
+  Object.entries(where).every(([key, cond]) => {
+    if (cond === null || typeof cond !== 'object') return row[key] === cond
+    return 'in' in cond ? cond.in.includes(row[key]) : matches(row[key], cond)
+  })
 
 const queueIds = async () => (await getQueue(VIEWER, 'hu')).map((item) => item.profile.id)
 
@@ -136,6 +149,13 @@ beforeEach(() => {
     profiles.filter((p) => ids.includes(p.id)).sort((a, b) => a.id.localeCompare(b.id))
   )
 })
+
+const GONE: [string, Row][] = [
+  ['hidden from results', { isHiddenFromResults: true }],
+  ['no longer active', { isActive: false }],
+  ['no longer onboarded', { isOnboarded: false }],
+  ['blocked by an admin', { user: { isBlocked: true } }],
+]
 
 describe('getQueue', () => {
   it('returns only eligible, open entries of the viewer, best first', async () => {
@@ -213,6 +233,13 @@ describe('getQueue', () => {
     expect(entries.every((e) => e.isEligible && !e.closedAt)).toBe(true)
   })
 
+  it.each(GONE)('leaves out someone who is %s since the last sync', async (_, change) => {
+    const near = offer('near', 0.1)
+    offer('gone', 0, { candidate: member(change) })
+
+    expect(await queueIds()).toEqual([near])
+  })
+
   it("leaves out someone who no longer fits the viewer's preferences", async () => {
     const near = offer('near', 0.1)
     offer('older', 0)
@@ -245,11 +272,11 @@ describe('getQueue', () => {
 
   it('ranks by activity when the viewer or a candidate has no location', async () => {
     const located = offer('located', 0.1, {
-      candidate: { lat: 47.1, lon: 19, activitySummary: { segment: 'dormant' } },
+      candidate: member({ lat: 47.1, activitySummary: { segment: 'dormant' } }),
     })
     // Without a summary the segment is "new".
     const unlocated = offer('unlocated', 0, {
-      candidate: { lat: null, lon: null, activitySummary: null },
+      candidate: member({ lat: null, lon: null, activitySummary: null }),
     })
 
     expect(await queueIds()).toEqual([located, unlocated])
@@ -277,6 +304,12 @@ describe('hasNew and markShown', () => {
     expect(await hasNew(VIEWER)).toBe(true)
 
     await markShown(VIEWER, fresh)
+    expect(await hasNew(VIEWER)).toBe(false)
+  })
+
+  it.each(GONE)('hasNew ignores someone who is %s since the last sync', async (_, change) => {
+    offer('gone', 0, { candidate: member(change) })
+
     expect(await hasNew(VIEWER)).toBe(false)
   })
 

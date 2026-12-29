@@ -135,9 +135,10 @@ export async function disablePair(tx: Tx, aId: string, bId: string): Promise<voi
 /**
  * After a new smile, brings the sender back to the queue of a recipient who had
  * passed on them, and removes that pass. Happens once per entry, and not when
- * the two have a conversation in any status. Eligibility isn't checked: a smile
- * sent while the pair is ineligible uses up the single return, and the sender is
- * back only once the pair is eligible again. Returns whether it reopened.
+ * the two have a conversation in any status. The entry's eligibility isn't checked:
+ * a smile sent while it is ineligible, e.g. because the sender is hidden from
+ * results, uses up the single return, and the sender is back only once it is
+ * eligible again. Returns whether it reopened.
  */
 export async function reopenAfterSmile(tx: Tx, fromId: string, toId: string): Promise<boolean> {
   const pair = { viewerId: toId, candidateId: fromId }
@@ -168,14 +169,22 @@ export async function reopenAfterSmile(tx: Tx, fromId: string, toId: string): Pr
   return true
 }
 
-/** The entries whose candidate the viewer can smile at or pass on. */
+/**
+ * The entries whose candidate the viewer can smile at or pass on. The candidate's
+ * status is checked again, because entries can lag behind it until the sync has run.
+ */
 const offeredTo = (viewerId: string) =>
-  ({ viewerId, isEligible: true, closedAt: null }) satisfies Prisma.MatchQueueEntryWhereInput
+  ({
+    viewerId,
+    isEligible: true,
+    closedAt: null,
+    candidate: { ...statusFlags, isHiddenFromResults: false },
+  }) satisfies Prisma.MatchQueueEntryWhereInput
 
 /**
  * The viewer's best candidates in order. Distance and activity only decide the
- * order, and an anonymous smile has no effect on the result. Entries can lag
- * behind a profile change until the sync has run, so eligibility is checked again.
+ * order, and an anonymous smile has no effect on the result. Dating and preferences
+ * are checked again, for the same reason as the status in `offeredTo`.
  */
 export async function getQueue(viewerId: string, locale: string): Promise<MatchQueueItem[]> {
   const [viewer, entries] = await Promise.all([
