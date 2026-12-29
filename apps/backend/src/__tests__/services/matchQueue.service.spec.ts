@@ -238,12 +238,12 @@ describe('syncProfile', () => {
     entries.push({ viewerId: 'm2', candidateId: 'f1', ...base })
 
     f1.isDatingActive = false
-    await syncProfile('f1')
+    expect(await syncProfile('f1')).toEqual({ added: 0, enabled: 0, disabled: 4, closed: 0 })
     expect(entries).toHaveLength(4)
     expect(entries.every((e) => !e.isEligible)).toBe(true)
 
     f1.isDatingActive = true
-    await syncProfile('f1')
+    expect(await syncProfile('f1')).toEqual({ added: 0, enabled: 4, disabled: 0, closed: 0 })
     expect(entries).toHaveLength(4)
     for (const e of entries) expect(e).toMatchObject({ isEligible: true, ...history })
     expect(entry('f1', 'm2')!.closedAt).toBe(EARLIER)
@@ -370,6 +370,25 @@ describe('syncProfile', () => {
 })
 
 describe('syncAllDatingProfiles', () => {
+  it('reports the changes and the progress after each profile', async () => {
+    addProfile('f1')
+    addProfile('m1')
+    const onSynced = vi.fn()
+    const onProgress = vi.fn()
+
+    await syncAllDatingProfiles({ onSynced, onProgress })
+
+    const none = { added: 0, enabled: 0, disabled: 0, closed: 0 }
+    expect(onSynced.mock.calls).toEqual([
+      ['f1', { ...none, added: 2 }],
+      ['m1', none],
+    ])
+    expect(onProgress.mock.calls).toEqual([
+      [1, 2],
+      [2, 2],
+    ])
+  })
+
   it('covers dating profiles and viewers left with an eligible entry, one transaction each', async () => {
     addProfile('f1')
     addProfile('m1')
