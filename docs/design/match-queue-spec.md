@@ -103,6 +103,8 @@ Alice returns to Bob's queue.
 - A smile sent before the pass does not bring her back, and neither does
   switching an earlier smile from anonymous to named. **(builder call)**
 - She returns only while the pair is eligible and has no conversation.
+- She counts as not yet shown, so the dot lights up again. She is not counted in
+  the email, because the smile sends its own. **(builder call)**
 - **Accepted trade-off:** because passed people return only after a smile, Bob
   can infer that an anonymous smile came from Alice. The product owner chose
   this knowingly, and chose to keep the first-visit message without a caveat.
@@ -120,7 +122,8 @@ score = 0.70 * proximity(distanceKm) + 0.30 * activity(segment)
 ```
 
 `proximity`, the activity weights, and the handling of missing home locations
-and missing summaries are reused from `browseRanking.service.ts`. Highest
+and missing summaries are reused from `browseRanking.service.ts`. A candidate
+without a location gets a proximity of 0. **(builder call)** Highest
 first, then profile id. There is no randomness. The weights are constants
 **(builder call)**: distance counts most, and an active person 25 km away
 (0.65) narrowly beats a dormant one 5 km away (0.61).
@@ -162,6 +165,8 @@ Route `/matches`, full screen over the browse area. **(builder call on path)**
   are respected.
 - If a smile or pass fails to save, the card returns with the existing error
   toast. **(builder call)**
+- **Viewer without a face photo:** the app's existing rule applies, so they see
+  other people's photos blurred here too. **(builder call)**
 - **First visit:** a panel with the anonymity message and "Got it", shown once
   per device. **(builder call on "per device")**
 - **Empty:** "You're all caught up", with a button to the map.
@@ -214,15 +219,15 @@ does not make someone "new" again.
 One operation, `syncProfile(profileId)`, works out everyone eligible with that
 profile and updates the entries in both directions. It is idempotent.
 
-| Event                                                                                                     | Effect                                                                                                      | When                       |
-| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------- |
-| Dating or account status, preferences, birthday, gender, kids, hidden-from-results or admin block changes | `syncProfile`                                                                                               | queued job, within seconds |
-| Smile or pass                                                                                             | close the viewer's entry                                                                                    | same transaction           |
-| New smile at someone who had passed on the sender                                                         | if `reopenedAt` is empty and there is no conversation: remove that pass, set `reopenedAt`, clear `closedAt` | same transaction           |
-| First message in a new conversation                                                                       | close both entries                                                                                          | same transaction           |
-| Block                                                                                                     | set `isEligible` to false on both entries                                                                   | same transaction           |
-| Unblock                                                                                                   | `syncProfile`                                                                                               | queued job                 |
-| Every night, after the activity job                                                                       | `syncProfile` for every dating profile                                                                      | scheduled job              |
+| Event                                                                                                     | Effect                                                                                                                    | When                       |
+| --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Dating or account status, preferences, birthday, gender, kids, hidden-from-results or admin block changes | `syncProfile`                                                                                                             | queued job, within seconds |
+| Smile or pass                                                                                             | close the viewer's entry                                                                                                  | same transaction           |
+| New smile at someone who had passed on the sender                                                         | if `reopenedAt` is empty and there is no conversation: remove that pass, set `reopenedAt`, clear `closedAt` and `shownAt` | same transaction           |
+| First message in a new conversation                                                                       | close both entries                                                                                                        | same transaction           |
+| Block                                                                                                     | set `isEligible` to false on both entries                                                                                 | same transaction           |
+| Unblock                                                                                                   | `syncProfile`                                                                                                             | queued job                 |
+| Every night, after the activity job                                                                       | `syncProfile` for every dating profile                                                                                    | scheduled job              |
 
 The nightly run covers birthdays and repairs anything missed. **Its first run
 is also the launch step:** it creates entries for every eligible pair and
@@ -242,7 +247,9 @@ in the Prisma migration.
 
 ## Email
 
-Sent by the nightly job, after the sync, to a person with dating on when:
+Sent by its own daily job at 09:00 UTC, not by the nightly sync, so nobody is
+emailed in the middle of the night **(builder call)**. It goes to a person with
+dating on when:
 
 - at least **3** offered candidates have never been shown, never been emailed
   and were not reopened by a smile, and
@@ -271,7 +278,7 @@ Separate pull requests, in this order:
    sender's profile to the recipient's browser even when the smile is
    anonymous. Anonymous smiles must carry no sender identity.
 2. Pass no longer deletes the other person's smile or notifies them.
-3. Table, sync and nightly job.
+3. Table, sync and nightly sync job.
 4. API, higher rate limits and the queue screen.
 5. Entry button and dot. Nothing is reachable by users before this.
 6. Email.
