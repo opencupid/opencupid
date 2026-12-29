@@ -14,11 +14,16 @@ import TagList from '@/features/shared/profiledisplay/TagList.vue'
 import LocationLabel from '@/features/shared/profiledisplay/LocationLabel.vue'
 import IconHeartFilled from '@/assets/icons/interface/heart-filled.svg'
 
-const props = defineProps<{
-  profile: PublicProfile
-  /** A potential dating match of the viewer: a heart after the name. */
-  isMatch?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    profile: PublicProfile
+    /** A potential dating match of the viewer: a heart after the name. */
+    isMatch?: boolean
+    /** How photos are changed; see ImageCarousel. */
+    photoNavigation?: 'swipe' | 'tap'
+  }>(),
+  { photoNavigation: 'swipe' }
+)
 
 const viewerProfile = inject<Ref<OwnerProfile | null>>('viewerProfile')
 const viewerLocation = computed(() => viewerProfile?.value?.location)
@@ -47,6 +52,7 @@ const isHidden = computed(() => !canSeePhotosOf(props.profile))
       <ImageCarousel
         v-else
         :images="profile.profileImages"
+        :photo-navigation="photoNavigation"
       />
     </div>
 

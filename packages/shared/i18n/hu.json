@@ -226,6 +226,14 @@
       "posts": "Keres-kínál"
     }
   },
+  "match_queue": {
+    "empty_button": "Irány a térkép",
+    "empty_text": "Szólunk, ha lesz valaki új.",
+    "empty_title": "Mindenkit megnéztél",
+    "intro_button": "Rendben",
+    "intro_title": "Az innen küldött mosolyok névtelenek",
+    "title": "Hozzád illő emberek"
+  },
   "matches": {
     "anonymous_like_hint": "Egyelőre névtelenül mosolygott rád. De a Komakeresőben rátalálhatsz - ha Te is rámosolyogsz, ki fog derülni, ki küldte. Ha valakit ilyen jelöléssel látsz, könnyen lehet, hogy egymást keresitek:",
     "anonymous_like_hint_cta": "A Komakeresőhöz",

@@ -49,6 +49,14 @@ describe('router auth guard', () => {
     expect(router.currentRoute.value.fullPath).toBe('/auth')
   })
 
+  it('opens the match queue at /matches', async () => {
+    authStore.isLoggedIn = true
+
+    await router.push('/matches')
+
+    expect(router.currentRoute.value.name).toBe('MatchQueue')
+  })
+
   it("sends a signed-in user opening a magic link to the link's redirect", async () => {
     authStore.isLoggedIn = true
     const redirect = '/browse/grid?bbox=18.7068%2C47.2727%2C19.3736%2C47.7231'

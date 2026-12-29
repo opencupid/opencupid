@@ -12,12 +12,11 @@ vi.mock('@/features/images/components/BlurhashImage.vue', () => ({
 }))
 vi.mock('vue3-carousel', () => ({
   Carousel: {
+    name: 'Carousel',
     template: '<div class="carousel-stub"><slot /><slot name="addons" /></div>',
-    props: ['modelValue', 'itemsToShow', 'snapAlign'],
+    props: ['modelValue', 'itemsToShow', 'snapAlign', 'touchDrag', 'mouseDrag'],
   },
-  Slide: {
-    template: '<div class="slide" @click="$emit(\'click\')"><slot /></div>',
-  },
+  Slide: { template: '<div class="slide"><slot /></div>' },
   Navigation: { template: '<div class="nav-stub" />' },
   Pagination: { template: '<div class="pagination-stub" />' },
 }))
@@ -86,4 +85,67 @@ describe('ImageCarousel', () => {
     expect(inline[0]!.props('image')).toEqual(images[0])
     expect(full[1]!.props('image')).toEqual(images[1])
   })
+})
+
+describe('ImageCarousel photo navigation', () => {
+  const mountWith = (photoNavigation?: 'swipe' | 'tap', count = 3) =>
+    mount(ImageCarousel, {
+      props: { images: makeImages(count) as any, photoNavigation },
+      global: {
+        stubs: {
+          FullscreenImageModal: {
+            name: 'FullscreenImageModal',
+            props: ['modelValue'],
+            template: '<div />',
+          },
+        },
+      },
+    })
+
+  const tap = async (wrapper: ReturnType<typeof mountWith>, clientX: number) => {
+    wrapper.element.getBoundingClientRect = () => ({ left: 100, width: 200 }) as DOMRect
+    await wrapper.find('.slide').trigger('click', { clientX })
+    return wrapper.findComponent({ name: 'Carousel' }).props('modelValue')
+  }
+
+  it('tap: the right half shows the next photo, the left half the previous, round the ends', async () => {
+    const wrapper = mountWith('tap')
+
+    expect(await tap(wrapper, 250)).toBe(1)
+    expect(await tap(wrapper, 250)).toBe(2)
+    expect(await tap(wrapper, 250)).toBe(0)
+    expect(await tap(wrapper, 150)).toBe(2)
+    expect(await tap(wrapper, 150)).toBe(1)
+  })
+
+  it('tap: has no full-screen view and no dragging', async () => {
+    const wrapper = mountWith('tap')
+    await tap(wrapper, 250)
+
+    expect(wrapper.findComponent({ name: 'FullscreenImageModal' }).exists()).toBe(false)
+    const carousel = wrapper.findComponent({ name: 'Carousel' })
+    expect(carousel.props('touchDrag')).toBe(false)
+    expect(carousel.props('mouseDrag')).toBe(false)
+  })
+
+  it('tap: marks which photo is showing, when there are several', async () => {
+    const wrapper = mountWith('tap')
+    await tap(wrapper, 250)
+    const active = wrapper.findAll('.photo-mark').map((m) => m.classes('active'))
+
+    expect(active).toEqual([false, true, false])
+    expect(mountWith('tap', 1).find('.photo-mark').exists()).toBe(false)
+  })
+
+  it.each([undefined, 'swipe'] as const)(
+    'swipe (%s): a tap opens full screen and touch dragging is on',
+    async (mode) => {
+      const wrapper = mountWith(mode)
+
+      expect(await tap(wrapper, 250)).toBe(0)
+      expect(wrapper.findComponent({ name: 'FullscreenImageModal' }).props('modelValue')).toBe(true)
+      expect(wrapper.findComponent({ name: 'Carousel' }).props('touchDrag')).toBe(true)
+      expect(wrapper.find('.photo-mark').exists()).toBe(false)
+    }
+  )
 })

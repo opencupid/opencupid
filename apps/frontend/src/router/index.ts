@@ -104,6 +104,9 @@ const routes: Array<RouteRecordRaw> = [
       browseRoute('browse/grid/events/:eventId', 'GridEvent'),
       browseRoute('browse/grid/communities/:communityId', 'GridCommunity'),
 
+      // Match queue overlay: full screen over the map
+      browseRoute('matches', 'MatchQueue'),
+
       // My profile area (drives drawer → ProfilePanel sub-views)
       browseRoute('me', 'Me'),
       browseRoute('me/posts', 'MePosts'),
