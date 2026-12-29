@@ -8,7 +8,7 @@ const icon = vi.hoisted(() => (name: string) => ({
 }))
 vi.mock('@/assets/icons/interface/message.svg', () => icon('message'))
 vi.mock('@/assets/icons/interface/user.svg', () => icon('user'))
-vi.mock('@/assets/icons/emojis/smiling-emoji.svg', () => icon('smile'))
+vi.mock('@/assets/icons/interface/cards-heart.svg', () => icon('cards'))
 vi.mock('@/features/userContent/components/UserContentCreateMenu.vue', () => icon('create'))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
@@ -46,7 +46,7 @@ describe('OwnerDrawerControls: matches button', () => {
 
     setDating(true)
     await wrapper.vm.$nextTick()
-    expect(wrapper.find(MATCHES).find('[data-icon="smile"]').exists()).toBe(true)
+    expect(wrapper.find(MATCHES).find('[data-icon="cards"]').exists()).toBe(true)
   })
 
   it('has a dot while someone is new', async () => {
