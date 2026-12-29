@@ -238,6 +238,51 @@ describe('smile and pass', () => {
   )
 })
 
+describe('a refused smile or pass', () => {
+  const answered = (status: number) => ({
+    isAxiosError: true,
+    response: { status, data: { success: false, message: 'Profile not found' } },
+  })
+
+  it.each(['smile', 'pass'] as const)('drops the card for good (%s)', async (action) => {
+    await loadWith('a', 'b')
+    const done = store[action](byName('a'))
+    await posts[0]!.reject(answered(404))
+
+    expect(await done).toMatchObject({ success: false, status: 404 })
+    expect(names()).toEqual(['b'])
+    expect(loads).toHaveLength(1)
+  })
+
+  it.each([403, 429, 500, 503])('puts the card back when the status is %i', async (status) => {
+    await loadWith('a', 'b')
+    void store.smile(byName('a'))
+    await posts[0]!.reject(answered(status))
+
+    expect(names()).toEqual(['a', 'b'])
+  })
+
+  it('reloads when it was the last card', async () => {
+    await loadWith('a')
+    void store.smile(byName('a'))
+    await posts[0]!.reject(answered(404))
+    expect(loads).toHaveLength(2)
+
+    await answer(loads[1])
+    expect(store.isCaughtUp).toBe(true)
+  })
+
+  it('leaves the person out of a load that was already under way', async () => {
+    await loadWith('a', 'b')
+    void store.smile(byName('a'))
+    void store.load()
+    await posts[0]!.reject(answered(404))
+    await answer(loads[1], 'a', 'b')
+
+    expect(names()).toEqual(['b'])
+  })
+})
+
 describe('running out', () => {
   it('reloads only after every pending smile and pass has settled', async () => {
     await loadWith('a', 'b')

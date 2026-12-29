@@ -1,8 +1,11 @@
 import { mapProfileSummary } from '@/api/mappers/profile.mappers'
 import { profileImageInclude } from '@/db/includes/profileIncludes'
+import { blocklistWhereClause } from '@/db/includes/blocklistWhereClause'
+import { notBlockedUserWhere } from '@/db/includes/notBlockedUserWhere'
 import { prisma } from '@/lib/prisma'
 import { closeEntry, lockMatchQueue, reopenAfterSmile } from './matchQueue.service'
 import { MessageService } from './messaging.service'
+import { ProfileMatchService } from './profileMatch.service'
 import { pairEligibility, withVisibleImages } from './restrictedPhotoGrant'
 
 import { Prisma } from '@prisma/client'
@@ -30,6 +33,25 @@ function toLikeEdge(
   }
 }
 
+/**
+ * Whether a smile may be sent. The rule under which the interaction context
+ * offers one (canLike: both dating, mutually compatible, not blocked by the
+ * target), plus no block by the sender or an admin. Reads through the
+ * transaction, so it sees a block saved before the lock was taken.
+ */
+async function maySmileAt(
+  tx: Prisma.TransactionClient,
+  fromId: string,
+  toId: string
+): Promise<boolean> {
+  const target = await tx.profile.findFirst({
+    where: { id: toId, ...notBlockedUserWhere, ...blocklistWhereClause(fromId) },
+    select: { id: true },
+  })
+  if (!target) return false
+  return ProfileMatchService.getInstance().areProfilesMutuallyCompatible(fromId, toId, tx)
+}
+
 export class InteractionService {
   private static instance: InteractionService
 
@@ -42,15 +64,22 @@ export class InteractionService {
 
   private constructor() {}
 
+  /**
+   * Saves a smile. A repeated one succeeds, with `isNewLike` false. Returns null,
+   * having changed nothing, when the smile is refused; the reason must not reach
+   * the sender, who could learn of a block from it.
+   */
   async like(
     fromId: string,
     toId: string,
     isAnonymous = true
-  ): Promise<InteractionEdgePair & { isNewLike: boolean }> {
+  ): Promise<(InteractionEdgePair & { isNewLike: boolean }) | null> {
     if (fromId === toId) throw new Error('Cannot like yourself')
 
-    const { like, isNewLike } = await prisma.$transaction(async (tx) => {
+    const saved = await prisma.$transaction(async (tx) => {
       await lockMatchQueue(tx)
+      if (!(await maySmileAt(tx, fromId, toId))) return null
+
       await tx.hiddenProfile.deleteMany({ where: { fromId, toId } }) // remove pass if exists
 
       const existing = await tx.likedProfile.findUnique({
@@ -69,6 +98,8 @@ export class InteractionService {
 
       return { like, isNewLike }
     })
+    if (!saved) return null
+    const { like, isNewLike } = saved
 
     const { likedProfile, initiatorProfile } = await this.loadLikePair(fromId, toId)
 
@@ -295,13 +326,17 @@ export class InteractionService {
   /**
    * Records a pass and takes back the passer's own like, if any. A like received
    * from the other person stays: removing it would show in the passer's received
-   * count and reveal who sent an anonymous one.
+   * count and reveal who sent an anonymous one. Returns null when the person no
+   * longer exists.
    */
-  async pass(fromId: string, toId: string): Promise<{ ownLikeRemoved: boolean }> {
+  async pass(fromId: string, toId: string): Promise<{ ownLikeRemoved: boolean } | null> {
     if (fromId === toId) throw new Error('Cannot pass yourself')
 
     return prisma.$transaction(async (tx) => {
       await lockMatchQueue(tx)
+      const target = await tx.profile.findUnique({ where: { id: toId }, select: { id: true } })
+      if (!target) return null
+
       const { count } = await tx.likedProfile.deleteMany({ where: { fromId, toId } })
       await tx.hiddenProfile.upsert({
         where: { fromId_toId: { fromId, toId } },

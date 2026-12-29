@@ -89,7 +89,8 @@ describe('MatchPopup in its modal', () => {
       },
       global: { stubs: { transition: false }, mocks: { $t: (k: string) => k } },
     })
-    await vi.waitFor(() => expect(modal().emitted('shown')).toBeDefined())
+    // Longer than the default second, which a busy full run can exceed.
+    await vi.waitFor(() => expect(modal().emitted('shown')).toBeDefined(), { timeout: 5000 })
   })
 
   afterEach(() => {

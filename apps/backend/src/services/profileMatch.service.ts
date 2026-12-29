@@ -163,8 +163,13 @@ export class ProfileMatchService {
     return matches.map((p) => p.id)
   }
 
-  async areProfilesMutuallyCompatible(aId: string, bId: string): Promise<boolean> {
-    const rows = await prisma.profile.findMany({
+  /** Pass `db` to check inside a transaction. */
+  async areProfilesMutuallyCompatible(
+    aId: string,
+    bId: string,
+    db: Prisma.TransactionClient = prisma
+  ): Promise<boolean> {
+    const rows = await db.profile.findMany({
       where: { id: { in: [aId, bId] } },
     })
     const a = DatingEligibleProfileSchema.safeParse(rows[0])
