@@ -691,19 +691,18 @@ describe('MessageService.resolveConversation and the match queue', () => {
   })
 
   it.each([false, true])(
-    'closes both entries for a new conversation, locking before the insert (pending: %s)',
+    'closes both entries for a new conversation without taking the queue lock (pending: %s)',
     async (createAsPending) => {
       const tx = makeTx(null)
 
       await service.resolveConversation(tx, 'bob', 'alice', { createAsPending })
 
-      expect(matchQueue.lockMatchQueue).toHaveBeenCalledExactlyOnceWith(tx)
-      expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(tx.conversation.create)
       expect(matchQueue.closePair).toHaveBeenCalledExactlyOnceWith(tx, 'alice', 'bob')
+      expect(matchQueue.lockMatchQueue).not.toHaveBeenCalled()
     }
   )
 
-  it('neither locks nor changes the queue for an existing conversation', async () => {
+  it('leaves the queue alone for an existing conversation', async () => {
     await service.resolveConversation(makeTx({ id: 'c-existing' }), 'alice', 'bob')
 
     expect(matchQueue.lockMatchQueue).not.toHaveBeenCalled()

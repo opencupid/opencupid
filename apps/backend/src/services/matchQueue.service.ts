@@ -20,11 +20,11 @@ const eligibilitySelect = {
 } satisfies Prisma.ProfileSelect
 
 /**
- * Serializes the sync with smiles, passes, new conversations and blocks, until
- * the transaction ends. Everything read afterwards includes what the previous
- * holder committed. Relies on READ COMMITTED, the default isolation level: a
- * stricter one would keep the snapshot from before the wait. Call it before the
- * transaction writes anything, so that nobody waits here holding row locks.
+ * Serializes the sync with smiles, passes and blocks, until the transaction
+ * ends. Everything read afterwards includes what the previous holder committed.
+ * Relies on READ COMMITTED, the default isolation level: a stricter one would
+ * keep the snapshot from before the wait. Call it before the transaction writes
+ * anything, so that nobody waits here holding row locks.
  */
 export async function lockMatchQueue(tx: Tx): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('match-queue'))`
