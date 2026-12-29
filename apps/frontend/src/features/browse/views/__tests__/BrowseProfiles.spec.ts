@@ -293,7 +293,7 @@ vi.mock('@/features/matchqueue/components/MatchQueuePanel.vue', () => ({
   default: {
     name: 'MatchQueuePanel',
     template: '<div class="match-queue-stub" />',
-    emits: ['close'],
+    emits: ['close', 'browse-map'],
   },
 }))
 
@@ -981,6 +981,52 @@ describe('BrowseProfiles view', () => {
       expect(mockBack).toHaveBeenCalledOnce()
       expect(mockReplace).not.toHaveBeenCalled()
       window.history.replaceState(null, '')
+    })
+
+    it('"Browse the map" steps back to the map when it was opened from there', async () => {
+      mockRouteName.value = 'MatchQueue'
+      vmState.viewerProfile.value = viewer(true)
+      window.history.replaceState({ back: '/browse' }, '')
+      const wrapper = mountComponent()
+      await wrapper.findComponent({ name: 'MatchQueuePanel' }).vm.$emit('browse-map')
+
+      expect(mockBack).toHaveBeenCalledOnce()
+      expect(mockReplace).not.toHaveBeenCalled()
+      window.history.replaceState(null, '')
+    })
+
+    it('"Browse the map" goes to the map when it was opened from the grid', async () => {
+      mockRouteName.value = 'MatchQueue'
+      vmState.viewerProfile.value = viewer(true)
+      window.history.replaceState({ back: '/browse/grid?tags=t1' }, '')
+      const wrapper = mountComponent()
+      await wrapper.findComponent({ name: 'MatchQueuePanel' }).vm.$emit('browse-map')
+
+      expect(mockReplace).toHaveBeenCalledWith({ name: 'Browse' })
+      expect(mockBack).not.toHaveBeenCalled()
+      window.history.replaceState(null, '')
+    })
+
+    it.each([
+      ['Inbox', 1],
+      ['Conversation', 1],
+      ['Me', 1],
+      ['MeDating', 1],
+      ['PublicProfile', 0],
+      ['PublicPost', 0],
+      ['BrowseGrid', 0],
+    ])('coming back from %s checks for new people %i times', async (name, times) => {
+      const refresh = vi.spyOn(useMatchQueueStore(), 'refreshStatus').mockResolvedValue()
+      vmState.viewerProfile.value = viewer(true)
+      mountComponent()
+      mockRouteName.value = name
+      await nextTick()
+      expect(refresh).not.toHaveBeenCalled()
+
+      mockRouteName.value = 'Browse'
+      await nextTick()
+
+      expect(refresh).toHaveBeenCalledTimes(times)
     })
 
     it('checks for new people each time the shell activates', async () => {

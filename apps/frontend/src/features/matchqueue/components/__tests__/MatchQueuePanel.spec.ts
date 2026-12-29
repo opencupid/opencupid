@@ -447,7 +447,8 @@ describe('no card', () => {
     expect(wrapper.text()).toContain('match_queue.empty_text')
 
     await wrapper.find('.state button').trigger('click')
-    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(wrapper.emitted('browse-map')).toHaveLength(1)
+    expect(wrapper.emitted('close')).toBeUndefined()
   })
 
   it('waits for the last save before saying so', async () => {

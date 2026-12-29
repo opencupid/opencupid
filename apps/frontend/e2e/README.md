@@ -63,7 +63,8 @@ also blocks the reset when an AI agent runs it, until the user consents.
 - The `queue` persona has a match queue of 6 people, who are on nobody's map.
   The stack runs no worker, so the seed creates the queue entries itself.
   Smiles and passes last until the next reset: the spec takes whoever is in
-  front and uses up 2 people per attempt.
+  front and uses up 2 people per attempt. With `E2E_REUSE_STACK=1` nothing is
+  reset, so repeated runs use up the candidates and the spec then fails.
 - Map markers are buttons named after the person or the content; off-screen
   markers stay in the DOM, so assert `toBeInViewport()` rather than
   visibility.

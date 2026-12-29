@@ -254,7 +254,8 @@ async function main() {
   for (const c of content) await seedContent(c)
   const people = neighbours.length + farAway.length
   console.log(
-    `Seeded ${personas.length} personas, ${people} neighbours, ${content.length} content items`
+    `Seeded ${personas.length} personas, ${people} neighbours, ` +
+      `${queueCandidates.length} queue candidates, ${content.length} content items`
   )
 }
 

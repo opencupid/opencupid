@@ -407,19 +407,6 @@ describe('status', () => {
     expect(store.hasNew).toBe(true)
   })
 
-  it('refreshes once after a burst of received smiles', () => {
-    vi.useFakeTimers()
-    bus.emit('ws:new_like')
-    vi.advanceTimersByTime(1500)
-    bus.emit('ws:new_like')
-    vi.advanceTimersByTime(1500)
-    expect(statuses).toHaveLength(0)
-
-    vi.advanceTimersByTime(500)
-
-    expect(statuses).toHaveLength(1)
-  })
-
   it('asks nothing and shows nobody as new with dating off', async () => {
     void store.refreshStatus()
     await statuses[0]!.resolve({ hasNew: true })
@@ -447,11 +434,11 @@ describe('status', () => {
     expect(store.hasNew).toBe(false)
   })
 
-  it('does not refresh after a received smile with dating off', () => {
+  // The dot must not point at someone who smiled anonymously.
+  it.each(['ws:new_like', 'ws:update_like'] as const)('sends no request after %s', (event) => {
     vi.useFakeTimers()
-    bus.emit('ws:new_like')
-    setDating(false)
-    vi.advanceTimersByTime(5000)
+    bus.emit(event)
+    vi.advanceTimersByTime(60_000)
 
     expect(statuses).toHaveLength(0)
   })
@@ -492,14 +479,5 @@ describe('logout', () => {
     expect(store.items).toEqual([])
     expect(store.hasNew).toBe(false)
     expect(store.isLoading).toBe(false)
-  })
-
-  it('cancels a waiting status refresh', () => {
-    vi.useFakeTimers()
-    bus.emit('ws:new_like')
-    bus.emit('auth:logout')
-    vi.advanceTimersByTime(5000)
-
-    expect(statuses).toHaveLength(0)
   })
 })

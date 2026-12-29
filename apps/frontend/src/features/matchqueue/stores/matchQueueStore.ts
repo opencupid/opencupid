@@ -1,6 +1,5 @@
 import { computed, ref, shallowReactive } from 'vue'
 import { defineStore } from 'pinia'
-import { useTimeoutFn } from '@vueuse/core'
 import { api, safeApiCall } from '@/lib/api'
 import { bus } from '@/lib/bus'
 import { storeError, storeSuccess, type StoreResponse } from '@/store/helpers'
@@ -9,8 +8,6 @@ import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileSt
 import type { InteractionEdgePair } from '@zod/interaction/interaction.dto'
 import type { MatchQueueResponse, MatchQueueStatusResponse } from '@zod/apiResponse.dto'
 import { MatchQueueItemSchema, type MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
-
-const STATUS_DEBOUNCE_MS = 2000
 
 /**
  * The people the viewer can smile at or pass on, best first. A smile or pass
@@ -101,7 +98,11 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
   const pass = (item: MatchQueueItem): Promise<StoreResponse<void>> =>
     save(item, () => useInteractionStore().passProfile(item.profile.id))
 
-  /** With dating off nobody is new, and the server isn't asked: it would refuse. */
+  /**
+   * With dating off nobody is new, and the server isn't asked: it would refuse.
+   * Never call this because a smile arrived: the dot would point at the sender,
+   * who may be anonymous.
+   */
   async function refreshStatus(): Promise<void> {
     const seq = ++statusSeq
     if (!useOwnerProfileStore().profile?.isDatingActive) {
@@ -149,14 +150,6 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
   }
 })
 
-// Starting it again restarts the wait, so a burst of smiles causes one request.
-const statusTimer = useTimeoutFn(() => useMatchQueueStore().refreshStatus(), STATUS_DEBOUNCE_MS, {
-  immediate: false,
-})
-
-bus.on('ws:new_like', () => statusTimer.start())
-
 bus.on('auth:logout', () => {
-  statusTimer.stop()
   useMatchQueueStore().reset()
 })
