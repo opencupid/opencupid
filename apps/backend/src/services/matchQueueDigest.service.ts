@@ -11,7 +11,7 @@ import { UserService } from './user.service'
 
 /** Fewer new candidates than this is not worth an email. */
 export const MIN_NEW_CANDIDATES = 3
-/** At least this long between two emails to the same person. */
+/** At least this many UTC calendar days from one email to the next to the same person. */
 export const MIN_DAYS_BETWEEN = 7
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -29,14 +29,17 @@ const newCandidateWhere = {
 } satisfies Prisma.MatchQueueEntryWhereInput
 
 async function findRecipients(now: Date, profileIds?: string[]) {
-  const lastAllowed = new Date(now.getTime() - MIN_DAYS_BETWEEN * DAY_MS)
+  // Whole dates, not times: a run that starts a little earlier than last week's
+  // must not skip everyone for another day.
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
+  const tooRecentFrom = new Date(today - (MIN_DAYS_BETWEEN - 1) * DAY_MS)
   const profiles = await prisma.profile.findMany({
     where: {
       ...statusFlags,
       // Undefined conditions are ignored.
       id: { in: profileIds, not: appConfig.ADMIN_PROFILE_ID },
       isDatingActive: true,
-      matchQueue: { none: { emailedAt: { gt: lastAllowed } } },
+      matchQueue: { none: { emailedAt: { gte: tooRecentFrom } } },
       AND: [
         {
           user: {

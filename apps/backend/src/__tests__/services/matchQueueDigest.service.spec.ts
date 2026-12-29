@@ -83,7 +83,7 @@ function matches(row: Row, where: Row = {}): boolean {
     const operators: Record<string, (operand: any) => boolean> = {
       in: (ids) => ids.includes(value),
       not: (other) => value !== other,
-      gt: (date) => value !== null && value > date,
+      gte: (date) => value !== null && value >= date,
       some: (w) => value.some((v: Row) => matches(v, w)),
       none: (w) => !value.some((v: Row) => matches(v, w)),
     }
@@ -151,6 +151,21 @@ describe('sendMatchQueueDigests', () => {
     await sendMatchQueueDigests(RUN)
 
     expect(mockIssueLoginToken).toHaveBeenCalledExactlyOnceWith('user-p1', 72 * 60 * 60 * 1000)
+  })
+
+  it.each([
+    // The run before started later than this one, or this one starts early.
+    ['2026-12-22T09:00:00.001Z', '2026-12-29T09:00:00Z', 1],
+    ['2026-12-22T23:59:59.999Z', '2026-12-29T00:00:00Z', 1],
+    ['2026-12-23T00:00:00Z', '2026-12-29T23:59:59.999Z', 0],
+    // Across a change of clocks in Hungary.
+    ['2027-03-22T23:30:00Z', '2027-03-29T09:00:00Z', 1],
+  ])('compares UTC dates: emailed %s, run %s, sends %i', async (emailedAt, now, expected) => {
+    addProfile('p1')
+    addEntries('p1', 3)
+    addEntries('p1', 1, { emailedAt: new Date(emailedAt) })
+
+    expect(await sendMatchQueueDigests({ ...RUN, now: new Date(now) })).toBe(expected)
   })
 
   it.each([
