@@ -47,23 +47,37 @@ describe('InteractionService.pass', () => {
     await expect(service.pass('p1', 'p1')).rejects.toThrow('Cannot pass yourself')
   })
 
-  it('removes likes and hides profile in a transaction', async () => {
+  function mockPassTransaction(removedLikes: number) {
     const txMocks = {
-      likedProfile: { deleteMany: vi.fn() },
+      likedProfile: { deleteMany: vi.fn().mockResolvedValue({ count: removedLikes }) },
       hiddenProfile: { upsert: vi.fn() },
     }
     mockPrisma.$transaction.mockImplementation(async (fn: any) => fn(txMocks))
+    return txMocks
+  }
+
+  it('deletes only the smile sent by the person passing', async () => {
+    const txMocks = mockPassTransaction(1)
+
+    expect(await service.pass('p1', 'p2')).toEqual({ ownLikeRemoved: true })
+
+    expect(txMocks.likedProfile.deleteMany).toHaveBeenCalledTimes(1)
+    expect(txMocks.likedProfile.deleteMany).toHaveBeenCalledWith({
+      where: { fromId: 'p1', toId: 'p2' },
+    })
+  })
+
+  it('reports no removed smile when there was none', async () => {
+    mockPassTransaction(0)
+
+    expect(await service.pass('p1', 'p2')).toEqual({ ownLikeRemoved: false })
+  })
+
+  it('records the pass', async () => {
+    const txMocks = mockPassTransaction(0)
 
     await service.pass('p1', 'p2')
 
-    expect(txMocks.likedProfile.deleteMany).toHaveBeenCalledWith({
-      where: {
-        OR: [
-          { fromId: 'p1', toId: 'p2' },
-          { fromId: 'p2', toId: 'p1' },
-        ],
-      },
-    })
     expect(txMocks.hiddenProfile.upsert).toHaveBeenCalledWith({
       where: { fromId_toId: { fromId: 'p1', toId: 'p2' } },
       update: {},

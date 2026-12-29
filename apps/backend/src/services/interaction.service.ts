@@ -286,25 +286,22 @@ export class InteractionService {
     })
   }
 
-  async pass(fromId: string, toId: string): Promise<void> {
+  /**
+   * Records a pass and takes back the passer's own like, if any. A like received
+   * from the other person stays: removing it would show in the passer's received
+   * count and reveal who sent an anonymous one.
+   */
+  async pass(fromId: string, toId: string): Promise<{ ownLikeRemoved: boolean }> {
     if (fromId === toId) throw new Error('Cannot pass yourself')
 
-    await prisma.$transaction(async (tx) => {
-      // Remove likes in both directions if a match exists
-      await tx.likedProfile.deleteMany({
-        where: {
-          OR: [
-            { fromId, toId },
-            { fromId: toId, toId: fromId },
-          ],
-        },
-      })
-      // Hide the profile from view (unidirectional)
+    return prisma.$transaction(async (tx) => {
+      const { count } = await tx.likedProfile.deleteMany({ where: { fromId, toId } })
       await tx.hiddenProfile.upsert({
         where: { fromId_toId: { fromId, toId } },
         update: {},
         create: { fromId, toId },
       })
+      return { ownLikeRemoved: count > 0 }
     })
   }
 
