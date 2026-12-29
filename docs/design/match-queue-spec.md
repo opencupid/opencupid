@@ -12,8 +12,8 @@ with, nearest first. They see one profile at a time and smile or pass. The aim,
 as the author reads it, is more smiles and matches: the dev database (a prod
 snapshot) holds 113 smiles across about 160 dating profiles.
 
-Queues are short. A rough count on that database gives a median of about 14
-candidates per person, 5 of them within 50 km, and at most about 40. Most
+Queues are short. The first full sync on that database gave a median of 21
+candidates per person and at most 51. Most
 people finish in one sitting, so "all caught up" and the notice that someone
 new has arrived are core parts of the feature.
 
@@ -172,6 +172,8 @@ Route `/matches`, full screen over the browse area. **(builder call on path)**
 - **Empty:** "You're all caught up", with a button to the map.
 - **Entry point:** a button beside inbox and profile on the browse screen, only
   with dating on. It has a dot while any offered candidate has not been shown.
+  A received smile does not refresh the dot, because the timing would point at
+  whoever sent it.
 - Opening `/matches` with dating off goes to the dating settings.
   **(builder call)**
 
@@ -238,12 +240,16 @@ in the Prisma migration.
 
 - `GET /match-queue`: the offered candidates in order, as public profiles, each
   with `smiledAtMe` (true only for a named smile). The pair is eligible, so
-  restricted photos are visible under the existing rule. Paging is up to the
-  builder; queues are about 40 at most.
+  restricted photos are visible under the existing rule. It returns
+  the best 50.
 - `GET /match-queue/status`: whether any offered candidate has not been shown.
 - `POST /match-queue/:profileId/shown`: called when a card is displayed.
 - Smile and pass use the existing endpoints. Their limit rises from 3 to 60 per
   minute; at 3, a fourth swipe within a minute fails.
+- A smile is refused when either person has blocked the other or the pair is no
+  longer eligible, with the same answer in every case.
+- One person's smiles notify the same recipient at most once in 24 hours.
+  Matches always notify.
 
 ## Email
 

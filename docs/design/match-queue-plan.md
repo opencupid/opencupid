@@ -177,7 +177,7 @@ model MatchQueueEntry {
 - [ ] **Step 2: Run** `pnpm --filter backend exec vitest run src/__tests__/services/matchQueue.service.spec.ts`. Expected: FAIL, module not found.
 - [ ] **Step 3: Add the model and migration; implement the three functions.** Select only the fields needed, no images.
 - [ ] **Step 4: Run** the spec. Expected: PASS.
-- [ ] **Step 5: Check against the dev database:** run `syncAllDatingProfiles()` once from a scratch `tsx` script, then `SELECT count(*), count(*) FILTER (WHERE "isEligible" AND "closedAt" IS NULL) FROM "MatchQueueEntry"`. Expected: a median near 14 offered per viewer. Investigate a large difference before continuing.
+- [ ] **Step 5: Check against the dev database:** run `syncAllDatingProfiles()` once from a scratch `tsx` script, then `SELECT count(*), count(*) FILTER (WHERE "isEligible" AND "closedAt" IS NULL) FROM "MatchQueueEntry"`. Expected: a median near 21 offered per viewer. Investigate a large difference before continuing.
 - [ ] **Step 6: Commit.**
 
 ### Task 4: Keep entries right when people act
@@ -292,7 +292,7 @@ markShown(profileId: string): Promise<void>
   - `smile` and `pass` remove the item at once; on failure it goes back to the front and the remaining items keep their order (Review Focus 5)
   - emptying the queue reloads only after every pending smile and pass has settled; `isCaughtUp` becomes true only when that reload is empty (Review Focus 1)
   - a failed reload leaves `isCaughtUp` false
-  - `ws:new_like` refreshes the status, debounced; logout resets the store
+  - logout resets the store; `ws:new_like` must not refresh the status, because the timing would point at an anonymous smiler
 - [ ] **Step 6: Implement the store**, calling `useInteractionStore` for smile and pass so received smiles and matches stay in step.
 - [ ] **Step 7: Run** the store spec. Expected: PASS. **Commit.**
 
