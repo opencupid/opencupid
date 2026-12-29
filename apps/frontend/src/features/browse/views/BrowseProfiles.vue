@@ -17,6 +17,7 @@ import {
   detailRoute,
   GRID_ROUTE,
 } from '@/features/shared/composables/useDetailRouteState'
+import { useAppShellState } from '@/features/app/composables/useAppShellState'
 import { useDetailPanel } from '@/features/app/composables/useDetailPanel'
 import { useBrowseGridStore } from '@/features/browse/stores/browseGridStore'
 import { countFeaturesInBounds } from '@/features/browse/utils/boundsUtils'
@@ -55,6 +56,7 @@ import OwnerDrawerControls from '../components/OwnerDrawerControls.vue'
 import NearbyFeatures from '../components/NearbyFeatures.vue'
 import BrowseGridChip from '../components/BrowseGridChip.vue'
 import BrowseGridPanel from '../components/BrowseGridPanel.vue'
+import { useMatchQueueStore } from '@/features/matchqueue/stores/matchQueueStore'
 import MatchQueuePanel from '@/features/matchqueue/components/MatchQueuePanel.vue'
 import type { BrowseListItem } from '@zod/browse/browseList.dto'
 import type { PublicTag } from '@zod/tag/tag.dto'
@@ -291,12 +293,17 @@ watch(canOpenGridFromMap, (canOpen) => {
   if (!canOpen && isGridOpen.value) closeOverlay()
 })
 
-// Closes the grid or the match queue.
+/** The name of the route the current one was opened from, if any. */
+function previousRouteName() {
+  const back = window.history.state?.back
+  return back ? router.resolve(back).name : null
+}
+
+// Closes the grid or the match queue, back to the map.
 function closeOverlay() {
   // Step back when the overlay was opened from the map, so the back button
   // doesn't reopen it; otherwise (deep link) replace it with the map.
-  const back = window.history.state?.back
-  if (back && back === router.resolve({ name: 'Browse' }).fullPath) router.back()
+  if (previousRouteName() === 'Browse') router.back()
   else router.replace({ name: 'Browse' })
 }
 
@@ -399,7 +406,33 @@ function handleMarkerSelect(id: string) {
 }
 
 // ── Match queue ────────────────────────────────────────────────────
+const matchQueueStore = useMatchQueueStore()
 const isMatchQueueOpen = computed(() => route.name === 'MatchQueue')
+
+function openMatchQueue() {
+  router.push({ name: 'MatchQueue' })
+}
+
+/** Back to the grid when the queue was opened from there, else to the map. */
+function closeMatchQueue() {
+  if (previousRouteName() === GRID_ROUTE) router.back()
+  else closeOverlay()
+}
+
+// The dot on its button: loaded with the profile and when dating is switched
+// on, cleared when it is switched off. Also refreshed in onActivated below.
+watch(
+  () => viewerProfile.value?.isDatingActive,
+  () => matchQueueStore.refreshStatus()
+)
+
+// The inbox and the user's own pages are drawers over this same instance, so
+// coming back from them doesn't activate it. Details do not count: they are
+// opened too often for the endpoint's rate limit.
+const { drawerType } = useAppShellState()
+watch(drawerType, (type) => {
+  if (!type) void matchQueueStore.refreshStatus()
+})
 
 // The queue is only for people with dating on.
 watch(
@@ -434,6 +467,7 @@ async function initialize() {
 
 onActivated(async () => {
   if (checkOnboarding()) return
+  void matchQueueStore.refreshStatus()
   if (!isInitialized.value) {
     await initialize()
   }
@@ -476,6 +510,7 @@ onMounted(async () => {
         <OwnerDrawerControls
           @open:inbox="openInboxDrawer()"
           @open:profile="openProfileDrawer()"
+          @open:matches="openMatchQueue()"
         />
       </div>
     </div>
@@ -566,7 +601,8 @@ onMounted(async () => {
       <MatchQueuePanel
         v-if="isMatchQueueOpen && viewerProfile?.isDatingActive"
         class="match-queue-overlay"
-        @close="closeOverlay"
+        @close="closeMatchQueue"
+        @browse-map="closeOverlay"
       />
     </Transition>
   </div>

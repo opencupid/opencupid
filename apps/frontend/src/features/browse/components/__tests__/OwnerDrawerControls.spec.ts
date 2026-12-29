@@ -1,0 +1,71 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import type { OwnerProfile } from '@zod/profile/profile.dto'
+
+const icon = vi.hoisted(() => (name: string) => ({
+  default: { template: `<svg data-icon="${name}" />` },
+}))
+vi.mock('@/assets/icons/interface/message.svg', () => icon('message'))
+vi.mock('@/assets/icons/interface/user.svg', () => icon('user'))
+vi.mock('@/assets/icons/emojis/smiling-emoji.svg', () => icon('smile'))
+vi.mock('@/features/userContent/components/UserContentCreateSpeedDial.vue', () => icon('create'))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
+
+import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
+import { useMatchQueueStore } from '@/features/matchqueue/stores/matchQueueStore'
+import NotificationDot from '@/features/shared/ui/NotificationDot.vue'
+import OwnerDrawerControls from '../OwnerDrawerControls.vue'
+
+const mountControls = () =>
+  mount(OwnerDrawerControls, {
+    global: {
+      stubs: { BButton: { template: '<button><slot /></button>' } },
+      mocks: { $t: (key: string) => key },
+    },
+  })
+
+const setDating = (isDatingActive: boolean) => {
+  useOwnerProfileStore().profile = { id: 'me', isDatingActive } as OwnerProfile
+}
+
+const MATCHES = 'button[aria-label="nav.matches"]'
+
+describe('OwnerDrawerControls: matches button', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  it('is there only while dating is on', async () => {
+    const wrapper = mountControls()
+    expect(wrapper.find(MATCHES).exists()).toBe(false) // profile not loaded yet
+
+    setDating(false)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find(MATCHES).exists()).toBe(false)
+
+    setDating(true)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find(MATCHES).find('[data-icon="smile"]').exists()).toBe(true)
+  })
+
+  it('has a dot while someone is new', async () => {
+    setDating(true)
+    const wrapper = mountControls()
+    const dot = () => wrapper.find(MATCHES).findComponent(NotificationDot).props('show')
+    expect(dot()).toBe(false)
+
+    useMatchQueueStore().hasNew = true
+    await wrapper.vm.$nextTick()
+
+    expect(dot()).toBe(true)
+  })
+
+  it('asks to open the matches', async () => {
+    setDating(true)
+    const wrapper = mountControls()
+    await wrapper.find(MATCHES).trigger('click')
+
+    expect(wrapper.emitted('open:matches')).toHaveLength(1)
+  })
+})

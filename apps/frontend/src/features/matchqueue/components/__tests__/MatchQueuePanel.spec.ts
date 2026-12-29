@@ -57,6 +57,8 @@ vi.mock('@/features/interaction/components/MatchPopup.vue', () => ({
 }))
 
 import { useInteractionStore } from '@/features/interaction/stores/useInteractionStore'
+import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
+import type { OwnerProfile } from '@zod/profile/profile.dto'
 import MatchQueuePanel from '../MatchQueuePanel.vue'
 
 const INTRO_KEY = 'match-queue-intro-seen'
@@ -123,6 +125,7 @@ async function open(...loads: typeof queues) {
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  useOwnerProfileStore().profile = { id: 'me', isDatingActive: true } as OwnerProfile
   localStorage.setItem(INTRO_KEY, 'true')
   authStore.isLoggedIn = true
   saves = []
@@ -462,7 +465,8 @@ describe('no card', () => {
     expect(wrapper.text()).toContain('match_queue.empty_text')
 
     await wrapper.find('.state button').trigger('click')
-    expect(wrapper.emitted('close')).toHaveLength(1)
+    expect(wrapper.emitted('browse-map')).toHaveLength(1)
+    expect(wrapper.emitted('close')).toBeUndefined()
   })
 
   it('waits for the last save before saying so', async () => {

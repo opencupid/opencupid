@@ -312,6 +312,7 @@
   },
   "nav": {
     "inbox": "Inbox",
+    "matches": "Your matches",
     "profile": "Profile"
   },
   "onboarding": {

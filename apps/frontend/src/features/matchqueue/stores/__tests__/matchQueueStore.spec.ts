@@ -11,6 +11,8 @@ vi.mock('@/lib/api', () => ({
 
 import { bus } from '@/lib/bus'
 import { useInteractionStore } from '@/features/interaction/stores/useInteractionStore'
+import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
+import type { OwnerProfile } from '@zod/profile/profile.dto'
 import { useMatchQueueStore } from '../matchQueueStore'
 
 const id = (name: string) => `cprofile${name}000`
@@ -77,6 +79,10 @@ const save = (index: number) => {
   return posts[index]!.resolve({ pair: { isMatch: false, from: edge, to: edge } })
 }
 
+const setDating = (isDatingActive: boolean) => {
+  useOwnerProfileStore().profile = { id: 'me', isDatingActive } as OwnerProfile
+}
+
 let store: ReturnType<typeof useMatchQueueStore>
 const names = () => store.items.map((i) => i.profile.publicName)
 const byName = (name: string) => store.items.find((i) => i.profile.publicName === name)!
@@ -99,6 +105,7 @@ beforeEach(() => {
   })
   mockApi.post.mockImplementation((url: string) => record(posts, url))
   vi.spyOn(console, 'error').mockImplementation(() => {})
+  setDating(true)
   store = useMatchQueueStore()
 })
 
@@ -445,17 +452,40 @@ describe('status', () => {
     expect(store.hasNew).toBe(true)
   })
 
-  it('refreshes once after a burst of received smiles', () => {
-    vi.useFakeTimers()
-    bus.emit('ws:new_like')
-    vi.advanceTimersByTime(1500)
-    bus.emit('ws:new_like')
-    vi.advanceTimersByTime(1500)
-    expect(statuses).toHaveLength(0)
+  it('asks nothing and shows nobody as new with dating off', async () => {
+    void store.refreshStatus()
+    await statuses[0]!.resolve({ hasNew: true })
 
-    vi.advanceTimersByTime(500)
+    setDating(false)
+    await store.refreshStatus()
 
     expect(statuses).toHaveLength(1)
+    expect(store.hasNew).toBe(false)
+  })
+
+  it('asks nothing while the profile is unknown', async () => {
+    useOwnerProfileStore().profile = null
+    await store.refreshStatus()
+
+    expect(statuses).toHaveLength(0)
+  })
+
+  it('ignores an answer that arrives after dating was switched off', async () => {
+    void store.refreshStatus()
+    setDating(false)
+    await store.refreshStatus()
+    await statuses[0]!.resolve({ hasNew: true })
+
+    expect(store.hasNew).toBe(false)
+  })
+
+  // The dot must not point at someone who smiled anonymously.
+  it.each(['ws:new_like', 'ws:update_like'] as const)('sends no request after %s', (event) => {
+    vi.useFakeTimers()
+    bus.emit(event)
+    vi.advanceTimersByTime(60_000)
+
+    expect(statuses).toHaveLength(0)
   })
 
   it('markShown tells the server', async () => {
@@ -494,14 +524,5 @@ describe('logout', () => {
     expect(store.items).toEqual([])
     expect(store.hasNew).toBe(false)
     expect(store.isLoading).toBe(false)
-  })
-
-  it('cancels a waiting status refresh', () => {
-    vi.useFakeTimers()
-    bus.emit('ws:new_like')
-    bus.emit('auth:logout')
-    vi.advanceTimersByTime(5000)
-
-    expect(statuses).toHaveLength(0)
   })
 })

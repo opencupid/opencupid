@@ -21,7 +21,7 @@ import MatchQueueIntro from './MatchQueueIntro.vue'
  * The match queue: one person at a time, to smile at or pass on. Covers the
  * browse area at every width (positioned by the parent).
  */
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; 'browse-map': [] }>()
 
 const { t } = useI18n()
 const toast = useToast()
@@ -217,7 +217,7 @@ onUnmounted(async () => {
               <p class="text-muted">{{ t('match_queue.empty_text') }}</p>
               <BButton
                 variant="primary"
-                @click="emit('close')"
+                @click="emit('browse-map')"
               >
                 {{ t('match_queue.empty_button') }}
               </BButton>

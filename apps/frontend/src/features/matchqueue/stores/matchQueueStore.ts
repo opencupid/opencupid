@@ -1,15 +1,13 @@
 import { computed, ref, shallowReactive } from 'vue'
 import { defineStore } from 'pinia'
-import { useTimeoutFn } from '@vueuse/core'
 import { api, safeApiCall } from '@/lib/api'
 import { bus } from '@/lib/bus'
 import { storeError, storeSuccess, type StoreResponse } from '@/store/helpers'
 import { useInteractionStore } from '@/features/interaction/stores/useInteractionStore'
+import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
 import type { InteractionEdgePair } from '@zod/interaction/interaction.dto'
 import type { MatchQueueResponse, MatchQueueStatusResponse } from '@zod/apiResponse.dto'
 import { MatchQueueItemSchema, type MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
-
-const STATUS_DEBOUNCE_MS = 2000
 
 /**
  * The people the viewer can smile at or pass on, best first. A smile or pass
@@ -104,8 +102,17 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
   const pass = (item: MatchQueueItem): Promise<StoreResponse<void>> =>
     save(item, () => useInteractionStore().passProfile(item.profile.id))
 
+  /**
+   * With dating off nobody is new, and the server isn't asked: it would refuse.
+   * Never call this because a smile arrived: the dot would point at the sender,
+   * who may be anonymous.
+   */
   async function refreshStatus(): Promise<void> {
     const seq = ++statusSeq
+    if (!useOwnerProfileStore().profile?.isDatingActive) {
+      hasNew.value = false
+      return
+    }
     try {
       const res = await safeApiCall(() => api.get<MatchQueueStatusResponse>('/match-queue/status'))
       if (seq === statusSeq) hasNew.value = res.data.hasNew
@@ -147,14 +154,6 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
   }
 })
 
-// Starting it again restarts the wait, so a burst of smiles causes one request.
-const statusTimer = useTimeoutFn(() => useMatchQueueStore().refreshStatus(), STATUS_DEBOUNCE_MS, {
-  immediate: false,
-})
-
-bus.on('ws:new_like', () => statusTimer.start())
-
 bus.on('auth:logout', () => {
-  statusTimer.stop()
   useMatchQueueStore().reset()
 })

@@ -49,6 +49,12 @@ const datingProfile = (publicName, { gender, age, hasKids }, place = HOME) => ({
   prefKids: [],
 })
 
+// The match queue persona and her candidates fit each other and nobody else:
+// every other seeded dating profile is under 55, and age preferences have a
+// tolerance of 3 years.
+const QUEUE_AGE_GROUP = { gender: 'female', age: 65, hasKids: 'no' }
+const QUEUE_PREFS = { prefGender: ['female'], prefAgeMin: 60, prefAgeMax: 70 }
+
 /** Keep the logged-in personas in sync with apps/frontend/e2e/personas.ts. */
 const personas = [
   { email: 'social@e2e.test', profile: socialProfile('Sol E2E') },
@@ -61,6 +67,11 @@ const personas = [
       prefAgeMin: 30,
       prefAgeMax: 45,
     },
+  },
+  // Has a match queue of its own (queueCandidates below).
+  {
+    email: 'queue@e2e.test',
+    profile: { ...datingProfile('Quinn E2E', QUEUE_AGE_GROUP, ELSEWHERE), ...QUEUE_PREFS },
   },
   // One user per auth-flow test: a user holds one pending login token.
   { email: 'login-form@e2e.test', profile: socialProfile('Form E2E', ELSEWHERE) },
@@ -115,6 +126,17 @@ const farAway = [
     intro: 'Hi from Leipzig.',
   },
 ]
+
+// The queue spec uses up two of these per attempt; there are enough for a retry
+// and someone left over. Not social, so they stay off the map.
+const queueCandidates = Array.from({ length: 6 }, (_, i) => ({
+  email: `queue-candidate-${i + 1}@e2e.test`,
+  profile: {
+    ...datingProfile(`Candidate ${i + 1}`, QUEUE_AGE_GROUP, ELSEWHERE),
+    ...QUEUE_PREFS,
+    isSocialActive: false,
+  },
+}))
 
 /**
  * Content on the map, one author each, placed over 1 km outside the
@@ -207,15 +229,33 @@ async function seedContent({ id, author, kind, content: text, place, post, event
   })
 }
 
+/** The entries the match queue sync would create; the e2e stack runs no worker. */
+async function seedMatchQueue() {
+  const profileOf = (email) => prisma.profile.findFirstOrThrow({ where: { user: { email } } })
+  const viewer = await profileOf('queue@e2e.test')
+  for (const { email } of queueCandidates) {
+    const pair = { viewerId: viewer.id, candidateId: (await profileOf(email)).id }
+    await prisma.matchQueueEntry.upsert({
+      where: { viewerId_candidateId: pair },
+      update: {},
+      create: { ...pair, isEligible: true },
+    })
+  }
+}
+
 async function main() {
   const tags = await prisma.tag.count({ where: { slug: { in: TAG_SLUGS } } })
   if (tags !== TAG_SLUGS.length) throw new Error('Seed tags (prisma/seed/index.js) first')
 
-  for (const p of [systemSender, ...personas, ...neighbours, ...farAway]) await seedProfile(p)
+  for (const p of [systemSender, ...personas, ...neighbours, ...farAway, ...queueCandidates]) {
+    await seedProfile(p)
+  }
+  await seedMatchQueue()
   for (const c of content) await seedContent(c)
   const people = neighbours.length + farAway.length
   console.log(
-    `Seeded ${personas.length} personas, ${people} neighbours, ${content.length} content items`
+    `Seeded ${personas.length} personas, ${people} neighbours, ` +
+      `${queueCandidates.length} queue candidates, ${content.length} content items`
   )
 }
 
