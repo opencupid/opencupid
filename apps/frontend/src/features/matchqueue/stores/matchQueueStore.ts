@@ -27,15 +27,15 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
   /** Also true while an empty queue waits for the last saves before it reloads. */
   const isLoading = computed(() => isFetching.value || (!items.value.length && pending.size > 0))
 
-  // Profiles saved since the latest load began: its answer may predate the save.
-  const savedSinceLoad = new Set<string>()
+  // Profiles saved or refused since the latest load began: its answer may predate that.
+  const settledSinceLoad = new Set<string>()
   // Only the latest load and status request may write state.
   let loadSeq = 0
   let statusSeq = 0
 
   async function load(): Promise<StoreResponse<void>> {
     const seq = ++loadSeq
-    savedSinceLoad.clear()
+    settledSinceLoad.clear()
     items.value = []
     isCaughtUp.value = false
     isFetching.value = true
@@ -45,7 +45,7 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
 
       const received = MatchQueueItemSchema.array().parse(res.data.items)
       const open = received.filter(
-        ({ profile: { id } }) => !pending.has(id) && !savedSinceLoad.has(id)
+        ({ profile: { id } }) => !pending.has(id) && !settledSinceLoad.has(id)
       )
       // The items here now came back during the load, because saving them failed.
       // They stay as they are on screen, so the front card doesn't change.
@@ -69,7 +69,11 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
     }
   }
 
-  /** Succeeds without data, sending nothing, while an earlier action is being saved. */
+  /**
+   * A failed save puts the item back in front, unless the server refused it for
+   * good (404: the person is gone or can't be smiled at). Succeeds without data,
+   * sending nothing, while an earlier action is being saved.
+   */
   async function save<T>(
     item: MatchQueueItem,
     send: () => Promise<StoreResponse<T>>
@@ -84,7 +88,7 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
     // Not pending any more: the user logged out meanwhile.
     if (!pending.delete(id)) return response
 
-    if (response.success) savedSinceLoad.add(id)
+    if (response.success || response.status === 404) settledSinceLoad.add(id)
     else items.value = [item, ...withoutItem()]
 
     // A load under way sees to an empty queue itself.
@@ -129,7 +133,7 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
     loadSeq++
     statusSeq++
     pending.clear()
-    savedSinceLoad.clear()
+    settledSinceLoad.clear()
     items.value = []
     isFetching.value = false
     isCaughtUp.value = false

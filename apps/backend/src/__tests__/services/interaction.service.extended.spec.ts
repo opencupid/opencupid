@@ -57,6 +57,7 @@ describe('InteractionService.pass', () => {
 
   function mockPassTransaction(removedLikes: number) {
     const txMocks = {
+      profile: { findUnique: vi.fn().mockResolvedValue({ id: 'p2' }) },
       likedProfile: { deleteMany: vi.fn().mockResolvedValue({ count: removedLikes }) },
       hiddenProfile: { upsert: vi.fn() },
     }
@@ -94,13 +95,27 @@ describe('InteractionService.pass', () => {
   })
 })
 
+describe('InteractionService.pass on someone who no longer exists', () => {
+  it('is refused and writes nothing', async () => {
+    mockPrisma.profile.findUnique.mockResolvedValue(null)
+
+    expect(await service.pass('p1', 'p2')).toBeNull()
+
+    expect(mockPrisma.likedProfile.deleteMany).not.toHaveBeenCalled()
+    expect(mockPrisma.hiddenProfile.upsert).not.toHaveBeenCalled()
+    expect(matchQueue.closeEntry).not.toHaveBeenCalled()
+  })
+})
+
 describe('InteractionService.pass and the match queue', () => {
   it("locks the queue first and closes only the passer's entry", async () => {
+    mockPrisma.profile.findUnique.mockResolvedValue({ id: 'p2' })
     mockPrisma.likedProfile.deleteMany.mockResolvedValue({ count: 0 })
 
     await service.pass('p1', 'p2')
 
     expect(matchQueue.lockMatchQueue).toHaveBeenCalledExactlyOnceWith(mockPrisma)
+    expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(mockPrisma.profile.findUnique)
     expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(mockPrisma.likedProfile.deleteMany)
     expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(mockPrisma.hiddenProfile.upsert)
     expect(matchQueue.closeEntry).toHaveBeenCalledExactlyOnceWith(mockPrisma, 'p1', 'p2')

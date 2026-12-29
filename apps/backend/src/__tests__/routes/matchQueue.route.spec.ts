@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const service = vi.hoisted(() => ({ getQueue: vi.fn(), hasNew: vi.fn(), markShown: vi.fn() }))
 vi.mock('@/services/matchQueue.service', () => service)
+const getProfileById = vi.hoisted(() => vi.fn())
+vi.mock('@/services/profile.service', () => ({
+  ProfileService: { getInstance: () => ({ getProfileById }) },
+}))
 
 import matchQueueRoutes from '../../api/routes/matchQueue.route'
 import { MockFastify, MockReply } from '../../test-utils/fastify'
@@ -12,10 +16,14 @@ let fastify: MockFastify
 let reply: MockReply
 let options: Record<string, any>
 
-const call = (route: string, isDatingActive = true) =>
+const call = (route: string, sessionSaysDating = true) =>
   fastify.routes[route]!(
     {
-      session: { profileId: 'viewer-1', lang: 'hu', profile: { isDatingActive } },
+      session: {
+        profileId: 'viewer-1',
+        lang: 'hu',
+        profile: { isDatingActive: sessionSaysDating },
+      },
       params: { profileId: TARGET },
     },
     reply
@@ -23,6 +31,7 @@ const call = (route: string, isDatingActive = true) =>
 
 beforeEach(async () => {
   vi.resetAllMocks()
+  getProfileById.mockResolvedValue({ isDatingActive: true })
   fastify = new MockFastify()
   reply = new MockReply()
   const get = vi.spyOn(fastify, 'get')
@@ -45,11 +54,31 @@ describe('match queue routes', () => {
   })
 
   it.each(['GET /', 'GET /status'])('%s returns 403 when dating is off', async (route) => {
-    await call(route, false)
+    getProfileById.mockResolvedValue({ isDatingActive: false })
+
+    await call(route)
 
     expect(reply.statusCode).toBe(403)
     expect(service.getQueue).not.toHaveBeenCalled()
     expect(service.hasNew).not.toHaveBeenCalled()
+  })
+
+  it.each(['GET /', 'GET /status'])(
+    '%s works when dating was switched on on another device',
+    async (route) => {
+      await call(route, false)
+
+      expect(getProfileById).toHaveBeenCalledExactlyOnceWith('viewer-1')
+      expect(reply.statusCode).toBe(200)
+    }
+  )
+
+  it.each(['GET /', 'GET /status'])('%s returns 500 when that check fails', async (route) => {
+    getProfileById.mockRejectedValue(new Error('boom'))
+
+    await call(route)
+
+    expect(reply.statusCode).toBe(500)
   })
 
   it("GET / returns the viewer's queue in their language", async () => {

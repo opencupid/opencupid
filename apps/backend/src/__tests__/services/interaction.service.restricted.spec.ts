@@ -66,6 +66,11 @@ beforeEach(async () => {
 
   mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) =>
     fn({
+      // Eligible when the smile is saved; mockPrisma has the pair as it is afterwards.
+      profile: {
+        findFirst: vi.fn().mockResolvedValue({ id: 'target' }),
+        findMany: vi.fn().mockResolvedValue([datingRow('liker', true), datingRow('target', true)]),
+      },
       hiddenProfile: { deleteMany: vi.fn() },
       likedProfile: {
         findUnique: vi.fn().mockResolvedValue(null),
@@ -92,7 +97,7 @@ describe('InteractionService.like restricted photos', () => {
     expect(urls(pair.from)).toEqual(['liker/r', 'liker/u'])
   })
 
-  it("drops both ends' restricted photos when the pair is not eligible", async () => {
+  it("drops both ends' restricted photos when the pair stops being eligible right after", async () => {
     mockPrisma.profile.findMany.mockResolvedValue([
       datingRow('liker', true),
       datingRow('target', false),
