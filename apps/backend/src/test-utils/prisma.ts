@@ -58,6 +58,7 @@ export function createMockPrisma() {
       upsert: vi.fn(),
     },
     matchQueueEntry: {
+      findFirst: vi.fn(),
       findMany: vi.fn(),
       createMany: vi.fn(),
       updateMany: vi.fn(),

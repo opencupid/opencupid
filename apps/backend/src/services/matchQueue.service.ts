@@ -20,10 +20,11 @@ const eligibilitySelect = {
 } satisfies Prisma.ProfileSelect
 
 /**
- * Serializes queue writes that depend on eligibility, until the transaction
- * ends. Call it before any read, so that everything read afterwards includes
- * what the previous holder committed. Relies on READ COMMITTED, the default
- * isolation level: a stricter one would keep the snapshot from before the wait.
+ * Serializes the sync with smiles, passes, new conversations and blocks, until
+ * the transaction ends. Everything read afterwards includes what the previous
+ * holder committed. Relies on READ COMMITTED, the default isolation level: a
+ * stricter one would keep the snapshot from before the wait. Call it before the
+ * transaction writes anything, so that nobody waits here holding row locks.
  */
 export async function lockMatchQueue(tx: Tx): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('match-queue'))`
@@ -38,8 +39,6 @@ export async function syncProfile(profileId: string): Promise<void> {
   await prisma.$transaction(async (tx) => {
     await lockMatchQueue(tx)
 
-    // Entries are read before smiles and passes: if a returning smile removes
-    // the pass in between, its entry is seen as closed and stays untouched.
     const entries = await tx.matchQueueEntry.findMany({
       where: { OR: [{ viewerId: profileId }, { candidateId: profileId }] },
       select: { viewerId: true, candidateId: true, isEligible: true, closedAt: true },
@@ -62,11 +61,12 @@ export async function syncProfile(profileId: string): Promise<void> {
 
     const updateEntries = async (
       changed: Pair[],
-      data: Prisma.MatchQueueEntryUpdateManyMutationInput
+      data: Prisma.MatchQueueEntryUpdateManyMutationInput,
+      where: Prisma.MatchQueueEntryWhereInput = {}
     ) => {
       if (!changed.length) return
-      const where = { OR: changed.map(({ viewerId, candidateId }) => ({ viewerId, candidateId })) }
-      await tx.matchQueueEntry.updateMany({ where, data })
+      const OR = changed.map(({ viewerId, candidateId }) => ({ viewerId, candidateId }))
+      await tx.matchQueueEntry.updateMany({ where: { ...where, OR }, data })
     }
     await updateEntries(
       entries.filter((e) => !e.isEligible && eligible.has(e)),
@@ -78,7 +78,8 @@ export async function syncProfile(profileId: string): Promise<void> {
     )
     await updateEntries(
       entries.filter((e) => !e.closedAt && acted.has(e)),
-      { closedAt: now }
+      { closedAt: now },
+      { closedAt: null }
     )
   })
 }
@@ -96,7 +97,70 @@ export async function syncAllDatingProfiles(): Promise<number> {
   return profiles.length
 }
 
+/** Closes the viewer's entry after a smile or pass, if it is open. */
+export async function closeEntry(tx: Tx, viewerId: string, candidateId: string): Promise<void> {
+  await tx.matchQueueEntry.updateMany({
+    where: { viewerId, candidateId, closedAt: null },
+    data: { closedAt: new Date() },
+  })
+}
+
+/** Closes the open entries in both directions, once the pair has a conversation. */
+export async function closePair(tx: Tx, aId: string, bId: string): Promise<void> {
+  await tx.matchQueueEntry.updateMany({
+    where: { closedAt: null, OR: bothDirections(aId, bId) },
+    data: { closedAt: new Date() },
+  })
+}
+
+/** Makes the entries in both directions ineligible, after a block. */
+export async function disablePair(tx: Tx, aId: string, bId: string): Promise<void> {
+  await tx.matchQueueEntry.updateMany({
+    where: { OR: bothDirections(aId, bId) },
+    data: { isEligible: false },
+  })
+}
+
+/**
+ * After a new smile, brings the sender back to the queue of a recipient who had
+ * passed on them, and removes that pass. Happens once per entry, and not when
+ * the two have a conversation in any status. Returns whether it did.
+ */
+export async function reopenAfterSmile(tx: Tx, fromId: string, toId: string): Promise<boolean> {
+  const pair = { viewerId: toId, candidateId: fromId }
+  const entry = await tx.matchQueueEntry.findFirst({
+    where: { ...pair, reopenedAt: null },
+    select: { viewerId: true },
+  })
+  if (!entry) return false
+
+  const conversation = await tx.conversation.findFirst({
+    where: {
+      OR: [
+        { profileAId: fromId, profileBId: toId },
+        { profileAId: toId, profileBId: fromId },
+      ],
+    },
+    select: { id: true },
+  })
+  if (conversation) return false
+
+  const { count } = await tx.hiddenProfile.deleteMany({ where: { fromId: toId, toId: fromId } })
+  if (!count) return false
+
+  await tx.matchQueueEntry.updateMany({
+    where: pair,
+    data: { reopenedAt: new Date(), closedAt: null, shownAt: null },
+  })
+  return true
+}
+
 type Pair = { viewerId: string; candidateId: string }
+
+const bothDirections = (aId: string, bId: string): Pair[] => [
+  { viewerId: aId, candidateId: bId },
+  { viewerId: bId, candidateId: aId },
+]
 
 /** Viewer/candidate pairs, looked up by value. */
 class PairSet {
@@ -168,12 +232,7 @@ async function findActedPairs(tx: Tx, profileId: string): Promise<PairSet> {
     ...[...likes, ...passes].map(({ fromId, toId }) => ({ viewerId: fromId, candidateId: toId })),
     // A side is null once that account has been deleted.
     ...conversations.flatMap(({ profileAId: a, profileBId: b }) =>
-      a && b
-        ? [
-            { viewerId: a, candidateId: b },
-            { viewerId: b, candidateId: a },
-          ]
-        : []
+      a && b ? bothDirections(a, b) : []
     ),
   ])
 }

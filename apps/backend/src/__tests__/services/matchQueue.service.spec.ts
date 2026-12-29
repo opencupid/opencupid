@@ -9,7 +9,26 @@ vi.mock('@/lib/prisma', () => ({
   },
 }))
 
-import { syncAllDatingProfiles, syncProfile } from '@/services/matchQueue.service'
+// The smile and pass flows run for real against the rows below; what they
+// return, and the messaging side of a match, is covered in their own specs.
+vi.mock('@/services/messaging.service', () => ({
+  MessageService: { getInstance: () => ({ acceptConversationOnMatch: vi.fn() }) },
+}))
+vi.mock('@/services/restrictedPhotoGrant', () => ({
+  pairEligibility: async () => () => false,
+  withVisibleImages: (p: unknown) => p,
+}))
+vi.mock('@/api/mappers/profile.mappers', () => ({ mapProfileSummary: (p: unknown) => p }))
+
+import { InteractionService } from '@/services/interaction.service'
+import {
+  closeEntry,
+  closePair,
+  disablePair,
+  reopenAfterSmile,
+  syncAllDatingProfiles,
+  syncProfile,
+} from '@/services/matchQueue.service'
 
 type Row = Record<string, any>
 
@@ -121,6 +140,36 @@ beforeEach(() => {
   prisma.matchQueueEntry.updateMany.mockImplementation(async ({ where, data }: Row) => {
     entries.filter((e) => matches(e, where)).forEach((e) => Object.assign(e, data))
   })
+  const first = (rows: () => Row[]) => async (args: Row) => (await find(rows)(args))[0] ?? null
+  prisma.profile.findUniqueOrThrow.mockImplementation(first(withQueue))
+  prisma.conversation.findFirst.mockImplementation(first(() => conversations))
+  prisma.matchQueueEntry.findFirst.mockImplementation(first(() => entries))
+  const pairTable = (rows: () => Row[]) => {
+    const at = ({ fromId, toId }: Row) =>
+      rows().find((r) => r.fromId === fromId && r.toId === toId) ?? null
+    return {
+      findUnique: async ({ where }: Row) => at(where.fromId_toId),
+      upsert: async ({ where, update, create }: Row) => {
+        const row = at(where.fromId_toId)
+        if (row) return Object.assign(row, update)
+        const created = { createdAt: new Date(), ...create }
+        rows().push(created)
+        return created
+      },
+      deleteMany: async ({ where }: Row) => {
+        const gone = rows().filter((r) => matches(r, where))
+        gone.forEach((r) => rows().splice(rows().indexOf(r), 1))
+        return { count: gone.length }
+      },
+    }
+  }
+  const likeTable = pairTable(() => likes)
+  prisma.likedProfile.findUnique.mockImplementation(likeTable.findUnique)
+  prisma.likedProfile.upsert.mockImplementation(likeTable.upsert)
+  prisma.likedProfile.deleteMany.mockImplementation(likeTable.deleteMany)
+  const passTable = pairTable(() => passes)
+  prisma.hiddenProfile.upsert.mockImplementation(passTable.upsert)
+  prisma.hiddenProfile.deleteMany.mockImplementation(passTable.deleteMany)
   holder.prisma = prisma
 })
 
@@ -178,20 +227,26 @@ describe('syncProfile', () => {
   it('switches entries off with dating and back on without making anyone new again', async () => {
     const f1 = addProfile('f1')
     addProfile('m1')
+    addProfile('m2')
     const history = { addedAt: EARLIER, shownAt: EARLIER, emailedAt: EARLIER }
     const base = { isEligible: true, closedAt: null, reopenedAt: null, ...history }
     entries.push({ viewerId: 'f1', candidateId: 'm1', ...base })
     entries.push({ viewerId: 'm1', candidateId: 'f1', ...base })
+    // Closed with no smile, pass or conversation left to close it again.
+    entries.push({ viewerId: 'f1', candidateId: 'm2', ...base, closedAt: EARLIER })
+    entries.push({ viewerId: 'm2', candidateId: 'f1', ...base })
 
     f1.isDatingActive = false
     await syncProfile('f1')
-    expect(entries).toHaveLength(2)
-    expect(entries.map((e) => e.isEligible)).toEqual([false, false])
+    expect(entries).toHaveLength(4)
+    expect(entries.every((e) => !e.isEligible)).toBe(true)
 
     f1.isDatingActive = true
     await syncProfile('f1')
-    expect(entries).toHaveLength(2)
+    expect(entries).toHaveLength(4)
     for (const e of entries) expect(e).toMatchObject({ isEligible: true, ...history })
+    expect(entry('f1', 'm2')!.closedAt).toBe(EARLIER)
+    expect(entry('f1', 'm1')!.closedAt).toBeNull()
   })
 
   it('starts entries closed for smiled-at, passed and messaged pairs', async () => {
@@ -236,6 +291,21 @@ describe('syncProfile', () => {
     expect(entry('f1', 'm1')!.closedAt).toBeInstanceOf(Date)
     expect(entry('m1', 'f1')!.closedAt).toBeNull()
     expect(entry('f1', 'm2')!.closedAt).toBe(EARLIER)
+  })
+
+  it('keeps the closing time of an entry closed after the sync read it', async () => {
+    addProfile('f1')
+    addProfile('m1')
+    await syncProfile('f1')
+    likes.push({ fromId: 'f1', toId: 'm1' })
+    holder.prisma.conversation.findMany.mockImplementationOnce(async () => {
+      entry('f1', 'm1')!.closedAt = EARLIER
+      return []
+    })
+
+    await syncProfile('f1')
+
+    expect(entry('f1', 'm1')!.closedAt).toBe(EARLIER)
   })
 
   it.each(['f1', 'm1'])('makes a pair ineligible both ways when %s blocks', async (blockerId) => {
@@ -316,5 +386,125 @@ describe('syncAllDatingProfiles', () => {
     expect(entry('mStale', 'f1')!.isEligible).toBe(false)
     expect(entry('f1', 'm1')!.isEligible).toBe(true)
     expect(entry('m1', 'f1')!.isEligible).toBe(true)
+  })
+})
+
+describe('closing and disabling entries', () => {
+  beforeEach(async () => {
+    for (const id of ['f1', 'f2', 'm1', 'm2']) addProfile(id)
+    await syncProfile('f1')
+    await syncProfile('f2')
+  })
+
+  const changed = (isChanged: (e: Row) => boolean) =>
+    entries.filter(isChanged).map((e) => `${e.viewerId}>${e.candidateId}`)
+
+  it("closeEntry closes only the viewer's entry", async () => {
+    await closeEntry(holder.prisma, 'f1', 'm1')
+    expect(changed((e) => e.closedAt)).toEqual(['f1>m1'])
+  })
+
+  it('closePair closes both entries of the pair and no others', async () => {
+    await closePair(holder.prisma, 'f1', 'm1')
+    expect(changed((e) => e.closedAt)).toEqual(['f1>m1', 'm1>f1'])
+  })
+
+  it('keeps the closing time of entries already closed', async () => {
+    entry('f1', 'm1')!.closedAt = EARLIER
+
+    await closeEntry(holder.prisma, 'f1', 'm1')
+    await closePair(holder.prisma, 'f1', 'm1')
+
+    expect(entry('f1', 'm1')!.closedAt).toBe(EARLIER)
+    expect(entry('m1', 'f1')!.closedAt).toBeInstanceOf(Date)
+  })
+
+  it('disablePair makes both entries of the pair ineligible and no others', async () => {
+    await disablePair(holder.prisma, 'f1', 'm1')
+    expect(changed((e) => !e.isEligible)).toEqual(['f1>m1', 'm1>f1'])
+    expect(changed((e) => e.closedAt)).toEqual([])
+  })
+})
+
+describe('coming back after a pass', () => {
+  const ALICE = 'f1'
+  const BOB = 'm1'
+  const interactions = InteractionService.getInstance()
+
+  beforeEach(async () => {
+    addProfile(ALICE)
+    addProfile(BOB)
+    await syncProfile(ALICE)
+    entry(BOB, ALICE)!.shownAt = EARLIER
+  })
+
+  it('returns once: pass, smile, pass again, take back, smile again', async () => {
+    await interactions.pass(BOB, ALICE)
+    expect(entry(BOB, ALICE)!.closedAt).toBeInstanceOf(Date)
+
+    await interactions.like(ALICE, BOB)
+    expect(entry(BOB, ALICE)).toMatchObject({ closedAt: null, shownAt: null, isEligible: true })
+    expect(entry(BOB, ALICE)!.reopenedAt).toBeInstanceOf(Date)
+    expect(passes).toEqual([])
+
+    // The sync agrees that she is back.
+    await syncProfile(BOB)
+    expect(entry(BOB, ALICE)!.closedAt).toBeNull()
+
+    await interactions.pass(BOB, ALICE)
+    await interactions.pass(ALICE, BOB)
+    await interactions.like(ALICE, BOB)
+    expect(entry(BOB, ALICE)!.closedAt).toBeInstanceOf(Date)
+    expect(passes).toMatchObject([{ fromId: BOB, toId: ALICE }])
+  })
+
+  it('does not return for a smile sent before the pass, repeated or made named', async () => {
+    await interactions.like(ALICE, BOB)
+    await interactions.pass(BOB, ALICE)
+    await interactions.like(ALICE, BOB, false)
+
+    expect(entry(BOB, ALICE)).toMatchObject({ reopenedAt: null, shownAt: EARLIER })
+    expect(entry(BOB, ALICE)!.closedAt).toBeInstanceOf(Date)
+    expect(passes).toMatchObject([{ fromId: BOB, toId: ALICE }])
+  })
+
+  it.each([
+    [ALICE, BOB],
+    [BOB, ALICE],
+  ])('does not return when a conversation exists (%s, %s)', async (profileAId, profileBId) => {
+    await interactions.pass(BOB, ALICE)
+    conversations.push({ profileAId, profileBId, status: 'DISCARDED' })
+
+    await interactions.like(ALICE, BOB)
+
+    expect(entry(BOB, ALICE)!.reopenedAt).toBeNull()
+    expect(entry(BOB, ALICE)!.closedAt).toBeInstanceOf(Date)
+    expect(passes).toMatchObject([{ fromId: BOB, toId: ALICE }])
+  })
+
+  it('after both passed, returns only the smiler, whose own pass is replaced', async () => {
+    await interactions.pass(BOB, ALICE)
+    await interactions.pass(ALICE, BOB)
+
+    await interactions.like(ALICE, BOB)
+
+    expect(entry(BOB, ALICE)!.closedAt).toBeNull()
+    expect(entry(ALICE, BOB)!.closedAt).toBeInstanceOf(Date)
+    expect(entry(ALICE, BOB)!.reopenedAt).toBeNull()
+    expect(passes).toEqual([])
+    expect(likes).toMatchObject([{ fromId: ALICE, toId: BOB }])
+  })
+
+  it('reopenAfterSmile reports whether it reopened, and needs a pass and an entry', async () => {
+    expect(await reopenAfterSmile(holder.prisma, ALICE, BOB)).toBe(false)
+    expect(entry(BOB, ALICE)).toMatchObject({ reopenedAt: null, shownAt: EARLIER })
+
+    await interactions.pass(BOB, ALICE)
+    expect(await reopenAfterSmile(holder.prisma, ALICE, BOB)).toBe(true)
+
+    entries = []
+    passes.push({ fromId: BOB, toId: ALICE })
+    expect(await reopenAfterSmile(holder.prisma, ALICE, BOB)).toBe(false)
+    expect(passes).toHaveLength(1)
   })
 })

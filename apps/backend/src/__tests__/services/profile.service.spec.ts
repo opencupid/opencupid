@@ -25,6 +25,9 @@ vi.mock('../../services/profileMatch.service', () => ({
   },
 }))
 
+const matchQueue = vi.hoisted(() => ({ lockMatchQueue: vi.fn(), disablePair: vi.fn() }))
+vi.mock('@/services/matchQueue.service', () => matchQueue)
+
 let service: any
 
 beforeEach(async () => {
@@ -270,6 +273,20 @@ describe('ProfileService.blockProfile / unblockProfile', () => {
       where: { id: 'p1' },
       data: { blockedProfiles: { connect: { id: 'p2' } } },
     })
+  })
+
+  it('locks the queue, blocks and disables both entries in one transaction', async () => {
+    vi.clearAllMocks()
+    const tx = { profile: { update: vi.fn().mockResolvedValue({ id: 'p1' }) } }
+    mockPrisma.$transaction.mockImplementation(async (fn: any) => fn(tx))
+
+    expect(await service.blockProfile('p1', 'p2')).toEqual({ id: 'p1' })
+
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1)
+    expect(matchQueue.lockMatchQueue).toHaveBeenCalledExactlyOnceWith(tx)
+    expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(tx.profile.update)
+    expect(tx.profile.update).toHaveBeenCalledTimes(1)
+    expect(matchQueue.disablePair).toHaveBeenCalledExactlyOnceWith(tx, 'p1', 'p2')
   })
 
   it('unblocks a profile', async () => {

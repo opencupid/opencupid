@@ -1,6 +1,7 @@
 import { mapProfileSummary } from '@/api/mappers/profile.mappers'
 import { profileImageInclude } from '@/db/includes/profileIncludes'
 import { prisma } from '@/lib/prisma'
+import { closeEntry, lockMatchQueue, reopenAfterSmile } from './matchQueue.service'
 import { MessageService } from './messaging.service'
 import { pairEligibility, withVisibleImages } from './restrictedPhotoGrant'
 
@@ -49,6 +50,7 @@ export class InteractionService {
     if (fromId === toId) throw new Error('Cannot like yourself')
 
     const { like, isNewLike } = await prisma.$transaction(async (tx) => {
+      await lockMatchQueue(tx)
       await tx.hiddenProfile.deleteMany({ where: { fromId, toId } }) // remove pass if exists
 
       const existing = await tx.likedProfile.findUnique({
@@ -61,7 +63,11 @@ export class InteractionService {
         create: { fromId, toId, isAnonymous },
       })
 
-      return { like, isNewLike: !existing }
+      const isNewLike = !existing
+      await closeEntry(tx, fromId, toId)
+      if (isNewLike) await reopenAfterSmile(tx, fromId, toId)
+
+      return { like, isNewLike }
     })
 
     const { likedProfile, initiatorProfile } = await this.loadLikePair(fromId, toId)
@@ -295,12 +301,14 @@ export class InteractionService {
     if (fromId === toId) throw new Error('Cannot pass yourself')
 
     return prisma.$transaction(async (tx) => {
+      await lockMatchQueue(tx)
       const { count } = await tx.likedProfile.deleteMany({ where: { fromId, toId } })
       await tx.hiddenProfile.upsert({
         where: { fromId_toId: { fromId, toId } },
         update: {},
         create: { fromId, toId },
       })
+      await closeEntry(tx, fromId, toId)
       return { ownLikeRemoved: count > 0 }
     })
   }

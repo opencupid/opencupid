@@ -4,8 +4,16 @@ import { createMockPrisma } from '../../test-utils/prisma'
 let service: any
 let mockPrisma: any
 
+const matchQueue = vi.hoisted(() => ({
+  lockMatchQueue: vi.fn(),
+  closeEntry: vi.fn(),
+  reopenAfterSmile: vi.fn(),
+}))
+vi.mock('@/services/matchQueue.service', () => matchQueue)
+
 beforeEach(async () => {
   vi.resetModules()
+  vi.clearAllMocks()
   mockPrisma = createMockPrisma()
 
   vi.doMock('../../lib/prisma', () => ({ prisma: mockPrisma }))
@@ -83,6 +91,20 @@ describe('InteractionService.pass', () => {
       update: {},
       create: { fromId: 'p1', toId: 'p2' },
     })
+  })
+})
+
+describe('InteractionService.pass and the match queue', () => {
+  it("locks the queue first and closes only the passer's entry", async () => {
+    mockPrisma.likedProfile.deleteMany.mockResolvedValue({ count: 0 })
+
+    await service.pass('p1', 'p2')
+
+    expect(matchQueue.lockMatchQueue).toHaveBeenCalledExactlyOnceWith(mockPrisma)
+    expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(mockPrisma.likedProfile.deleteMany)
+    expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(mockPrisma.hiddenProfile.upsert)
+    expect(matchQueue.closeEntry).toHaveBeenCalledExactlyOnceWith(mockPrisma, 'p1', 'p2')
+    expect(matchQueue.reopenAfterSmile).not.toHaveBeenCalled()
   })
 })
 

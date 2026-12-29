@@ -2,6 +2,11 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createMockPrisma } from '../../test-utils/prisma'
 
 vi.mock('@prisma/client', () => ({ Prisma: {}, PrismaClient: class {} }))
+vi.mock('@/services/matchQueue.service', () => ({
+  lockMatchQueue: vi.fn(),
+  closeEntry: vi.fn(),
+  reopenAfterSmile: vi.fn(),
+}))
 
 // The like flow with the real restricted-photo grant: one payload serves both
 // ends, so both profiles are cut to the pair's eligibility.

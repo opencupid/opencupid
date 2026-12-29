@@ -15,6 +15,7 @@ import {
   type ProfileUpdateInput,
 } from '@zod/profile/profile.db'
 import { mapToLocalizedUpserts } from '@/api/mappers/profile.mappers'
+import { disablePair, lockMatchQueue } from '@/services/matchQueue.service'
 import { computeHiddenFromResults } from '@/services/profileVisibility.service'
 import {
   emailPreferencesSelect,
@@ -412,13 +413,18 @@ export class ProfileService {
   }
 
   async blockProfile(blockingProfileId: string, blockedProfileId: string) {
-    return prisma.profile.update({
-      where: { id: blockingProfileId },
-      data: {
-        blockedProfiles: {
-          connect: { id: blockedProfileId },
+    return prisma.$transaction(async (tx) => {
+      await lockMatchQueue(tx)
+      const profile = await tx.profile.update({
+        where: { id: blockingProfileId },
+        data: {
+          blockedProfiles: {
+            connect: { id: blockedProfileId },
+          },
         },
-      },
+      })
+      await disablePair(tx, blockingProfileId, blockedProfileId)
+      return profile
     })
   }
 

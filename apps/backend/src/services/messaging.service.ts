@@ -6,6 +6,7 @@ import { blocklistWhereClause } from '@/db/includes/blocklistWhereClause'
 import { appConfig } from '../lib/appconfig'
 import { computeSendOutcome } from './messaging.stateMachine'
 import { ImageService } from './image.service'
+import { closePair, lockMatchQueue } from './matchQueue.service'
 import { profileImagesRelation } from '@/db/includes/profileIncludes'
 import {
   grantMessageImage,
@@ -730,6 +731,9 @@ export class MessageService {
 
     if (existing) return { convo: existing, wasCreated: false }
 
+    // Needs a caller at the default isolation level; see lockMatchQueue.
+    await lockMatchQueue(tx)
+
     const isMutualMatch = await this.hasMutualLike(profileAId, profileBId, tx)
     let status: 'PENDING' | 'INITIATED' | 'ACCEPTED'
     let participants
@@ -758,6 +762,7 @@ export class MessageService {
           participants,
         },
       })
+      await closePair(tx, profileAId, profileBId)
       return { convo: created, wasCreated: true }
     } catch (err: any) {
       if (err?.code !== 'P2002') throw err
