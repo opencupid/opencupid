@@ -304,10 +304,7 @@ $panels-max: calc(100dvh - 6rem);
   }
 }
 .search-bar {
-  width: 80%;
-  @include media-breakpoint-up(sm) {
-    width: 100%;
-  }
+  width: 100%;
   @include media-breakpoint-up(md) {
     width: 80%;
   }

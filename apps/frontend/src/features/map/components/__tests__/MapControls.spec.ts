@@ -13,6 +13,15 @@ describe('MapControls', () => {
     expect(wrapper.emitted(event)).toHaveLength(1)
   })
 
+  it('renders further map tools above the zoom buttons', () => {
+    const wrapper = mount(MapControls, {
+      slots: { default: '<button class="extra-tool" />' },
+    })
+    const buttons = wrapper.findAll('button')
+    expect(buttons[0]!.classes()).toContain('extra-tool')
+    expect(buttons).toHaveLength(3)
+  })
+
   it('has no locate button', () => {
     expect(mount(MapControls).find('.map-control-locate').exists()).toBe(false)
   })

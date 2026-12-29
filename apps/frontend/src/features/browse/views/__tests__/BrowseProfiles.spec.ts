@@ -11,7 +11,7 @@ vi.mock('vue-toastification', () => ({ useToast: () => ({ info: toastInfo }) }))
 vi.mock('@/features/map/components/OsmPoiMap.vue', () => ({
   default: {
     name: 'OsmPoiMap',
-    template: '<div class="map-view"><div class="osm-poi-map" /></div>',
+    template: '<div class="map-view"><div class="osm-poi-map" /><slot name="tools" /></div>',
     props: [
       'items',
       'clusters',
@@ -95,7 +95,12 @@ vi.mock('../../components/SearchBar.vue', () => ({
 }))
 
 vi.mock('@/features/map/components/MapLayerControl.vue', () => ({
-  default: { name: 'MapLayerControl', template: '<div class="map-layer-control-stub" />' },
+  default: {
+    name: 'MapLayerControl',
+    template: '<div class="map-layer-control-stub" />',
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+  },
 }))
 
 const mockToggleTag = vi.fn()
@@ -396,6 +401,17 @@ describe('BrowseProfiles view', () => {
   it('renders SearchBar', () => {
     const wrapper = mountComponent()
     expect(wrapper.find('.search-bar').exists()).toBe(true)
+  })
+
+  it('offers the layer control as a map tool that drives the selected layers', async () => {
+    const wrapper = mountComponent()
+    const control = wrapper.find('.map-view').findComponent({ name: 'MapLayerControl' })
+
+    control.vm.$emit('update:modelValue', ['post'])
+    await nextTick()
+
+    expect(useFindProfileStore().selectedLayers).toEqual(['post'])
+    expect(control.props('modelValue')).toEqual(['post'])
   })
 
   it('renders map when viewer profile has location coords', () => {

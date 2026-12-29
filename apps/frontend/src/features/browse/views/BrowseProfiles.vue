@@ -486,11 +486,11 @@ onMounted(async () => {
     :class="{ 'grid-open': isGridOpen }"
   >
     <div
-      class="search-bar-wrapper position-absolute w-100 top-0 end-0 d-flex align-items-start justify-content-end gap-2 p-2"
+      class="search-bar-wrapper position-absolute w-100 top-0 end-0 d-flex align-items-start justify-content-end gap-2 p-2 pe-0 pe-md-2"
       style="z-index: 1010"
       :inert="isMatchQueueOpen || undefined"
     >
-      <div class="flex-grow-1 d-flex">
+      <div class="flex-grow-1 min-w-0">
         <SearchBar
           :viewer-profile="viewerProfile"
           :available-tags="availableTags"
@@ -499,10 +499,6 @@ onMounted(async () => {
           @post:select="handlePostSelect"
           @event:select="handleEventSelect"
           @community:select="handleCommunitySelect"
-        />
-        <MapLayerControl
-          v-model="selectedLayers"
-          class="ms-2"
         />
       </div>
 
@@ -551,7 +547,11 @@ onMounted(async () => {
           @bounds:changed="onBoundsChanged"
           @map:ready="onMapReady"
           @cluster:max-zoom="onMaxZoomCluster"
-        />
+        >
+          <template #tools>
+            <MapLayerControl v-model="selectedLayers" />
+          </template>
+        </OsmPoiMap>
 
         <NearbyFeatures
           v-if="!isGridOpen && !isMatchQueueOpen"
@@ -620,7 +620,7 @@ onMounted(async () => {
   height: 100dvh;
 }
 // The wrapper grows with its content (on phones the owner controls stack
-// into a tall column), so it must not paint or catch clicks itself: only
+// into a tall panel), so it must not paint or catch clicks itself: only
 // its controls take clicks, and the fade is a fixed-height strip behind
 // the search row instead of the wrapper's background.
 .search-bar-wrapper {

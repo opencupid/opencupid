@@ -453,6 +453,14 @@ describe('OsmPoiMap', () => {
     expect(moveendCall).toBeDefined()
   })
 
+  it('puts the tools slot inside the map controls', () => {
+    const wrapper = mount(OsmPoiMap as any, {
+      props: { items: [], iconResolver: () => DummyIcon, initialCenter: [47.0, 19.0] },
+      slots: { tools: '<button class="extra-tool" />' },
+    })
+    expect(wrapper.find('.map-controls .extra-tool').exists()).toBe(true)
+  })
+
   it('initializes at the provided initialCenter and the default zoom', async () => {
     await mountMap({ initialCenter: [47.0, 19.0] as [number, number] })
     await flushPromises()

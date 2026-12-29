@@ -1,4 +1,4 @@
-import { vi, describe, it, expect } from 'vitest'
+import { afterEach, vi, describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 
 vi.mock('@/lib/i18n', () => ({
@@ -37,7 +37,11 @@ import MapLayerControl from '../MapLayerControl.vue'
 import type { UserContentKind } from '@shared/maps'
 
 function mountWith(modelValue: UserContentKind[]) {
-  return mount(MapLayerControl, { props: { modelValue } })
+  // The popover is teleported to <body>; stubbed so the wrapper can see it.
+  return mount(MapLayerControl, {
+    props: { modelValue },
+    global: { stubs: { teleport: true } },
+  })
 }
 
 function toggles(wrapper: ReturnType<typeof mountWith>) {
@@ -58,6 +62,12 @@ describe('MapLayerControl', () => {
     expect(text).toContain('map.layer_control.posts')
     expect(text).toContain('map.layer_control.events')
     expect(text).toContain('map.layer_control.communities')
+  })
+
+  it('has a labelled trigger button', () => {
+    const wrapper = mountWith(['profile'])
+    const trigger = wrapper.find('button[aria-label="map.layer_control.aria_label"]')
+    expect(trigger.classes()).toContain('tool-panel-cell')
   })
 
   it('emits update:modelValue without "profile" when the people toggle is unchecked while selected', async () => {
@@ -115,5 +125,68 @@ describe('MapLayerControl', () => {
     expect(posts.attributes('disabled')).toBeUndefined()
     expect(events.attributes('disabled')).toBeUndefined()
     expect(communities.attributes('disabled')).toBeUndefined()
+  })
+})
+
+describe('MapLayerControl flyout', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+    document.body.innerHTML = ''
+  })
+
+  // The real BPopover, teleported to <body>, with its show/hide delays and
+  // its transition, whose hooks set the slot's `visible`.
+  function mountAttached() {
+    vi.useFakeTimers()
+    // jsdom lays nothing out; with empty boxes Floating UI counts the button
+    // as scrolled out of view, and `close-on-hide` shuts the flyout at once.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 10, 50, 50)
+    )
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(375)
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(667)
+    const wrapper = mount(MapLayerControl, {
+      props: { modelValue: ['profile', 'post'] as UserContentKind[] },
+      attachTo: document.body,
+      global: { stubs: { transition: false } },
+    })
+    const trigger = wrapper.find('button[aria-label="map.layer_control.aria_label"]')
+    const click = async (el: Element) => {
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await vi.advanceTimersByTimeAsync(1000)
+    }
+    const expanded = () => trigger.attributes('aria-expanded')
+    return { wrapper, trigger: trigger.element, click, expanded }
+  }
+
+  it('opens on a click on its button and closes on the next one', async () => {
+    const { trigger, click, expanded } = mountAttached()
+    expect(expanded()).toBe('false')
+
+    await click(trigger)
+    expect(expanded()).toBe('true')
+
+    await click(trigger)
+    expect(expanded()).toBe('false')
+  })
+
+  it('stays open while layers are chosen and does not close by itself', async () => {
+    const { wrapper, trigger, click, expanded } = mountAttached()
+    await click(trigger)
+
+    await click(document.body.querySelector('.popover input[type="checkbox"]')!)
+    expect(wrapper.emitted('update:modelValue')).toEqual([[['post']]])
+
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(expanded()).toBe('true')
+  })
+
+  it('closes on a click outside', async () => {
+    const { trigger, click, expanded } = mountAttached()
+    await click(trigger)
+
+    await click(document.body)
+    expect(expanded()).toBe('false')
   })
 })
