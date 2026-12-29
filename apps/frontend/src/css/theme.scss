@@ -15,11 +15,11 @@ $gray-900: #212529;
 
 // ─── Typography ──────────────────────────────────────────────────────
 $happy-sans: 'Nunito', 'Poppins', sans-serif;
-$headings-font-family: 'Rubik', 'Mukta', sans-serif;
 
 $font-family-sans-serif: $happy-sans;
 $body-font-family: $happy-sans;
-$headings-font-family: $headings-font-family;
+$headings-font-family: $happy-sans;
+$headings-font-weight: 600;
 
 $font-size-root: 20px; // size of 1rem
 $font-size-base: 1.125rem; // default body text size
