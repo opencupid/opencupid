@@ -48,7 +48,7 @@ const handleSubmitted = () => {
     initial-animation
     :content-class="['match-popup-content', { sent: isMessageSent }]"
     body-class="d-flex flex-row align-items-center justify-content-center overflow-hidden p-0"
-    :keyboard="false"
+    no-close-on-esc
   >
     <div class="w-100 p-5">
       <h6 class="display-6 text-center mb-4">
