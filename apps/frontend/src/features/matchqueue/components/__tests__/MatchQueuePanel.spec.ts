@@ -215,6 +215,8 @@ describe('intro', () => {
     localStorage.clear()
     await open(['a'])
     expect(wrapper.text()).toContain('match_queue.intro_title')
+    // The part that turns inert behind a match pop-up.
+    expect(wrapper.find('.stage-area .match-queue-intro').exists()).toBe(true)
     expect(wrapper.find('.card-stub').exists()).toBe(false)
     expect(shownPosts()).toEqual([])
 
@@ -375,6 +377,23 @@ describe('match', () => {
     expect(popups()).toEqual([])
     await press('ArrowRight')
     expect(front()).toBe('c')
+  })
+
+  it('makes everything behind the pop-up inert until it closes', async () => {
+    await open(['a', 'b'])
+    const isInert = (selector: string) => wrapper.find(selector).element.closest('[inert]') !== null
+    expect(isInert('.smile')).toBe(false)
+
+    await press('ArrowRight')
+    await saves[0]!.answer(saved(true))
+    expect(isInert('.smile')).toBe(true)
+    expect(isInert('header button')).toBe(true)
+    expect(isInert('.match-popup')).toBe(false)
+
+    wrapper.findComponent({ name: 'MatchPopup' }).vm.$emit('close')
+    await flushPromises()
+    expect(isInert('.smile')).toBe(false)
+    expect(isInert('header button')).toBe(false)
   })
 
   it('opens for the last card and stays while the queue reloads', async () => {

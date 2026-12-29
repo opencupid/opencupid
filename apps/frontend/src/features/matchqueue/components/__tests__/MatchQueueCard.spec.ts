@@ -170,6 +170,19 @@ describe('MatchQueueCard', () => {
     expect(carousel.props('modelValue')).toBe(1)
   })
 
+  it('a slightly shaky tap still changes the photo after a scroll', async () => {
+    const wrapper = await mountCard()
+    const photo = wrapper.find('.photo')
+    pointer(photo.element, 'pointerdown', [200, 50])
+    pointer(photo.element, 'pointermove', [200, 70])
+    pointer(photo.element, 'pointercancel', [200, 70])
+
+    drag(photo.element, [200, 50], [201, 50])
+    await photo.trigger('click', { clientX: 201 })
+
+    expect(wrapper.findComponent({ name: 'Carousel' }).props('modelValue')).toBe(1)
+  })
+
   it('stamps the card with what letting go would do', async () => {
     const wrapper = await mountCard()
     const el = wrapper.find('.card-surface').element

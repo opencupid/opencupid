@@ -151,7 +151,10 @@ onUnmounted(async () => {
     class="match-queue-panel d-flex flex-column bg-body"
     :aria-label="t('match_queue.title')"
   >
-    <header class="d-flex align-items-center gap-2 px-2 py-2 border-bottom">
+    <header
+      class="d-flex align-items-center gap-2 px-2 py-2 border-bottom"
+      :inert="isMatchOpen || undefined"
+    >
       <button
         type="button"
         class="btn btn-icon flex-shrink-0"
@@ -163,7 +166,10 @@ onUnmounted(async () => {
       <h1 class="h6 fw-bold mb-0">{{ t('match_queue.title') }}</h1>
     </header>
 
-    <div class="stage-area flex-grow-1 overflow-hidden">
+    <div
+      class="stage-area flex-grow-1 overflow-hidden"
+      :inert="isMatchOpen || undefined"
+    >
       <div class="stage position-relative h-100 mx-auto p-2 pb-0">
         <MatchQueueIntro
           v-if="!introSeen"

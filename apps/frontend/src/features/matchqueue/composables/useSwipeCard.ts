@@ -46,6 +46,10 @@ export function useSwipeCard(
     },
     onSwipe(e) {
       if (e.pointerId !== pointerId) return
+      // After a pointercancel, usePointerSwipe skips its own threshold: it goes
+      // on treating the next press as swiping until a pointerup.
+      const distance = Math.max(Math.abs(distanceX.value), Math.abs(distanceY.value))
+      if (isSideways === null && distance < DRAG_START_PX) return
       isSideways ??= Math.abs(distanceX.value) > Math.abs(distanceY.value)
       wasDragged.value = true
       if (!isSideways) return

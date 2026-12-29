@@ -60,24 +60,24 @@ const handleSubmitted = () => {
         :left="match.from.profile"
         :right="match.to.profile"
       />
-      <div
-        v-if="context?.canMessage"
-        class="text-center"
-      >
-        <h6 class="text-center mb-3">
-          <!-- send {them} a messages -->
-          {{ $t('interactions.send_them_a_message', { name: profile.publicName }) }}
-        </h6>
-        <ContactFormPanel
-          :recipient-profile="profile"
-          @sent="handleSent"
-          @submitted="handleSubmitted"
-        />
+      <div class="text-center">
+        <template v-if="context?.canMessage">
+          <h6 class="text-center mb-3">
+            <!-- send {them} a messages -->
+            {{ $t('interactions.send_them_a_message', { name: profile.publicName }) }}
+          </h6>
+          <ContactFormPanel
+            :recipient-profile="profile"
+            @sent="handleSent"
+            @submitted="handleSubmitted"
+          />
+        </template>
+        <!-- The only way out, unless the pop-up is about to close itself. -->
         <BButton
           variant="secondary"
           size="sm"
           @click="emit('close')"
-          v-if="!isMessageSent"
+          v-if="!isMessageSent || !context?.canMessage"
         >
           <!-- Maybe later -->
           {{ $t('interactions.cancel_button') }}

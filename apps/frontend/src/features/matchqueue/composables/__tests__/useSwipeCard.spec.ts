@@ -90,6 +90,31 @@ describe('useSwipeCard', () => {
     expect(vm.offsetX).toBe(0)
   })
 
+  describe('after a scroll that the browser took over', () => {
+    const scroll = (el: Element) => {
+      pointer(el, 'pointerdown', [200, 50])
+      pointer(el, 'pointermove', [200, 70])
+      pointer(el, 'pointercancel', [200, 70])
+    }
+
+    it('takes the direction from the whole start of a swipe, not its first pixel', async () => {
+      const { el } = await mountCard()
+      scroll(el)
+      drag(el, [200, 50], [201, 51], [350, 52])
+
+      expect(onCommit).toHaveBeenCalledExactlyOnceWith('smile')
+    })
+
+    it('does not take a tap that moves a pixel for a drag', async () => {
+      const { vm, el } = await mountCard()
+      scroll(el)
+      drag(el, [200, 50], [201, 50])
+
+      expect(vm.wasDragged).toBe(false)
+      expect(vm.offsetX).toBe(0)
+    })
+  })
+
   it('gives up the drag when a second finger comes down', async () => {
     const { vm, el } = await mountCard()
     pointer(el, 'pointerdown', [200, 50])
