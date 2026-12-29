@@ -30,9 +30,12 @@ vi.mock('../MatchQueueCard.vue', () => ({
     name: 'MatchQueueCard',
     props: ['item'],
     emits: ['smile', 'pass'],
-    setup(_props: unknown, { expose }: SetupContext) {
+    setup(_props: unknown, { emit, expose }: SetupContext) {
       const root = ref<HTMLElement>()
-      expose({ focus: () => root.value?.focus() })
+      expose({
+        focus: () => root.value?.focus(),
+        answer: (outcome: string) => emit(outcome),
+      })
       return { root }
     },
     template: `<div ref="root" class="card-stub" tabindex="-1" :data-name="item.profile.publicName">

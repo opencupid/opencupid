@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useTimeoutFn } from '@vueuse/core'
 import type { MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
 
 import ProfileContent from '@/features/publicprofile/components/ProfileContent.vue'
 import IconSmile from '@/assets/icons/emojis/smiling-emoji.svg'
 import IconPass from '@/assets/icons/interface/cross.svg'
-import { SWIPE_COMMIT_PX, useSwipeCard } from '../composables/useSwipeCard'
+import { SWIPE_COMMIT_PX, useSwipeCard, type SwipeOutcome } from '../composables/useSwipeCard'
 
 /**
  * One person in the queue: their full profile, dragged sideways or answered
@@ -18,13 +19,26 @@ const emit = defineEmits<{ smile: []; pass: [] }>()
 
 const { t } = useI18n()
 
+/** The buttons stay in place from card to card, so a double click hits the next one. */
+const INPUT_DELAY_MS = 400
+
+function send(outcome: SwipeOutcome) {
+  if (outcome === 'smile') emit('smile')
+  else emit('pass')
+}
+
+// Each person gets a new card, so this counts from when it appears.
+const { isPending: isTooSoon } = useTimeoutFn(() => {}, INPUT_DELAY_MS)
+
+/** A button or key press. Ignored on a card that has only just appeared. */
+function answer(outcome: SwipeOutcome) {
+  if (!isTooSoon.value) send(outcome)
+}
+
 const surface = ref<HTMLElement | null>(null)
 const scroller = ref<HTMLElement | null>(null)
 
-const { offsetX, isDragging, wasDragged } = useSwipeCard(surface, (outcome) => {
-  if (outcome === 'smile') emit('smile')
-  else emit('pass')
-})
+const { offsetX, isDragging, wasDragged } = useSwipeCard(surface, send)
 
 const surfaceStyle = computed(() =>
   offsetX.value
@@ -42,6 +56,7 @@ function onClickCapture(event: MouseEvent) {
 }
 
 defineExpose({
+  answer,
   /** Focuses the profile, so the keyboard can scroll it. */
   focus: () => scroller.value?.focus({ preventScroll: true }),
 })
@@ -102,7 +117,7 @@ defineExpose({
         variant="secondary"
         :title="t('interactions.pass_button_title')"
         :aria-label="t('interactions.pass_button_title')"
-        @click="emit('pass')"
+        @click="answer('pass')"
       >
         <IconPass class="svg-icon-lg text-secondary" />
       </BButton>
@@ -111,7 +126,7 @@ defineExpose({
         variant="dating"
         :title="t('interactions.send_a_like')"
         :aria-label="t('interactions.send_a_like')"
-        @click="emit('smile')"
+        @click="answer('smile')"
       >
         <IconSmile class="svg-icon-lg" />
       </BButton>

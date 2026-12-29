@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
@@ -72,7 +72,11 @@ beforeEach(() => {
   useOwnerProfileStore().profile = { id: 'me', hasFace: true } as any
 })
 
-describe('MatchQueueCard', async () => {
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('MatchQueueCard', () => {
   it('shows the full profile', async () => {
     const text = (await mountCard()).text()
 
@@ -98,8 +102,34 @@ describe('MatchQueueCard', async () => {
   it.each([
     [0, 'pass'],
     [1, 'smile'],
+  ] as const)(
+    'button %i and the keyboard wait until the card has been up for 400 ms',
+    async (index, event) => {
+      vi.useFakeTimers()
+      const wrapper = await mountCard()
+      const button = wrapper.findAll('button')[index]!
+
+      vi.advanceTimersByTime(399)
+      await button.trigger('click')
+      wrapper.vm.answer(event)
+      expect(wrapper.emitted(event)).toBeUndefined()
+      expect(button.attributes('disabled')).toBeUndefined()
+      expect(button.attributes('aria-disabled')).toBeUndefined()
+
+      vi.advanceTimersByTime(1)
+      await button.trigger('click')
+      wrapper.vm.answer(event)
+      expect(wrapper.emitted(event)).toHaveLength(2)
+    }
+  )
+
+  it.each([
+    [0, 'pass'],
+    [1, 'smile'],
   ])('button %i emits %s', async (index, event) => {
+    vi.useFakeTimers()
     const wrapper = await mountCard()
+    vi.advanceTimersByTime(400)
     await wrapper.findAll('button')[index]!.trigger('click')
 
     expect(Object.keys(wrapper.emitted())).toContain(event)

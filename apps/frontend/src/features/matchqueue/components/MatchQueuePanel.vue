@@ -103,7 +103,7 @@ useEventListener(
     if (!front.value || isMatchOpen.value) return
     event.preventDefault()
     event.stopPropagation()
-    void act(event.key === 'ArrowRight' ? 'smile' : 'pass', front.value)
+    card.value?.answer(event.key === 'ArrowRight' ? 'smile' : 'pass')
   },
   { capture: true }
 )
