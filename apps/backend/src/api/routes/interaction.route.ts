@@ -193,7 +193,9 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
 
   /**
    * POST /pass/:targetId
-   * Passes on (hides) a profile so it no longer appears in browse results.
+   * Records a pass on a profile and removes the like the current profile sent it,
+   * if any. A like received from that profile stays. The target is only told to
+   * refetch when a like was removed.
    * @param {string} targetId - Profile ID to pass on (CUID)
    * @returns {{ success: boolean }}
    */
@@ -208,12 +210,14 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       const myId = req.session.profileId
 
       try {
-        await service.pass(myId, targetId)
+        const { ownLikeRemoved } = await service.pass(myId, targetId)
         reply.code(200).send({ success: true })
 
-        // Pass deletes any existing likes in either direction, so the recipient's
-        // received-likes list may have changed. Notify them to refetch.
-        broadcastToProfile(fastify, targetId, { type: 'ws:update_like' })
+        // Only a removed like changes anything for the target. Any other pass stays
+        // silent, so they can't learn about it.
+        if (ownLikeRemoved) {
+          broadcastToProfile(fastify, targetId, { type: 'ws:update_like' })
+        }
       } catch (err) {
         fastify.log.error(err)
         return sendError(reply, 500, 'Failed to pass profile')

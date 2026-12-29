@@ -306,7 +306,7 @@ describe('PATCH /like/:targetId', () => {
 describe('POST /pass/:targetId', () => {
   it('passes a profile', async () => {
     const handler = fastify.routes['POST /pass/:targetId']
-    mockService.pass.mockResolvedValue(undefined)
+    mockService.pass.mockResolvedValue({ ownLikeRemoved: false })
 
     const req = makeReq({ params: { targetId: 'cm000000000000000000000p2' } })
     await handler(req, reply as any)
@@ -314,14 +314,27 @@ describe('POST /pass/:targetId', () => {
     expect(reply.payload.success).toBe(true)
   })
 
-  it('broadcasts ws:update_like to the recipient', async () => {
+  it('sends the target nothing when no smile was removed', async () => {
     const { broadcastToProfile } = await import('../../utils/wsUtils')
     const handler = fastify.routes['POST /pass/:targetId']
-    mockService.pass.mockResolvedValue(undefined)
+    mockService.pass.mockResolvedValue({ ownLikeRemoved: false })
 
     const req = makeReq({ params: { targetId: 'cm000000000000000000000p2' } })
     await handler(req, reply as any)
 
+    expect(reply.statusCode).toBe(200)
+    expect(broadcastToProfile).not.toHaveBeenCalled()
+  })
+
+  it('sends ws:update_like when the own smile was removed', async () => {
+    const { broadcastToProfile } = await import('../../utils/wsUtils')
+    const handler = fastify.routes['POST /pass/:targetId']
+    mockService.pass.mockResolvedValue({ ownLikeRemoved: true })
+
+    const req = makeReq({ params: { targetId: 'cm000000000000000000000p2' } })
+    await handler(req, reply as any)
+
+    expect(broadcastToProfile).toHaveBeenCalledTimes(1)
     expect(broadcastToProfile).toHaveBeenCalledWith(fastify, 'cm000000000000000000000p2', {
       type: 'ws:update_like',
     })
