@@ -39,7 +39,7 @@ const item = (name: string): MatchQueueItem => ({
 interface Request {
   url: string
   resolve: (data: object) => Promise<unknown>
-  reject: () => Promise<unknown>
+  reject: (error?: unknown) => Promise<unknown>
 }
 
 let loads: Request[]
@@ -54,8 +54,8 @@ function record(list: Request[], url: string) {
         resolve({ data: { success: true, ...data } })
         return flushPromises()
       },
-      reject: () => {
-        reject(new Error('failed'))
+      reject: (error = new Error('failed')) => {
+        reject(error)
         return flushPromises()
       },
     })
@@ -145,6 +145,22 @@ describe('load', () => {
     expect(names()).toEqual(['new'])
   })
 
+  it('reports no failure when a call that a later one replaced fails', async () => {
+    const onRateLimit = vi.fn()
+    bus.on('api:rate_limit', onRateLimit)
+    const replaced = store.load()
+    void store.load()
+    await loads[0]!.reject({ isAxiosError: true, response: { status: 429 } })
+    bus.off('api:rate_limit', onRateLimit)
+
+    expect((await replaced).success).toBe(true)
+    expect(onRateLimit).not.toHaveBeenCalled()
+    expect(store.isLoading).toBe(true)
+
+    await answer(loads[1], 'a')
+    expect(names()).toEqual(['a'])
+  })
+
   it('does not show cards from an earlier visit while loading', async () => {
     await loadWith('a')
     void store.load()
@@ -193,6 +209,24 @@ describe('smile and pass', () => {
 
       expect((await first).success).toBe(false)
       expect(names()).toEqual(['a', 'c', 'd'])
+    }
+  )
+
+  it.each(['smile', 'pass'] as const)(
+    'a %s ignores someone whose action is still being saved',
+    async (action) => {
+      await loadWith('a', 'b')
+      const a = byName('a')
+      void store.pass(a)
+
+      expect(await store[action](a)).toEqual({ success: true, data: undefined })
+      expect(posts).toHaveLength(1)
+
+      await posts[0]!.reject()
+      expect(names()).toEqual(['a', 'b'])
+
+      void store[action](a)
+      expect(posts).toHaveLength(2)
     }
   )
 })
@@ -279,6 +313,33 @@ describe('a load that overlaps a smile or pass', () => {
     await answer(loads[1], 'a', 'b', 'c')
 
     expect(names()).toEqual(['b', 'a', 'c'])
+  })
+
+  it('keeps the order on screen when several saves fail while loading', async () => {
+    await loadWith('a', 'b', 'c')
+    void store.pass(byName('a'))
+    void store.pass(byName('b'))
+    void store.load()
+    await posts[0]!.reject()
+    await posts[1]!.reject()
+    expect(names()).toEqual(['b', 'a'])
+
+    await answer(loads[1], 'a', 'b', 'c')
+
+    expect(names()).toEqual(['b', 'a', 'c'])
+  })
+
+  it('keeps someone whose save failed while loading when the load fails too', async () => {
+    await loadWith('a', 'b')
+    void store.pass(byName('a'))
+    const done = store.load()
+    await posts[0]!.reject()
+    await loads[1]!.reject()
+
+    expect((await done).success).toBe(false)
+    expect(names()).toEqual(['a'])
+    expect(store.isLoading).toBe(false)
+    expect(store.isCaughtUp).toBe(false)
   })
 
   it('is not caught up while a save is pending, even if the answer is empty', async () => {

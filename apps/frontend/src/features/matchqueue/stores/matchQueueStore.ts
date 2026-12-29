@@ -50,11 +50,11 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
         ({ profile: { id } }) => !pending.has(id) && !savedSinceLoad.has(id)
       )
       // The items here now came back during the load, because saving them failed.
-      const returned = new Set(items.value.map((i) => i.profile.id))
-      items.value = [
-        ...open.filter((i) => returned.has(i.profile.id)),
-        ...open.filter((i) => !returned.has(i.profile.id)),
-      ]
+      // They stay as they are on screen, so the front card doesn't change.
+      const openIds = new Set(open.map((i) => i.profile.id))
+      const returned = items.value.filter((i) => openIds.has(i.profile.id))
+      const returnedIds = new Set(returned.map((i) => i.profile.id))
+      items.value = [...returned, ...open.filter((i) => !returnedIds.has(i.profile.id))]
 
       // With a save pending, the reload that follows it decides.
       if (!items.value.length && !pending.size) {
@@ -63,17 +63,21 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
       }
       return storeSuccess()
     } catch (error) {
+      // A later load replaced this one: its outcome is the one that counts.
+      if (seq !== loadSeq) return storeSuccess()
       return storeError(error, 'Failed to load the match queue')
     } finally {
       if (seq === loadSeq) isFetching.value = false
     }
   }
 
+  /** Succeeds without data, sending nothing, while an earlier action is being saved. */
   async function save<T>(
     item: MatchQueueItem,
     send: () => Promise<StoreResponse<T>>
   ): Promise<StoreResponse<T>> {
     const { id } = item.profile
+    if (pending.has(id)) return storeSuccess()
     const withoutItem = () => items.value.filter((i) => i.profile.id !== id)
 
     items.value = withoutItem()
