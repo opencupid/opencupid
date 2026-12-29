@@ -4,7 +4,7 @@ import { useMatchQueueStore } from '@/features/matchqueue/stores/matchQueueStore
 import { useNotificationState } from '@/features/app/composables/useNotificationState'
 import ProfileImage from '@/features/images/components/ProfileImage.vue'
 import NotificationDot from '@/features/shared/ui/NotificationDot.vue'
-import IconSmile from '@/assets/icons/emojis/smiling-emoji.svg'
+import IconCards from '@/assets/icons/interface/cards-heart.svg'
 import IconMessage from '@/assets/icons/interface/message.svg'
 import IconUser from '@/assets/icons/interface/user.svg'
 import { useRouter } from 'vue-router'
@@ -80,7 +80,7 @@ function openCreateCommunity() {
       @click="$emit('open:matches')"
     >
       <NotificationDot :show="matchQueueStore.hasNew">
-        <IconSmile class="svg-icon" />
+        <IconCards class="svg-icon" />
       </NotificationDot>
     </button>
 
