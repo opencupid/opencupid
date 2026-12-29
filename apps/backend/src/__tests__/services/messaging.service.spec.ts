@@ -4,6 +4,9 @@ import { canSendMessageInConversation } from '../../services/messaging.service'
 
 vi.mock('@prisma/client', () => ({ Prisma: {}, PrismaClient: class {} }))
 
+const matchQueue = vi.hoisted(() => ({ lockMatchQueue: vi.fn(), closePair: vi.fn() }))
+vi.mock('@/services/matchQueue.service', () => matchQueue)
+
 let service: any
 let mockPrisma: any
 
@@ -673,6 +676,37 @@ describe('MessageService.resolveConversation', () => {
     }
 
     await expect(service.resolveConversation(tx, 'alice', 'bob')).rejects.toBe(boom)
+  })
+})
+
+describe('MessageService.resolveConversation and the match queue', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  const makeTx = (existing: object | null) => ({
+    conversation: {
+      findFirst: vi.fn().mockResolvedValue(existing),
+      create: vi.fn().mockResolvedValue({ id: 'c-new' }),
+    },
+    likedProfile: { count: vi.fn().mockResolvedValue(0) },
+  })
+
+  it.each([false, true])(
+    'closes both entries for a new conversation without taking the queue lock (pending: %s)',
+    async (createAsPending) => {
+      const tx = makeTx(null)
+
+      await service.resolveConversation(tx, 'bob', 'alice', { createAsPending })
+
+      expect(matchQueue.closePair).toHaveBeenCalledExactlyOnceWith(tx, 'alice', 'bob')
+      expect(matchQueue.lockMatchQueue).not.toHaveBeenCalled()
+    }
+  )
+
+  it('leaves the queue alone for an existing conversation', async () => {
+    await service.resolveConversation(makeTx({ id: 'c-existing' }), 'alice', 'bob')
+
+    expect(matchQueue.lockMatchQueue).not.toHaveBeenCalled()
+    expect(matchQueue.closePair).not.toHaveBeenCalled()
   })
 })
 

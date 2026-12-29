@@ -43,6 +43,7 @@ import { ProfileService } from '@/services/profile.service'
 import { ProfileMatchService } from '@/services/profileMatch.service'
 import { MessageService } from '../../services/messaging.service'
 import { ClusterService } from '@/services/cluster.service'
+import { enqueueMatchQueueSync } from '@/queues/matchQueueQueue'
 
 const RATE_LIMIT_PROFILE_SCOPES = 5 // max scope toggles per day
 
@@ -170,6 +171,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
       if (fetched.prefAgeMin === null) {
         const defaults = DatingPreferencesFormSchema.parse(createDatingPrefsDefaults(fetched))
         fetched = await profileService.updateProfileScalars(req.user.userId, defaults)
+        void enqueueMatchQueueSync(fetched.id)
       }
 
       const prefs = mapProfileToDatingPreferencesDTO(fetched)
@@ -194,6 +196,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const updated = await profileService.updateProfileScalars(req.user.userId, data)
       if (!updated) return sendError(reply, 404, 'Profile not found')
+      void enqueueMatchQueueSync(updated.id)
       // Match highlights on the viewer's cached map index depend on these prefs.
       clusterService.evict(updated.id)
       const prefs = mapProfileToDatingPreferencesDTO(updated)
@@ -332,6 +335,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
         )
         return mapDbProfileToOwnerProfile(locale, updatedProfile)
       })
+      void enqueueMatchQueueSync(updated.id)
       // Update session so the next request sees hasActiveProfile=true without a round-trip
       await syncSession(req, reply, updated)
       const response: UpdateProfileResponse = { success: true, profile: updated }
@@ -393,6 +397,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
         return profile
       })
 
+      void enqueueMatchQueueSync(updated.id)
       clusterService.evict(updated.id)
       const response: UpdateProfileResponse = { success: true, profile: updated }
       return reply.code(200).send(response)
@@ -432,6 +437,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
       try {
         const updated = await profileService.updateScopes(req.user.userId, data)
         if (!updated) return sendError(reply, 404, 'Profile not found')
+        void enqueueMatchQueueSync(updated.id)
         // Update session with new profile scope data
         await req.updateSession({
           hasActiveProfile: updated.isActive,
@@ -495,6 +501,7 @@ const profileRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const { id } = IdLookupParamsSchema.parse(req.params)
       await profileService.unblockProfile(profileId, id)
+      void enqueueMatchQueueSync(profileId)
       clusterService.evict(profileId)
       clusterService.evict(id)
       return reply.code(204).send()

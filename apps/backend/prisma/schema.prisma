@@ -219,6 +219,10 @@ model Profile {
   // Nearby signups digest
   nearbySignupNotifications NearbySignupNotification[]
 
+  // Match queue: the profile's own queue, and its places in other people's
+  matchQueue          MatchQueueEntry[] @relation("MatchQueue")
+  matchQueueCandidate MatchQueueEntry[] @relation("MatchQueueCandidate")
+
   @@index([lat, lon])
 }
 
@@ -372,6 +376,30 @@ model HiddenProfile {
   createdAt DateTime @default(now())
 
   @@unique([fromId, toId])
+}
+
+/// One row per viewer and candidate, written only by matchQueue.service.ts.
+/// The candidate is offered while isEligible is true and closedAt is null.
+/// Rows are switched off, never deleted, so nobody becomes "new" twice.
+model MatchQueueEntry {
+  viewerId    String
+  viewer      Profile   @relation("MatchQueue", fields: [viewerId], references: [id], onDelete: Cascade)
+  candidateId String
+  candidate   Profile   @relation("MatchQueueCandidate", fields: [candidateId], references: [id], onDelete: Cascade)
+  /// The pair currently passes the eligibility rules; differs by direction
+  /// when one of the two is hidden from results.
+  isEligible  Boolean
+  addedAt     DateTime  @default(now())
+  /// The viewer smiled or passed, or the pair has a conversation.
+  closedAt    DateTime?
+  /// When a smile brought the candidate back after a pass; set at most once.
+  reopenedAt  DateTime?
+  shownAt     DateTime?
+  emailedAt   DateTime?
+
+  @@id([viewerId, candidateId])
+  @@index([viewerId, isEligible, closedAt])
+  @@index([candidateId])
 }
 
 model Message {

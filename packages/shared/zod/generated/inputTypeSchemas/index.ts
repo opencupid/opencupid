@@ -11,6 +11,7 @@ export { ConversationScalarFieldEnumSchema } from './ConversationScalarFieldEnum
 export { ConversationParticipantScalarFieldEnumSchema } from './ConversationParticipantScalarFieldEnumSchema';
 export { LikedProfileScalarFieldEnumSchema } from './LikedProfileScalarFieldEnumSchema';
 export { HiddenProfileScalarFieldEnumSchema } from './HiddenProfileScalarFieldEnumSchema';
+export { MatchQueueEntryScalarFieldEnumSchema } from './MatchQueueEntryScalarFieldEnumSchema';
 export { MessageScalarFieldEnumSchema } from './MessageScalarFieldEnumSchema';
 export { MessageAttachmentScalarFieldEnumSchema } from './MessageAttachmentScalarFieldEnumSchema';
 export { PushSubscriptionScalarFieldEnumSchema } from './PushSubscriptionScalarFieldEnumSchema';

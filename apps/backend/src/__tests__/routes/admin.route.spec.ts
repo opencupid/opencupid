@@ -146,6 +146,9 @@ vi.mock('@/services/cluster.service', () => ({
   ClusterService: { getInstance: () => ({ evictAll: mockEvictAll }) },
 }))
 
+const mockEnqueueSync = vi.hoisted(() => vi.fn())
+vi.mock('@/queues/matchQueueQueue', () => ({ enqueueMatchQueueSync: mockEnqueueSync }))
+
 const mockComputeHidden = vi.hoisted(() => vi.fn())
 vi.mock('@/services/profileVisibility.service', () => ({
   computeHiddenFromResults: mockComputeHidden,
@@ -746,13 +749,13 @@ describe('GET /users/:id', () => {
 describe('PATCH /users/:id', () => {
   it("blocking bumps tokenVersion and deletes all of the user's sessions", async () => {
     const updatedUser = { id: 'user1', isActive: false, isBlocked: true }
-    mockPrisma.user.update.mockResolvedValue(updatedUser)
+    mockPrisma.user.update.mockResolvedValue({ ...updatedUser, profile: { id: 'prof1' } })
 
     const handler = fastify.routes['PATCH /users/:id']
     await handler({ params: { id: 'user1' }, body: { isActive: false, isBlocked: true } }, reply)
 
     expect(reply.statusCode).toBe(200)
-    expect(reply.payload.success).toBe(true)
+    expect(reply.payload).toEqual({ success: true, user: updatedUser })
     expect(fastify.deleteUserSessions).toHaveBeenCalledWith('user1')
     expect(mockPrisma.user.update).toHaveBeenCalledWith({
       where: { id: 'user1' },
@@ -768,12 +771,16 @@ describe('PATCH /users/:id', () => {
         loginToken: true,
         loginTokenExp: true,
       },
+      include: { profile: { select: { id: true } } },
     })
   })
 
   it("blocking closes the user's live sockets and evicts cached map indexes", async () => {
-    mockPrisma.user.update.mockResolvedValue({ id: 'user1', isBlocked: true })
-    mockPrisma.profile.findUnique.mockResolvedValue({ id: 'prof1' })
+    mockPrisma.user.update.mockResolvedValue({
+      id: 'user1',
+      isBlocked: true,
+      profile: { id: 'prof1' },
+    })
     const socket = { close: vi.fn() }
     fastify.connections.set('prof1', new Set([socket]))
     mockEvictAll.mockClear()
@@ -811,7 +818,7 @@ describe('PATCH /users/:id', () => {
 
   it('updates language and originDomain', async () => {
     const updatedUser = { id: 'user1', language: 'hu', originDomain: 'newbrand.example' }
-    mockPrisma.user.update.mockResolvedValue(updatedUser)
+    mockPrisma.user.update.mockResolvedValue({ ...updatedUser, profile: { id: 'prof1' } })
 
     const handler = fastify.routes['PATCH /users/:id']
     await handler(
@@ -828,6 +835,7 @@ describe('PATCH /users/:id', () => {
         loginToken: true,
         loginTokenExp: true,
       },
+      include: { profile: { select: { id: true } } },
     })
   })
 
@@ -876,6 +884,43 @@ describe('PATCH /users/:id', () => {
     await handler({ params: { id: 'user1' }, body: { isActive: true } }, reply)
 
     expect(reply.statusCode).toBe(500)
+  })
+
+  describe('match queue sync', () => {
+    const patchUser = (body: object) =>
+      fastify.routes['PATCH /users/:id']({ params: { id: 'user1' }, body }, reply)
+
+    beforeEach(() => {
+      mockEnqueueSync.mockReset()
+      mockPrisma.user.update.mockResolvedValue({ id: 'user1', profile: { id: 'prof1' } })
+    })
+
+    it.each([true, false])(
+      "enqueues the user's profile when isBlocked is %s",
+      async (isBlocked) => {
+        await patchUser({ isBlocked })
+        expect(reply.statusCode).toBe(200)
+        expect(mockEnqueueSync).toHaveBeenCalledExactlyOnceWith('prof1')
+      }
+    )
+
+    it('enqueues nothing for other fields, a user without a profile, or a failed update', async () => {
+      await patchUser({ language: 'hu', isActive: false })
+      mockPrisma.user.update.mockResolvedValue({ id: 'user1', profile: null })
+      await patchUser({ isBlocked: true })
+      expect(reply.statusCode).toBe(200)
+      mockPrisma.user.update.mockRejectedValue(new Error('db down'))
+      await patchUser({ isBlocked: true })
+      expect(reply.statusCode).toBe(500)
+
+      expect(mockEnqueueSync).not.toHaveBeenCalled()
+    })
+
+    it('enqueues even if ending the sessions of a blocked user fails', async () => {
+      fastify.deleteUserSessions.mockRejectedValueOnce(new Error('redis down'))
+      await patchUser({ isBlocked: true })
+      expect(mockEnqueueSync).toHaveBeenCalledExactlyOnceWith('prof1')
+    })
   })
 })
 
@@ -1270,6 +1315,7 @@ describe('GET /profiles/:id', () => {
 
 describe('PATCH /profiles/:id', () => {
   it('overrides hasFace and re-derives isHiddenFromResults', async () => {
+    mockEnqueueSync.mockReset()
     mockComputeHidden.mockResolvedValue(false)
     mockPrisma.profile.update.mockResolvedValue({ id: 'p1', hasFace: true })
     const handler = fastify.routes['PATCH /profiles/:id']
@@ -1283,6 +1329,7 @@ describe('PATCH /profiles/:id', () => {
       select: { id: true, hasFace: true },
     })
     expect(mockComputeHidden).toHaveBeenCalledWith(mockPrisma, 'p1', true)
+    expect(mockEnqueueSync).toHaveBeenCalledExactlyOnceWith('p1')
   })
 
   it('rejects a non-boolean hasFace', async () => {
@@ -1294,7 +1341,8 @@ describe('PATCH /profiles/:id', () => {
     expect(mockPrisma.profile.update).not.toHaveBeenCalled()
   })
 
-  it('returns 404 for a missing profile', async () => {
+  it('returns 404 for a missing profile and enqueues no match queue sync', async () => {
+    mockEnqueueSync.mockReset()
     mockPrisma.profile.update.mockRejectedValue(
       new Prisma.PrismaClientKnownRequestError('not found', {
         code: 'P2025',
@@ -1305,6 +1353,7 @@ describe('PATCH /profiles/:id', () => {
     await handler({ params: { id: 'missing' }, body: { hasFace: false } }, reply)
 
     expect(reply.statusCode).toBe(404)
+    expect(mockEnqueueSync).not.toHaveBeenCalled()
   })
 })
 

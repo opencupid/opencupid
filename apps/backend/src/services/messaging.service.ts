@@ -6,6 +6,7 @@ import { blocklistWhereClause } from '@/db/includes/blocklistWhereClause'
 import { appConfig } from '../lib/appconfig'
 import { computeSendOutcome } from './messaging.stateMachine'
 import { ImageService } from './image.service'
+import { closePair } from './matchQueue.service'
 import { profileImagesRelation } from '@/db/includes/profileIncludes'
 import {
   grantMessageImage,
@@ -758,6 +759,10 @@ export class MessageService {
           participants,
         },
       })
+      // Without lockMatchQueue, so a send never holds it. An entry that a
+      // concurrent sync inserts, or a simultaneous smile reopens, can stay open;
+      // the nightly sync closes it.
+      await closePair(tx, profileAId, profileBId)
       return { convo: created, wasCreated: true }
     } catch (err: any) {
       if (err?.code !== 'P2002') throw err

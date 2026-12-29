@@ -12,7 +12,9 @@ import {
 } from '@/workers/onboardingReminderWorker'
 import { processProfileTrustJob } from '@/workers/profileTrustWorker'
 import { processNearbyDigestJob, type NearbyDigestJobData } from '@/workers/nearbyDigestWorker'
+import { processMatchQueueSyncJob } from '@/workers/matchQueueWorker'
 import type { ProfileTrustJobData } from '@/queues/profileTrustQueue'
+import type { MatchQueueJobData } from '@/queues/matchQueueQueue'
 
 /** One bulk email per 15 s keeps reminder and digest runs under the SMTP provider's rate limit. */
 export const BULK_EMAIL_INTERVAL_MS = 15_000
@@ -59,6 +61,14 @@ export function registerWorkers(): Worker[] {
       'profile-trust',
       async (job: Job<ProfileTrustJobData>) => {
         await processProfileTrustJob(job)
+      },
+      { connection }
+    ),
+
+    new Worker<MatchQueueJobData>(
+      'match-queue-sync',
+      async (job: Job<MatchQueueJobData>) => {
+        await processMatchQueueSyncJob(job)
       },
       { connection }
     ),

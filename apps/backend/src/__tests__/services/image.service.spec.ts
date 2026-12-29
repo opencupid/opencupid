@@ -40,6 +40,9 @@ vi.mock('sharp', () => {
   return { default: sharp }
 })
 
+const mockEnqueueSync = vi.hoisted(() => vi.fn())
+vi.mock('@/queues/matchQueueQueue', () => ({ enqueueMatchQueueSync: mockEnqueueSync }))
+
 let service: any
 let images: Record<string, any> = {}
 
@@ -96,6 +99,7 @@ beforeEach(async () => {
   mockPrisma.localizedProfileField.findFirst.mockResolvedValue(null)
   mockPrisma.imageAttachment.deleteMany.mockResolvedValue({ count: 1 })
   mockUnlink.mockClear()
+  mockEnqueueSync.mockReset()
   images = {}
   // lockImages(): image.update(...) is the row lock; it returns the image with its
   // memberships, or raises P2025 when the image does not exist.
@@ -615,5 +619,41 @@ describe('reorderUserContentGallery', () => {
     const written = positionWrites()
     expect(written.every(([id]: [string]) => id === 'a' || id === 'b')).toBe(true)
     expect(Math.max(...written.map(([, pos]: [string, number]) => pos))).toBeLessThan(12)
+  })
+})
+
+describe('match queue sync after a profile gallery change', () => {
+  let committed: boolean
+
+  beforeEach(() => {
+    committed = false
+    mockPrisma.$transaction = vi.fn(async (fn: (client: any) => any) => {
+      const result = await fn(mockPrisma)
+      committed = true
+      return result
+    })
+    mockEnqueueSync.mockImplementation(async () => expect(committed).toBe(true))
+    given(img('a'))
+    mockPrisma.image.findUnique.mockResolvedValue(img('a'))
+  })
+
+  const changes: [string, () => Promise<unknown>][] = [
+    ['attachToProfile', () => service.attachToProfile('a', ME, false)],
+    ['detachFromProfile', () => service.detachFromProfile('a', ME)],
+    ['deleteImage', () => service.deleteImage('a', ME)],
+    ['reorderProfileGallery', () => service.reorderProfileGallery(ME, [{ id: 'a', position: 0 }])],
+  ]
+
+  it.each(changes)('%s enqueues the owner once the change is committed', async (_name, change) => {
+    mockPrisma.imageAttachment.findMany.mockResolvedValue([{ imageId: 'a', position: 10 }])
+    await change()
+    expect(mockEnqueueSync).toHaveBeenCalledExactlyOnceWith(ME)
+    await mockEnqueueSync.mock.results[0].value
+  })
+
+  it.each(changes)('%s enqueues nothing when the change fails', async (_name, change) => {
+    mockPrisma.$transaction.mockRejectedValue(new Error('rolled back'))
+    await expect(change()).rejects.toThrow('rolled back')
+    expect(mockEnqueueSync).not.toHaveBeenCalled()
   })
 })

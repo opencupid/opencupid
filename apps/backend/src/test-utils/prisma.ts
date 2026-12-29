@@ -38,6 +38,7 @@ export function createMockPrisma() {
       findUnique: vi.fn(),
       findUniqueOrThrow: vi.fn(),
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       update: vi.fn(),
       updateMany: vi.fn(),
       create: vi.fn(),
@@ -55,6 +56,12 @@ export function createMockPrisma() {
       findMany: vi.fn(),
       deleteMany: vi.fn(),
       upsert: vi.fn(),
+    },
+    matchQueueEntry: {
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      createMany: vi.fn(),
+      updateMany: vi.fn(),
     },
     conversationParticipant: {
       findFirst: vi.fn(),
@@ -141,6 +148,7 @@ export function createMockPrisma() {
     localizedProfileField: {
       findFirst: vi.fn(),
     },
+    $executeRaw: vi.fn(),
     $transaction: vi.fn((fn: (client: any) => any) => fn(mock)),
   }
   return mock

@@ -10,6 +10,8 @@ let mockProfileMatchService: any
 let mockMessageService: any
 let mockClusterService: any
 
+const mockEnqueueSync = vi.hoisted(() => vi.fn())
+vi.mock('@/queues/matchQueueQueue', () => ({ enqueueMatchQueueSync: mockEnqueueSync }))
 vi.mock('../../services/profile.service', () => ({
   ProfileService: { getInstance: () => mockProfileService },
 }))
@@ -74,6 +76,7 @@ const makeReq = (overrides: any = {}) => ({
 })
 
 beforeEach(async () => {
+  mockEnqueueSync.mockReset()
   fastify = new MockFastify()
   const mockTx = {
     pushSubscription: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
@@ -646,5 +649,92 @@ describe('POST /me (onboarding)', () => {
     expect(req.replaceSession).toHaveBeenCalledWith(jwt)
     expect(req.deleteSession).not.toHaveBeenCalled()
     expect(reply.statusCode).toBe(200)
+  })
+})
+
+describe('match queue sync', () => {
+  const other = 'cm000000000000000000000p2'
+  const datingPrefs = { prefAgeMin: 30, prefAgeMax: 40, prefGender: ['female'], prefKids: [] }
+  const saved = { id: 'p1', isActive: true, tags: [], profileImages: [], localized: [] }
+
+  const changes: [string, string, any][] = [
+    ['POST /me', 'updateCompleteProfile', { body: { publicName: 'Test' } }],
+    ['PATCH /me', 'updateCompleteProfile', { body: { publicName: 'Test' } }],
+    ['PATCH /me/dating-prefs', 'updateProfileScalars', { body: datingPrefs }],
+    ['PATCH /scopes', 'updateScopes', { body: { isDatingActive: true } }],
+    ['POST /:id/unblock', 'unblockProfile', { params: { id: other } }],
+  ]
+
+  it.each(changes)('%s enqueues the own profile once saved', async (route, method, req) => {
+    mockProfileService[method].mockImplementation(async () => {
+      expect(mockEnqueueSync).not.toHaveBeenCalled()
+      return { ...saved, ...datingPrefs }
+    })
+    await fastify.routes[route](makeReq(req), reply as any)
+
+    expect(reply.statusCode).toBeLessThan(300)
+    expect(mockEnqueueSync).toHaveBeenCalledExactlyOnceWith('p1')
+  })
+
+  it.each(changes)('%s enqueues nothing when saving fails', async (route, method, req) => {
+    mockProfileService[method].mockRejectedValue(new Error('db down'))
+    await fastify.routes[route](makeReq(req), reply as any)
+
+    expect(reply.statusCode).toBe(500)
+    expect(mockEnqueueSync).not.toHaveBeenCalled()
+  })
+
+  it.each(['POST /me', 'PATCH /me'])('%s waits for the transaction to commit', async (route) => {
+    mockProfileService.updateCompleteProfile.mockResolvedValue(saved)
+    fastify.prisma.$transaction.mockImplementation(async (fn: any) => {
+      await fn({})
+      expect(mockEnqueueSync).not.toHaveBeenCalled()
+      throw new Error('commit failed')
+    })
+    await fastify.routes[route](makeReq({ body: { publicName: 'Test' } }), reply as any)
+
+    expect(reply.statusCode).toBe(500)
+    expect(mockEnqueueSync).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['POST /me', 'updateCompleteProfile'],
+    ['PATCH /scopes', 'updateScopes'],
+  ])('%s enqueues even if the session update then fails', async (route, method) => {
+    mockProfileService[method].mockResolvedValue(saved)
+    const req = makeReq({ body: {} })
+    req.updateSession.mockRejectedValue(new Error('session failure'))
+    await fastify.routes[route](req, reply as any)
+
+    expect(mockEnqueueSync).toHaveBeenCalledExactlyOnceWith('p1')
+  })
+
+  it.each(changes)('%s does not wait for Redis to take the job', async (route, method, req) => {
+    mockProfileService[method].mockResolvedValue({ ...saved, ...datingPrefs })
+    mockEnqueueSync.mockReturnValue(new Promise(() => {}))
+    await fastify.routes[route](makeReq(req), reply as any)
+
+    expect(reply.statusCode).toBeLessThan(300)
+  })
+
+  it('GET /me/dating-prefs enqueues only when it fills in the default preferences', async () => {
+    const handler = fastify.routes['GET /me/dating-prefs']
+    mockProfileService.getProfileByUserId.mockResolvedValue({ ...saved, ...datingPrefs })
+    await handler(makeReq(), reply as any)
+    expect(mockEnqueueSync).not.toHaveBeenCalled()
+
+    mockProfileService.getProfileByUserId.mockResolvedValue({
+      ...saved,
+      birthday: new Date('1990-01-01'),
+      gender: 'male',
+      prefAgeMin: null,
+      prefAgeMax: null,
+      prefGender: [],
+      prefKids: [],
+    })
+    mockProfileService.updateProfileScalars.mockResolvedValue({ ...saved, ...datingPrefs })
+    await handler(makeReq(), reply as any)
+    expect(reply.statusCode).toBe(200)
+    expect(mockEnqueueSync).toHaveBeenCalledExactlyOnceWith('p1')
   })
 })
