@@ -222,7 +222,7 @@ onUnmounted(async () => {
                 variant="primary"
                 @click="store.load()"
               >
-                {{ t('auth.captcha_refresh') }}
+                {{ t('match_queue.retry_button') }}
               </BButton>
             </div>
           </div>

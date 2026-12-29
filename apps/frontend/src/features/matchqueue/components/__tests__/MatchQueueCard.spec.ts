@@ -183,6 +183,13 @@ describe('MatchQueueCard', () => {
     expect(wrapper.findComponent({ name: 'Carousel' }).props('modelValue')).toBe(1)
   })
 
+  it('labels the stamps', async () => {
+    const wrapper = await mountCard()
+
+    expect(wrapper.find('.stamp-smile').text()).toBe('match_queue.smile_stamp')
+    expect(wrapper.find('.stamp-pass').text()).toBe('interactions.pass_button_title')
+  })
+
   it('stamps the card with what letting go would do', async () => {
     const wrapper = await mountCard()
     const el = wrapper.find('.card-surface').element
