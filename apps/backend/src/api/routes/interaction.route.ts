@@ -20,7 +20,7 @@ const TargetLookupParamsSchema = z.object({
   targetId: z.string().cuid(),
 })
 
-const RATE_LIMIT_LIKE_OR_PASS = 3 // per-minute ceiling for deliberate like/pass actions
+const RATE_LIMIT_LIKE_OR_PASS = 60 // per-minute ceiling for deliberate like/pass actions
 
 const interactionRoutes: FastifyPluginAsync = async (fastify) => {
   const service = InteractionService.getInstance()

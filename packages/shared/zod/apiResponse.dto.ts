@@ -15,6 +15,7 @@ import type {
   PublicProfile,
 } from '@zod/profile/profile.dto'
 import type { InteractionContext } from '@zod/interaction/interactionContext.dto'
+import type { MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
 import type { PublicTag, PopularTag } from '@zod/tag/tag.dto'
 import type {
   ConversationOrDraft,
@@ -109,6 +110,9 @@ export type InteractionEdgeResponse = ApiSuccess<{ pair: InteractionEdgePair }>
 export type InteractionEdgeCountResponse = ApiSuccess<{ count: number }>
 export type InteractionStatsResponse = ApiSuccess<{ stats: InteractionStats }>
 export type InteractionContextResponse = ApiSuccess<{ context: InteractionContext }>
+
+export type MatchQueueResponse = ApiSuccess<{ items: MatchQueueItem[] }>
+export type MatchQueueStatusResponse = ApiSuccess<{ hasNew: boolean }>
 
 export type AuthResponse<T> = ApiSuccess<T> | (ApiError & { code: AuthErrorCodes })
 export type GetUserSettingsResponse = ApiSuccess<{ user: SettingsUser }>

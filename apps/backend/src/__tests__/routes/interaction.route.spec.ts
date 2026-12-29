@@ -68,6 +68,17 @@ beforeEach(async () => {
   await interactionRoutes(fastify as any, {})
 })
 
+describe('like and pass limits', () => {
+  it.each(['/like/:targetId', '/pass/:targetId'])('POST %s allows 60 per minute', async (path) => {
+    const app = new MockFastify()
+    const post = vi.spyOn(app, 'post')
+    await interactionRoutes(app as any, {})
+
+    const options = post.mock.calls.find(([p]) => p === path)![1]
+    expect(options.config.rateLimit).toMatchObject({ max: 60, timeWindow: '1 minute' })
+  })
+})
+
 describe('GET / (interaction stats)', () => {
   it('returns stats on success', async () => {
     const handler = fastify.routes['GET /']
