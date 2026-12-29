@@ -7,7 +7,7 @@ import type { MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
 import ProfileContent from '@/features/publicprofile/components/ProfileContent.vue'
 import IconSmile from '@/assets/icons/emojis/smiling-emoji.svg'
 import IconPass from '@/assets/icons/interface/cross.svg'
-import { SWIPE_COMMIT_PX, useSwipeCard, type SwipeOutcome } from '../composables/useSwipeCard'
+import { useSwipeCard, type SwipeOutcome } from '../composables/useSwipeCard'
 
 /**
  * One person in the queue: their full profile, dragged sideways or answered
@@ -45,8 +45,6 @@ const surfaceStyle = computed(() =>
     ? { transform: `translateX(${offsetX.value}px) rotate(${offsetX.value / 40}deg)` }
     : undefined
 )
-// Fully visible where letting go commits.
-const stampOpacity = (distance: number) => Math.min(Math.max(distance / SWIPE_COMMIT_PX, 0), 1)
 
 // The click that ends a drag must not also change the photo or follow a link.
 function onClickCapture(event: MouseEvent) {
@@ -92,23 +90,6 @@ defineExpose({
           photo-navigation="tap"
         />
       </div>
-
-      <div
-        class="stamp stamp-smile"
-        aria-hidden="true"
-        :style="{ opacity: stampOpacity(offsetX) }"
-      >
-        <IconSmile class="svg-icon" />
-        {{ t('match_queue.smile_stamp') }}
-      </div>
-      <div
-        class="stamp stamp-pass"
-        aria-hidden="true"
-        :style="{ opacity: stampOpacity(-offsetX) }"
-      >
-        <IconPass class="svg-icon" />
-        {{ t('interactions.pass_button_title') }}
-      </div>
     </div>
 
     <div class="card-actions flex-shrink-0 d-flex justify-content-center gap-5 py-3">
@@ -140,7 +121,8 @@ defineExpose({
   border: 1px solid var(--bs-border-color);
   border-radius: var(--radius-lg);
   background-color: var(--bs-body-bg);
-  box-shadow: var(--shadow-md);
+  // The shared shadows are too faint to lift the card off the same background.
+  box-shadow: 0 0.25rem 1.25rem hsl(var(--shadow-color) / 30%);
   touch-action: pan-y;
   transition: transform 0.2s ease-out;
 
@@ -156,6 +138,8 @@ defineExpose({
 .card-scroll {
   outline: none;
   overscroll-behavior: contain;
+  // Lets the end of the profile scroll clear of the buttons.
+  padding-bottom: 3rem;
 
   // A scrolling element starts over with every direction allowed, and the
   // carousel allows them all too: sideways is ours everywhere in the card.
@@ -165,30 +149,18 @@ defineExpose({
   }
 }
 
-.stamp {
-  position: absolute;
-  top: 3.5rem;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.5rem 1rem;
-  border: 3px solid currentcolor;
-  border-radius: var(--radius-md);
-  background-color: var(--bs-body-bg);
-  font-size: 1.25rem;
-  font-weight: bold;
+// The buttons lie over the card's lower edge, which ends 2rem above the bottom:
+// pulled up by their own height, with 1rem of padding above and below.
+.card-actions {
+  position: relative;
+  z-index: 1;
+  margin-top: -3rem;
+  // The card can be dragged and scrolled between them.
   pointer-events: none;
-}
-.stamp-smile {
-  left: 1rem;
-  color: var(--bs-dating);
-  transform: rotate(-12deg);
-}
-.stamp-pass {
-  right: 1rem;
-  color: var(--bs-secondary);
-  transform: rotate(12deg);
+
+  > * {
+    pointer-events: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

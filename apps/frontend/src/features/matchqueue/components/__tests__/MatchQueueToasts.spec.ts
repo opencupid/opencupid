@@ -9,7 +9,6 @@ vi.mock('vue-i18n', () => ({
 }))
 vi.mock('@/lib/umami', () => ({ tracker: { track: vi.fn() } }))
 const icon = vi.hoisted(() => ({ default: { template: '<svg />' } }))
-vi.mock('@/assets/icons/arrows/arrow-single-left.svg', () => icon)
 vi.mock('@/assets/icons/emojis/smiling-emoji.svg', () => icon)
 vi.mock('@/features/auth/stores/authStore', () => ({
   useAuthStore: () => ({ isLoggedIn: false }),
@@ -70,23 +69,23 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('each toast replaces the one before and gets its full time', async () => {
-  const saved = { success: true as const, data: undefined }
-  await smile(saved)
-  expect(toasts()).toEqual([{ text: 'interactions.you_smiled_at a', isError: false }])
+it('toasts only failures, each replacing the one before with its full time', async () => {
+  await smile({ success: true, data: undefined })
+  expect(toasts()).toEqual([])
+
+  const refused = { success: false as const, message: 'refused', status: 404 }
+  const error = { text: 'interactions.like_error', isError: true }
+  await smile(refused)
+  expect(toasts()).toEqual([error])
   const timer = document.querySelector<HTMLElement>('.Vue-Toastification__toast > div:last-child')!
   // The library starts the time again when the duration changes.
   let duration = timer.style.animationDuration
   expect(duration).toMatch(/ms$/)
 
-  for (const name of ['b', 'c']) {
-    await smile(saved)
-    expect(toasts()).toEqual([{ text: `interactions.you_smiled_at ${name}`, isError: false }])
+  for (let i = 0; i < 2; i++) {
+    await smile(refused)
+    expect(toasts()).toEqual([error])
     expect(timer.style.animationDuration).not.toBe(duration)
     duration = timer.style.animationDuration
   }
-
-  await smile({ success: false, message: 'refused', status: 404 })
-  expect(toasts()).toEqual([{ text: 'interactions.like_error', isError: true }])
-  expect(timer.style.animationDuration).not.toBe(duration)
 })

@@ -40,7 +40,6 @@ test('people smiled at or passed on do not come back', async ({ page }) => {
 
   const smiledAt = await personInFront(page)
   await untilNextIsShown(page, () => answer(page, smiledAt, 'Smile at them'))
-  await expect(page.getByText(`You smiled at ${smiledAt}`)).toBeVisible()
 
   const passedOn = await personInFront(page)
   // The reload cancels open requests, so the pass has to be saved first.
@@ -53,6 +52,6 @@ test('people smiled at or passed on do not come back', async ({ page }) => {
   const next = await personInFront(page)
   expect([smiledAt, passedOn]).not.toContain(next)
 
-  await queue(page).getByRole('button', { name: 'Go back' }).click()
+  await queue(page).getByRole('button', { name: 'Close' }).click()
   await expect(page).toHaveURL(/\/browse$/)
 })

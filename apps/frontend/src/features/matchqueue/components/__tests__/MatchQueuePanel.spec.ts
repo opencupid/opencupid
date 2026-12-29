@@ -24,9 +24,6 @@ vi.mock('@/lib/api', () => ({
 }))
 const authStore = vi.hoisted(() => ({ isLoggedIn: true }))
 vi.mock('@/features/auth/stores/authStore', () => ({ useAuthStore: () => authStore }))
-vi.mock('@/assets/icons/arrows/arrow-single-left.svg', () => ({
-  default: { template: '<svg />' },
-}))
 vi.mock('@/assets/icons/emojis/smiling-emoji.svg', () => ({ default: { template: '<svg />' } }))
 vi.mock('../MatchQueueCard.vue', () => ({
   default: {
@@ -96,7 +93,12 @@ let animate: boolean
 const shownPosts = () =>
   mockApi.post.mock.calls.map(([url]) => url as string).filter((url) => url.endsWith('/shown'))
 const statusCalls = () => mockApi.get.mock.calls.filter(([url]) => url === '/match-queue/status')
-const front = () => wrapper.find('.card-stub').attributes('data-name')
+const names = (selector: string) =>
+  wrapper.findAll(selector).map((card) => card.attributes('data-name'))
+/** The cards that can be used, i.e. all but the one waiting behind. */
+const cards = () => names('.card-stub:not([inert])')
+const front = () => cards()[0]
+const waiting = () => names('.card-stub[inert]')
 const popups = () => wrapper.findAll('.match-popup').map((p) => p.text())
 const press = async (key: string, init: KeyboardEventInit = {}) => {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init })
@@ -165,8 +167,7 @@ afterEach(() => {
 describe('showing people', () => {
   it('shows one card at a time and marks each as shown once', async () => {
     await open(['a', 'b'])
-    expect(wrapper.findAll('.card-stub')).toHaveLength(1)
-    expect(front()).toBe('a')
+    expect(cards()).toEqual(['a'])
     expect(shownPosts()).toEqual([`/match-queue/${person('a')}/shown`])
 
     await wrapper.find('.pass').trigger('click')
@@ -180,6 +181,21 @@ describe('showing people', () => {
     ])
   })
 
+  it('has the next person waiting behind the card, only to look at', async () => {
+    await open(['a', 'b', 'c'])
+    expect(waiting()).toEqual(['b'])
+    expect(wrapper.find('[inert]').attributes('aria-hidden')).toBe('true')
+
+    wrapper.findAllComponents({ name: 'MatchQueueCard' })[1]!.vm.$emit('smile')
+    await flushPromises()
+    expect(saves).toHaveLength(0)
+
+    await press('ArrowLeft')
+    expect([front(), waiting()]).toEqual(['b', ['c']])
+    await press('ArrowLeft')
+    expect([front(), waiting()]).toEqual(['c', []])
+  })
+
   it('marks someone as shown again whom a reload brings back after a pass', async () => {
     await open(['a'], ['a'])
     await wrapper.find('.pass').trigger('click')
@@ -189,7 +205,7 @@ describe('showing people', () => {
     expect(shownPosts()).toHaveLength(2)
   })
 
-  it('closes with the back button', async () => {
+  it('closes with the close button', async () => {
     await open(['a'])
     await wrapper.find('header button').trigger('click')
 
@@ -303,7 +319,7 @@ describe('smile and pass', () => {
     await press('ArrowRight')
     await saves[0]!.answer(failed)
 
-    expect(wrapper.findAll('.card-stub').map((c) => c.attributes('data-name'))).toEqual(['a'])
+    expect(cards()).toEqual(['a'])
   })
 
   it('does not fly off with reduced motion', async () => {
@@ -318,7 +334,7 @@ describe('smile and pass', () => {
     await press('ArrowRight')
     vi.unstubAllGlobals()
 
-    expect(wrapper.findAll('.card-stub').map((c) => c.attributes('data-name'))).toEqual(['b'])
+    expect(cards()).toEqual(['b'])
   })
 
   it('takes only the first of two answers in the same moment', async () => {
@@ -332,13 +348,12 @@ describe('smile and pass', () => {
     expect(front()).toBe('b')
   })
 
-  it('confirms a smile, by name', async () => {
+  it('says nothing about a smile', async () => {
     await open(['a', 'b'])
     await press('ArrowRight')
-    expect(toasts()).toEqual([])
     await saves[0]!.answer(saved())
 
-    expect(toasts()).toEqual([['info', 'interactions.you_smiled_at:{"name":"a"}']])
+    expect(toasts()).toEqual([])
     expect(popups()).toEqual([])
   })
 
@@ -383,7 +398,7 @@ describe('smile and pass', () => {
 })
 
 describe('match', () => {
-  it('opens the pop-up instead of the toast, and arrow keys wait for it to close', async () => {
+  it('opens the pop-up without a toast, and arrow keys wait for it to close', async () => {
     await open(['a', 'b', 'c'])
     await press('ArrowRight')
     await saves[0]!.answer(saved(true))

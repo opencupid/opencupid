@@ -10,7 +10,6 @@ vi.mock('vue-toastification', async (importOriginal) => ({
 }))
 vi.mock('@/lib/umami', () => ({ tracker: { track: vi.fn() } }))
 const icon = vi.hoisted(() => ({ default: { template: '<svg />' } }))
-vi.mock('@/assets/icons/arrows/arrow-single-left.svg', () => icon)
 vi.mock('@/assets/icons/emojis/smiling-emoji.svg', () => icon)
 vi.mock('@/assets/icons/interface/cross.svg', () => icon)
 vi.mock('@/features/auth/stores/authStore', () => ({

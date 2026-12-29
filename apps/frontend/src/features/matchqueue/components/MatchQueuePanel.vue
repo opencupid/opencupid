@@ -11,7 +11,6 @@ import { defaultOptions as toastDefaults } from '@/lib/toast'
 import { tracker } from '@/lib/umami'
 import { useAuthStore } from '@/features/auth/stores/authStore'
 import MatchPopup from '@/features/interaction/components/MatchPopup.vue'
-import IconBack from '@/assets/icons/arrows/arrow-single-left.svg'
 import { useMatchQueueStore } from '../stores/matchQueueStore'
 import type { SwipeOutcome } from '../composables/useSwipeCard'
 import MatchQueueCard from './MatchQueueCard.vue'
@@ -33,6 +32,8 @@ const introSeen = useLocalStorage('match-queue-intro-seen', false)
 /** The person on the card; nobody while the intro is up. */
 const front = computed(() => (introSeen.value ? store.items[0] : undefined))
 const frontId = computed(() => front.value?.profile.id)
+/** Who comes after them, waiting behind the card until it is dragged away. */
+const next = computed(() => (introSeen.value ? store.items[1] : undefined))
 
 void store.load()
 
@@ -78,8 +79,8 @@ const cardProps = computed(() => {
  * The next one takes over the toast on screen, and passing the timeout starts
  * its time again.
  */
-function showToast(type: TYPE, content: string) {
-  const options = { type, timeout: toastDefaults.timeout }
+function showToast(content: string) {
+  const options = { type: TYPE.ERROR, timeout: toastDefaults.timeout }
   toast.update('match-queue', { content, options }, true)
 }
 
@@ -88,19 +89,18 @@ async function smile(item: MatchQueueItem) {
   tracker.track('interaction-create-like', { anonymous: true, source: 'queue' })
   const result = await store.smile(item)
   if (!result.success) {
-    showToast(TYPE.ERROR, t('interactions.like_error'))
+    showToast(t('interactions.like_error'))
     return
   }
   shownIds.delete(profile.id)
   if (result.data?.isMatch) matches.value = [...matches.value, { profile, pair: result.data }]
-  else showToast(TYPE.INFO, t('interactions.you_smiled_at', { name: profile.publicName }))
 }
 
 async function pass(item: MatchQueueItem) {
   tracker.track('interaction-pass', { source: 'queue' })
   const result = await store.pass(item)
   if (result.success) shownIds.delete(item.profile.id)
-  else showToast(TYPE.ERROR, t('interactions.like_error'))
+  else showToast(t('interactions.like_error'))
 }
 
 // Capturing, so a focused photo carousel doesn't act on the same key.
@@ -163,18 +163,16 @@ onUnmounted(async () => {
     :aria-label="t('match_queue.title')"
   >
     <header
-      class="d-flex align-items-center gap-2 px-2 py-2 border-bottom"
+      class="position-relative p-3 border-bottom"
       :inert="isMatchOpen || undefined"
     >
+      <h1 class="h6 mb-0 text-center">{{ t('match_queue.title') }}</h1>
       <button
         type="button"
-        class="btn btn-icon flex-shrink-0"
-        :aria-label="t('uicomponents.back_button_title')"
+        class="btn-close position-absolute top-50 end-0 translate-middle-y me-3"
+        :aria-label="t('uicomponents.close_button_title')"
         @click="emit('close')"
-      >
-        <IconBack class="svg-icon" />
-      </button>
-      <h1 class="h6 fw-bold mb-0">{{ t('match_queue.title') }}</h1>
+      />
     </header>
 
     <div
@@ -199,6 +197,16 @@ onUnmounted(async () => {
               v-bind="cardProps"
             />
           </Transition>
+
+          <!-- Only to look at: whoever moves to the front gets a new card. -->
+          <MatchQueueCard
+            v-if="next"
+            :key="next.profile.id"
+            class="next-card"
+            :item="next"
+            inert
+            aria-hidden="true"
+          />
 
           <div
             v-if="!front"
@@ -258,6 +266,26 @@ onUnmounted(async () => {
 }
 .stage {
   max-width: 26rem;
+  // Keeps the next card's z-index in here.
+  isolation: isolate;
+}
+
+// Exactly behind the card in front. Don't scale it: the photo carousel measures
+// itself on mount and would keep the wrong width.
+.next-card {
+  position: absolute;
+  inset: 0.5rem 0.5rem 0;
+  height: auto !important;
+  z-index: -1;
+  opacity: 0.5;
+
+  :deep(.card-actions) {
+    visibility: hidden;
+  }
+  // It would darken the shadow of the card in front.
+  :deep(.card-surface) {
+    box-shadow: none;
+  }
 }
 
 // The card that leaves lies over the next one, whose buttons are in the same
