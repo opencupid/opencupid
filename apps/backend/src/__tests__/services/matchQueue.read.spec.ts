@@ -34,6 +34,7 @@ const id = (name: string) => `c${name}000000`
 let entries: Row[]
 let likes: Row[]
 let profiles: Row[]
+let viewer: Row
 
 /** An offered candidate, `degrees` of latitude (about 111 km each) from the viewer. */
 function offer(name: string, degrees: number, overrides: Row = {}) {
@@ -57,6 +58,10 @@ function offer(name: string, degrees: number, overrides: Row = {}) {
     relationship: null,
     hasKids: 'no',
     isDatingActive: true,
+    prefAgeMin: 18,
+    prefAgeMax: 99,
+    prefGender: ['male'],
+    prefKids: [],
     country: 'HU',
     cityName: 'Szeged',
     lat: 47 + degrees,
@@ -95,8 +100,24 @@ beforeEach(() => {
   entries = []
   likes = []
   profiles = []
+  viewer = {
+    id: VIEWER,
+    isDatingActive: true,
+    birthday: new Date('1990-01-01'),
+    gender: 'male',
+    hasKids: 'no',
+    prefAgeMin: 18,
+    prefAgeMax: 99,
+    prefGender: ['female'],
+    prefKids: [],
+    lat: 47,
+    lon: 19,
+  }
   const prisma = createMockPrisma()
-  prisma.profile.findUniqueOrThrow.mockResolvedValue({ lat: 47, lon: 19 })
+  prisma.profile.findUniqueOrThrow.mockImplementation(async () => viewer)
+  prisma.profile.findMany.mockImplementation(async ({ where }: Row) =>
+    [viewer, ...profiles].filter((p) => matches(p, where))
+  )
   prisma.matchQueueEntry.findMany.mockImplementation(async ({ where }: Row) =>
     entries.filter((e) => matches(e, where))
   )
@@ -183,6 +204,34 @@ describe('getQueue', () => {
     expect(await queueIds()).toEqual([near])
   })
 
+  it('leaves out someone who has switched dating off since the last sync', async () => {
+    const near = offer('near', 0.1)
+    offer('datingoff', 0)
+    profiles[1]!.isDatingActive = false
+
+    expect(await queueIds()).toEqual([near])
+    expect(entries.every((e) => e.isEligible && !e.closedAt)).toBe(true)
+  })
+
+  it("leaves out someone who no longer fits the viewer's preferences", async () => {
+    const near = offer('near', 0.1)
+    offer('older', 0)
+    profiles[1]!.birthday = new Date('1950-01-01')
+    viewer.prefAgeMax = 45
+
+    expect(await queueIds()).toEqual([near])
+  })
+
+  it('fills the 50 places with people who are still eligible, in one check', async () => {
+    for (let i = 0; i < 55; i++) offer(`p${String(i).padStart(2, '0')}`, i / 100)
+    for (const p of profiles.slice(0, 5)) p.isDatingActive = false
+
+    const ids = await queueIds()
+
+    expect(ids).toEqual(profiles.slice(5).map((p) => p.id))
+    expect(holder.prisma.profile.findMany).toHaveBeenCalledTimes(1)
+  })
+
   it('ranks everyone before keeping the best 50', async () => {
     for (let i = 0; i < 54; i++) offer(`p${String(i).padStart(2, '0')}`, 1 + i / 100)
     const nearest = offer('nearest', 0)
@@ -205,7 +254,7 @@ describe('getQueue', () => {
 
     expect(await queueIds()).toEqual([located, unlocated])
 
-    holder.prisma.profile.findUniqueOrThrow.mockResolvedValue({ lat: null, lon: null })
+    viewer.lat = viewer.lon = null
     expect(await queueIds()).toEqual([unlocated, located])
   })
 

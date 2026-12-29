@@ -10,6 +10,7 @@ import { SEGMENT_WITHOUT_SUMMARY } from './browseRanking.service'
 import { rankQueue } from './matchQueueRanking'
 import { ProfileService } from './profile.service'
 import { areMutuallyCompatible, statusFlags } from './profileMatch.service'
+import { pairEligibility } from './restrictedPhotoGrant'
 
 type Tx = Prisma.TransactionClient
 
@@ -173,7 +174,8 @@ const offeredTo = (viewerId: string) =>
 
 /**
  * The viewer's best candidates in order. Distance and activity only decide the
- * order, and an anonymous smile has no effect on the result.
+ * order, and an anonymous smile has no effect on the result. Entries can lag
+ * behind a profile change until the sync has run, so eligibility is checked again.
  */
 export async function getQueue(viewerId: string, locale: string): Promise<MatchQueueItem[]> {
   const [viewer, entries] = await Promise.all([
@@ -192,9 +194,12 @@ export async function getQueue(viewerId: string, locale: string): Promise<MatchQ
     }),
   ])
 
+  const isEligible = await pairEligibility(entries.map((e) => [viewerId, e.candidateId] as const))
+  const eligible = entries.filter((e) => isEligible(viewerId, e.candidateId))
+
   const home = toGeoPoint(viewer)
   const ids = rankQueue(
-    entries.map(({ candidateId, candidate }) => {
+    eligible.map(({ candidateId, candidate }) => {
       const location = toGeoPoint(candidate)
       return {
         id: candidateId,
