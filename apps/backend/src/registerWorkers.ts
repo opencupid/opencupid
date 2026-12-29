@@ -13,6 +13,10 @@ import {
 import { processProfileTrustJob } from '@/workers/profileTrustWorker'
 import { processNearbyDigestJob, type NearbyDigestJobData } from '@/workers/nearbyDigestWorker'
 import { processMatchQueueSyncJob } from '@/workers/matchQueueWorker'
+import {
+  processMatchQueueDigestJob,
+  type MatchQueueDigestJobData,
+} from '@/workers/matchQueueDigestWorker'
 import type { ProfileTrustJobData } from '@/queues/profileTrustQueue'
 import type { MatchQueueJobData } from '@/queues/matchQueueQueue'
 
@@ -69,6 +73,14 @@ export function registerWorkers(): Worker[] {
       'match-queue-sync',
       async (job: Job<MatchQueueJobData>) => {
         await processMatchQueueSyncJob(job)
+      },
+      { connection }
+    ),
+
+    new Worker<MatchQueueDigestJobData>(
+      'match-queue-digest',
+      async (job: Job<MatchQueueDigestJobData>) => {
+        await processMatchQueueDigestJob(job)
       },
       { connection }
     ),
