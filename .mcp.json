@@ -3,6 +3,17 @@
     "vue-mcp": {
       "type": "sse",
       "url": "https://localhost:5173/__mcp/sse"
+    },
+    "chrome-devtools": {
+      "type": "stdio",
+      "command": "pnpm",
+      "args": [
+        "exec",
+        "chrome-devtools-mcp",
+        "--headless",
+        "--acceptInsecureCerts",
+        "--no-usage-statistics"
+      ]
     }
   }
 }
