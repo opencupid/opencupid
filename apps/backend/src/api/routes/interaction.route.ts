@@ -149,12 +149,14 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
             // No payload: it would identify an anonymous sender
             broadcastToProfile(fastify, targetId, { type: 'ws:new_like' })
 
-            // Only a non-anonymous like reveals the sender's name.
+            // Only a non-anonymous like reveals the sender's name, and the inbox lists
+            // it. An anonymous one links to the match queue instead.
             const { isAnonymous, profile } = likeResult.from
-            await notifierService.notifyProfile(targetId, 'new_like', {
-              path: '/browse',
-              ...(isAnonymous ? {} : { name: profile.publicName }),
-            })
+            await notifierService.notifyProfile(
+              targetId,
+              'new_like',
+              isAnonymous ? { path: '/matches' } : { path: '/inbox', name: profile.publicName }
+            )
           } else {
             // Already notified: only refetch, as after the pass that took the last one back
             broadcastToProfile(fastify, targetId, { type: 'ws:update_like' })

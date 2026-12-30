@@ -154,10 +154,10 @@ describe('POST /like/:targetId', () => {
   })
 
   it.each([
-    { isAnonymous: false, expected: { path: '/browse', name: 'Alice' } },
-    { isAnonymous: true, expected: { path: '/browse' } },
+    { isAnonymous: false, expected: { path: '/inbox', name: 'Alice' } },
+    { isAnonymous: true, expected: { path: '/matches' } },
   ])(
-    'passes the sender name to the like email only when isAnonymous is $isAnonymous',
+    'passes the link and sender name for the like email when isAnonymous is $isAnonymous',
     async ({ isAnonymous, expected }) => {
       const { notifierService } = await import('../../services/notifier.service')
       vi.mocked(notifierService.notifyProfile).mockClear()
