@@ -302,6 +302,10 @@ When debugging any problem, after you found an issue that looks suspect, do not 
 
 **The right fix removes code. If your fix only adds code, you are almost certainly patching a symptom.** Before writing any fix, ask: "What existing code is wrong or redundant?" The answer to a bug is nearly always deleting or changing a line, not adding new logic on top.
 
+### Chrome DevTools MCP (browser checks)
+
+Use the `chrome-devtools` MCP server (configured in `.mcp.json`) for browser checks of the running app. It runs headless, accepts the self-signed dev certificate, and needs Google Chrome installed and `pnpm install`. The Playwright e2e suite is headless too (see [apps/frontend/e2e/README.md](apps/frontend/e2e/README.md)).
+
 ### Vue MCP (live frontend debugging)
 
 The `vue-mcp` MCP server (configured in `.mcp.json`) connects to the running frontend via `vite-plugin-vue-mcp`. Use vue-mcp tools when debugging Vue component state, Pinia store data, or router issues, because runtime state often differs from what the source suggests. If the server isn't reachable (the dev server isn't running), say so instead of inferring state from source.
