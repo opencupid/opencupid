@@ -96,10 +96,12 @@ async function sendDigest(candidate: Candidate, runDate: string, now: Date): Pro
 
   // Only a single, non-anonymous smile names its sender.
   const name = smiles.length === 1 && !smiles[0].isAnonymous ? smiles[0].from.publicName : undefined
+  // The inbox lists named smiles. Anonymous ones link to the match queue instead.
+  const path = smiles.every((s) => s.isAnonymous) ? '/matches' : '/inbox'
   await notifierService.notifyLoadedUser(
     candidate.user,
     'new_like',
-    { path: '/browse', count: smiles.length, ...(name ? { name } : {}) },
+    { path, count: smiles.length, ...(name ? { name } : {}) },
     { dedupSuffix: runDate }
   )
   await prisma.likedProfile.updateMany({

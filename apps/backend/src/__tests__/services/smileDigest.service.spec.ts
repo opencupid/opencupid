@@ -60,7 +60,7 @@ describe('sendSmileDigests', () => {
     expect(mockNotifyLoadedUser).toHaveBeenCalledExactlyOnceWith(
       { id: 'user-p1' },
       'new_like',
-      { path: '/browse', count: 2 },
+      { path: '/inbox', count: 2 },
       { dedupSuffix: '2026-12-30' }
     )
     expect(prisma.likedProfile.updateMany).toHaveBeenCalledExactlyOnceWith({
@@ -71,14 +71,22 @@ describe('sendSmileDigests', () => {
   })
 
   it.each([
-    [false, { path: '/browse', count: 1, name: 'Alice' }],
-    [true, { path: '/browse', count: 1 }],
+    [false, { path: '/inbox', count: 1, name: 'Alice' }],
+    [true, { path: '/matches', count: 1 }],
   ])('for a single smile with isAnonymous %s, sends %o', async (isAnonymous, args) => {
     prisma.likedProfile.findMany.mockResolvedValue([smile('l1', { isAnonymous })])
 
     await sendSmileDigests(NOW)
 
     expect(mockNotifyLoadedUser.mock.calls[0][2]).toEqual(args)
+  })
+
+  it('links several smiles to the match queue when all are anonymous', async () => {
+    prisma.likedProfile.findMany.mockResolvedValue([smile('l1'), smile('l2')])
+
+    await sendSmileDigests(NOW)
+
+    expect(mockNotifyLoadedUser.mock.calls[0][2]).toEqual({ path: '/matches', count: 2 })
   })
 
   // The recipient's activity must play no part: a background tab keeps it recent,
