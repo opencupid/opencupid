@@ -10,6 +10,7 @@ import { notBlockedUserWhere } from '@/db/includes/notBlockedUserWhere'
 import { notPastEventWhere } from '@/db/includes/notPastEventWhere'
 import { profileImageInclude, userContentTagsInclude } from '@/db/includes/profileIncludes'
 import { TagService } from './tag.service'
+import type { AdminContentQuery } from '@zod/admin/content.dto'
 import type { BaseUserContentPayload, ContentKind } from '@shared/zod/userContent/userContent.dto'
 
 /**
@@ -87,6 +88,12 @@ const ownerContentInclude = {
   ...activeModerationInclude,
 } as const
 
+const moderationListInclude = {
+  postedBy: { select: { id: true, publicName: true } },
+  ...userContentImagesInclude,
+  ...activeModerationInclude,
+} as const
+
 export type UserContentMetadataRow = Prisma.UserContentGetPayload<{
   include: typeof profileSummaryInclude
 }>
@@ -101,6 +108,10 @@ export type HydratedContentRow = Prisma.UserContentGetPayload<{
 
 export type OwnerContentRow = Prisma.UserContentGetPayload<{
   include: typeof ownerContentInclude
+}>
+
+export type ModerationContentRow = Prisma.UserContentGetPayload<{
+  include: typeof moderationListInclude
 }>
 
 export class UserContentService {
@@ -221,6 +232,36 @@ export class UserContentService {
       },
       include: contentSummaryInclude,
     })
+  }
+
+  /** Admin list: everything not deleted, whatever its author's visibility setting. */
+  async listForModeration(
+    query: AdminContentQuery
+  ): Promise<{ rows: ModerationContentRow[]; total: number }> {
+    const where: Prisma.UserContentWhereInput = {
+      isDeleted: false,
+      kind: query.kind,
+      ...(query.status === 'all' ? {} : { isModerated: query.status === 'blocked' }),
+    }
+    const [rows, total] = await Promise.all([
+      prisma.userContent.findMany({
+        where,
+        include: moderationListInclude,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        take: query.pageSize,
+        skip: (query.page - 1) * query.pageSize,
+      }),
+      prisma.userContent.count({ where }),
+    ])
+    return { rows, total }
+  }
+
+  async existsNotDeleted(id: string): Promise<boolean> {
+    const row = await prisma.userContent.findFirst({
+      where: { id, isDeleted: false },
+      select: { id: true },
+    })
+    return row !== null
   }
 
   async softDelete(id: string, profileId: string): Promise<{ id: string } | null> {

@@ -106,3 +106,53 @@ describe('map reads hide past events', () => {
     expect(where).toMatchObject(expected)
   })
 })
+
+describe('listForModeration', () => {
+  const list = async (query: Record<string, unknown> = {}) => {
+    mockPrisma.userContent.count.mockResolvedValue(50)
+    const result = await service.listForModeration({
+      status: 'all',
+      page: 1,
+      pageSize: 24,
+      ...query,
+    })
+    return { result, args: mockPrisma.userContent.findMany.mock.calls[0][0] }
+  }
+
+  it('lists everything not deleted, including content its author has hidden', async () => {
+    const { args } = await list()
+    expect(args.where).toEqual({ isDeleted: false })
+  })
+
+  it.each([
+    ['active', false],
+    ['blocked', true],
+  ])('status %s', async (status, isModerated) => {
+    const { args } = await list({ status, kind: 'event' })
+    expect(args.where).toEqual({ isDeleted: false, isModerated, kind: 'event' })
+  })
+
+  it('pages newest first and counts the same set', async () => {
+    const { args, result } = await list({ page: 3, status: 'blocked' })
+    expect(args).toMatchObject({
+      skip: 48,
+      take: 24,
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+    })
+    expect(mockPrisma.userContent.count).toHaveBeenCalledWith({ where: args.where })
+    expect(result).toEqual({ rows: [], total: 50 })
+  })
+})
+
+describe('existsNotDeleted', () => {
+  it('looks for the id among content that is not deleted', async () => {
+    mockPrisma.userContent.findFirst.mockResolvedValueOnce({ id: 'c1' }).mockResolvedValueOnce(null)
+
+    expect(await service.existsNotDeleted('c1')).toBe(true)
+    expect(await service.existsNotDeleted('c1')).toBe(false)
+    expect(mockPrisma.userContent.findFirst.mock.calls[0][0].where).toEqual({
+      id: 'c1',
+      isDeleted: false,
+    })
+  })
+})
