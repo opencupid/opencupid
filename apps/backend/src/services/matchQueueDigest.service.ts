@@ -3,11 +3,10 @@ import { appConfig } from '@/lib/appconfig'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { emailPreferencesSelect } from './emailPreference.service'
+import { issueLoginLinkPath } from './loginLink'
 import { markEmailed } from './matchQueue.service'
-import { LOGIN_LINK_TTL_MS } from './nearbyDigest.service'
 import { notifierService } from './notifier.service'
 import { statusFlags } from './profileMatch.service'
-import { UserService } from './user.service'
 
 /** Fewer new candidates than this is not worth an email. */
 export const MIN_NEW_CANDIDATES = 3
@@ -115,12 +114,11 @@ export async function sendMatchQueueDigests({
 }
 
 async function sendDigest({ id, user, candidateIds }: Recipient, runDate: string, now: Date) {
-  const token = await UserService.getInstance().issueLoginToken(user.id, LOGIN_LINK_TTL_MS)
-  const query = new URLSearchParams({ token, redirect: '/matches' })
+  const path = await issueLoginLinkPath(user.id, '/matches')
   await notifierService.notifyLoadedUser(
     user,
     'match_queue_digest',
-    { path: `/magic-link?${query}`, count: candidateIds.length },
+    { path, count: candidateIds.length },
     { dedupSuffix: runDate }
   )
   await markEmailed(id, candidateIds, now)

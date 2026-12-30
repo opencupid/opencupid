@@ -25,7 +25,7 @@ vi.mock('@/services/interaction.service', () => ({
 }))
 vi.mock('@/services/profileMatch.service', () => ({ statusFlags: { isActive: true } }))
 
-import { LOGIN_LINK_TTL_MS } from '@/services/nearbyDigest.service'
+import { LOGIN_LINK_TTL_MS } from '@/services/loginLink'
 import { sendSmileDigests } from '@/services/smileDigest.service'
 
 const NOW = new Date('2026-12-30T09:00:05Z')

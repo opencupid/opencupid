@@ -27,9 +27,9 @@ import {
   sendNearbyDigests,
   sendsThisSpell,
   DORMANT_DAYS,
-  LOGIN_LINK_TTL_MS,
   MAX_SENDS_PER_SPELL,
 } from '@/services/nearbyDigest.service'
+import { LOGIN_LINK_TTL_MS } from '@/services/loginLink'
 import { socialVisibleWhere } from '@/services/profileMatch.service'
 
 const NOW = new Date('2026-11-23T09:00:00Z')
