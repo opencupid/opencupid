@@ -1,5 +1,16 @@
 # frontend
 
+## 0.110.0
+
+### Minor Changes
+
+- 75c4b12: The map layers and create menu popovers have a close button.
+- 75c4b12: The profile, inbox, matches and create buttons show a tooltip with their label on hover.
+
+### Patch Changes
+
+- 75c4b12: The anonymous smile hint now opens the match queue instead of the map. The match queue intro lies over the queue and shows the card deck icon.
+
 ## 0.109.0
 
 ### Minor Changes
