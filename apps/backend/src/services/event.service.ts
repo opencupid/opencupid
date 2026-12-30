@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { publicContentWhere, viewableContentWhere } from '@/db/includes/userContentWhere'
 import {
   UserContentService,
   type ListOptions,
@@ -139,8 +140,7 @@ export class EventService extends UserContentService {
       where: {
         id,
         kind: 'event',
-        isDeleted: false,
-        OR: [{ postedById: viewerProfileId }, { isVisible: true }],
+        ...viewableContentWhere(viewerProfileId),
       },
       include: eventWithMetadataAndContextInclude(viewerProfileId),
     })
@@ -159,8 +159,7 @@ export class EventService extends UserContentService {
       where: {
         id: { in: ids },
         kind: 'event',
-        isDeleted: false,
-        OR: [{ postedById: viewerProfileId }, { isVisible: true }],
+        ...viewableContentWhere(viewerProfileId),
       },
       include: eventWithMetadataAndContextInclude(viewerProfileId),
     })
@@ -175,8 +174,7 @@ export class EventService extends UserContentService {
       where: {
         postedById: profileId,
         kind: 'event',
-        isDeleted: false,
-        isVisible: opts.includeInvisible ? undefined : true,
+        ...(opts.includeInvisible ? { isDeleted: false } : publicContentWhere),
       },
       include: eventWithMetadataAndContextInclude(viewerProfileId),
       orderBy: { createdAt: 'desc' },
@@ -229,8 +227,7 @@ export class EventService extends UserContentService {
       where: {
         id: eventContentId,
         kind: 'event',
-        isDeleted: false,
-        OR: [{ postedById: viewerProfileId }, { isVisible: true }],
+        ...viewableContentWhere(viewerProfileId),
       },
       select: { id: true },
     })

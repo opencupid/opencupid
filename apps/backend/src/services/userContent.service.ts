@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { publicContentWhere, viewableContentWhere } from '@/db/includes/userContentWhere'
 import { blocklistWhereClause } from '@/db/includes/blocklistWhereClause'
 import { notBlockedUserWhere } from '@/db/includes/notBlockedUserWhere'
 import { notPastEventWhere } from '@/db/includes/notPastEventWhere'
@@ -96,8 +97,7 @@ export class UserContentService {
   async findFeed(opts: ListOptions): Promise<UserContentMetadataRow[]> {
     return prisma.userContent.findMany({
       where: {
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         kind: opts.kind,
         postedBy: notBlockedUserWhere,
       },
@@ -114,8 +114,7 @@ export class UserContentService {
   ): Promise<UserContentMetadataRow[]> {
     return prisma.userContent.findMany({
       where: {
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         kind: { in: opts.kinds },
         lat: { gte: box.south, lte: box.north },
         lon: { gte: box.west, lte: box.east },
@@ -139,8 +138,7 @@ export class UserContentService {
     const dLon = radiusKm / (111 * Math.cos((lat * Math.PI) / 180))
     return prisma.userContent.findMany({
       where: {
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         kind: opts.kind,
         lat: { gte: lat - dLat, lte: lat + dLat },
         lon: { gte: lon - dLon, lte: lon + dLon },
@@ -160,8 +158,7 @@ export class UserContentService {
     return prisma.userContent.findMany({
       where: {
         postedById: profileId,
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         kind: opts.kind,
       },
       include: hydratedContentInclude,
@@ -199,8 +196,7 @@ export class UserContentService {
     return prisma.userContent.findFirst({
       where: {
         id,
-        isDeleted: false,
-        OR: [{ postedById: viewerProfileId }, { isVisible: true }],
+        ...viewableContentWhere(viewerProfileId),
       },
       include: contentSummaryInclude,
     })
@@ -310,8 +306,7 @@ export class UserContentService {
   ): Promise<ContentSummaryRow[]> {
     return prisma.userContent.findMany({
       where: {
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         lat: { not: null },
         lon: { not: null },
         postedBy: { ...blocklistWhereClause(viewerProfileId), ...notBlockedUserWhere },

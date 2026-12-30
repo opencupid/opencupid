@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import { publicContentWhere, viewableContentWhere } from '@/db/includes/userContentWhere'
 import {
   UserContentService,
   type ListOptions,
@@ -121,8 +122,7 @@ export class CommunityService extends UserContentService {
       where: {
         id,
         kind: 'community',
-        isDeleted: false,
-        OR: [{ postedById: viewerProfileId }, { isVisible: true }],
+        ...viewableContentWhere(viewerProfileId),
       },
       include: communityWithMetadataAndContextInclude(viewerProfileId),
     })
@@ -141,8 +141,7 @@ export class CommunityService extends UserContentService {
       where: {
         id: { in: ids },
         kind: 'community',
-        isDeleted: false,
-        OR: [{ postedById: viewerProfileId }, { isVisible: true }],
+        ...viewableContentWhere(viewerProfileId),
       },
       include: communityWithMetadataAndContextInclude(viewerProfileId),
     })
@@ -157,8 +156,7 @@ export class CommunityService extends UserContentService {
       where: {
         postedById: profileId,
         kind: 'community',
-        isDeleted: false,
-        isVisible: opts.includeInvisible ? undefined : true,
+        ...(opts.includeInvisible ? { isDeleted: false } : publicContentWhere),
       },
       include: communityWithMetadataAndContextInclude(viewerProfileId),
       orderBy: { createdAt: 'desc' },

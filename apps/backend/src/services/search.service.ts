@@ -167,6 +167,7 @@ export class SearchService {
       WHERE p."kind" = ${kindLiteral}
         AND p."isVisible" = true
         AND p."isDeleted" = false
+        AND p."isModerated" = false
         AND p."content" ILIKE ${pattern}
         AND pr."isActive" = true
         AND pr."isOnboarded" = true
