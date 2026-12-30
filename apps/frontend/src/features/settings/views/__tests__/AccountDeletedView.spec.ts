@@ -15,6 +15,10 @@ vi.mock('@/store/userStore', () => ({
 const mockTrack = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/umami', () => ({ tracker: { track: mockTrack } }))
 
+vi.mock('@/assets/icons/interface/heart-filled.svg', () => ({
+  default: { template: '<svg />' },
+}))
+
 import AccountDeletedView from '../AccountDeletedView.vue'
 
 function mountView() {

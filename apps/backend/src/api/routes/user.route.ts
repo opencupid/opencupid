@@ -3,7 +3,7 @@ import { UserService } from '@/services/user.service'
 import { sendAccountDeletionEmail } from '@/services/accountDeletion.service'
 import { verifyAccountDeletionToken } from '@/services/email/accountDeletionToken'
 import { RefreshTokenService } from '@/services/refresh-token.service'
-import { rateLimitConfig, sendError, sendUnauthorizedError } from '../helpers'
+import { rateLimitConfig, sendError, sendForbiddenError, sendUnauthorizedError } from '../helpers'
 import { validateBody } from '@/utils/zodValidate'
 
 import type {
@@ -130,27 +130,33 @@ const userRoutes: FastifyPluginAsync = async (fastify) => {
 
       // The session alone is not enough: the token proves the user received the
       // email sent by POST /me/deletion-request.
-      if (!verifyAccountDeletionToken(body.token, req.user.userId)) {
-        return sendError(reply, 400, 'Invalid or expired deletion link')
+      const tokenUserId = verifyAccountDeletionToken(body.token)
+      if (!tokenUserId) return sendError(reply, 400, 'Invalid or expired deletion link')
+      if (tokenUserId !== req.user.userId) {
+        return sendForbiddenError(reply, 'This deletion link belongs to another account')
       }
 
       // Deactivate first: from here on the account cannot sign in again, so a
       // failed hard delete leaves it closed rather than half-deleted and usable.
+      let exists: boolean
       try {
-        await userService.deactivate(req.user.userId)
+        exists = await userService.deactivate(req.user.userId)
       } catch (error) {
         fastify.log.error({ err: error }, 'Error deactivating account')
         return sendError(reply, 500, 'Failed to close account')
       }
-      try {
-        await userService.deleteAccount(req.user.userId)
-      } catch (error) {
-        // Not surfaced to the user: the account is already deactivated.
-        // Logged for administrator follow-up to finish the deletion.
-        fastify.log.error(
-          { err: error, userId: req.user.userId },
-          'Account deletion failed after deactivation — needs admin follow-up'
-        )
+      // No user left means the link was opened twice: already deleted.
+      if (exists) {
+        try {
+          await userService.deleteAccount(req.user.userId)
+        } catch (error) {
+          // Not surfaced to the user: the account is already deactivated.
+          // Logged for administrator follow-up to finish the deletion.
+          fastify.log.error(
+            { err: error, userId: req.user.userId },
+            'Account deletion failed after deactivation — needs admin follow-up'
+          )
+        }
       }
       // Log out every device, not just this one (same as an admin block; see
       // SessionService.deleteAllForUser for the remaining edge cases). Cleanup is

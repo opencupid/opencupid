@@ -19,18 +19,16 @@ describe('accountDeletionToken', () => {
     vi.useRealTimers()
   })
 
-  it('is valid for its own user only', () => {
-    const token = signAccountDeletionToken('u1')
-    expect(verifyAccountDeletionToken(token, 'u1')).toBe(true)
-    expect(verifyAccountDeletionToken(token, 'u2')).toBe(false)
+  it('returns the user it was issued for', () => {
+    expect(verifyAccountDeletionToken(signAccountDeletionToken('u1'))).toBe('u1')
   })
 
   it('works for two days', () => {
     const token = signAccountDeletionToken('u1')
     vi.advanceTimersByTime(ACCOUNT_DELETION_TTL_MS - 60_000)
-    expect(verifyAccountDeletionToken(token, 'u1')).toBe(true)
+    expect(verifyAccountDeletionToken(token)).toBe('u1')
     vi.advanceTimersByTime(120_000)
-    expect(verifyAccountDeletionToken(token, 'u1')).toBe(false)
+    expect(verifyAccountDeletionToken(token)).toBeNull()
   })
 
   it('is not interchangeable with an unsubscribe token', () => {
@@ -39,11 +37,11 @@ describe('accountDeletionToken', () => {
       emailHash: 'hash',
       scope: 'notifications',
     })
-    expect(verifyAccountDeletionToken(unsubscribe, 'u1')).toBe(false)
+    expect(verifyAccountDeletionToken(unsubscribe)).toBeNull()
     expect(verifyUnsubscribeToken(signAccountDeletionToken('u1'))).toBeNull()
   })
 
   it('rejects garbage', () => {
-    expect(verifyAccountDeletionToken('garbage', 'u1')).toBe(false)
+    expect(verifyAccountDeletionToken('garbage')).toBeNull()
   })
 })

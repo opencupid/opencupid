@@ -38,6 +38,6 @@ describe('sendAccountDeletionEmail', () => {
     const redirect = LoginRedirectSchema.parse(link.searchParams.get('redirect'))
     const target = new URL(redirect, 'http://localhost')
     expect(target.pathname).toBe('/confirm-account-deletion')
-    expect(verifyAccountDeletionToken(target.searchParams.get('token')!, USER_ID)).toBe(true)
+    expect(verifyAccountDeletionToken(target.searchParams.get('token')!)).toBe(USER_ID)
   })
 })

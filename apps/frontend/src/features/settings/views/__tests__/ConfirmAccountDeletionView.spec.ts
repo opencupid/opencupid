@@ -7,7 +7,11 @@ const mockLogout = vi.fn()
 const mockDeleteAccount = vi.fn()
 
 vi.mock('vue-router', () => ({
-  useRoute: () => ({ query: { token: 'signed.token' } }),
+  useRoute: () => ({
+    query: { token: 'signed.token' },
+    fullPath: '/confirm-account-deletion?token=signed.token',
+    meta: { requiresAuth: true },
+  }),
   useRouter: () => ({ replace: mockReplace, push: mockPush }),
 }))
 vi.mock('@/features/auth/stores/authStore', () => ({
@@ -50,25 +54,37 @@ describe('ConfirmAccountDeletionView', () => {
     )
   })
 
-  it('says the link is invalid and stays signed in when the deletion is refused', async () => {
-    mockDeleteAccount.mockResolvedValue({ success: false, message: 'nope' })
+  it.each([
+    [400, { name: 'Login' }],
+    [403, { name: 'Login', query: { redirect: '/confirm-account-deletion?token=signed.token' } }],
+  ])('on %i says the link is invalid and logs out before opening Login', async (status, target) => {
+    mockDeleteAccount.mockResolvedValue({ success: false, message: 'nope', status })
     const wrapper = await mountView()
 
-    expect(wrapper.find('[data-testid="deletion-failed"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="deletion-failed"]').text()).toBe(
+      'account_deleted.confirm_link_invalid'
+    )
     expect(mockLogout).not.toHaveBeenCalled()
     expect(mockReplace).not.toHaveBeenCalled()
-  })
-
-  it('logs out before opening Login from the failed state', async () => {
-    mockDeleteAccount.mockResolvedValue({ success: false, message: 'nope' })
-    const wrapper = await mountView()
 
     await wrapper.find('[data-testid="go-to-login"]').trigger('click')
     await flushPromises()
 
-    expect(mockPush).toHaveBeenCalledWith({ name: 'Login' })
+    expect(mockPush).toHaveBeenCalledWith(target)
     expect(mockLogout.mock.invocationCallOrder[0]).toBeLessThan(
       mockPush.mock.invocationCallOrder[0]!
     )
+  })
+
+  it('on other failures shows a generic error and stays signed in', async () => {
+    mockDeleteAccount.mockResolvedValue({ success: false, message: 'nope', status: 500 })
+    const wrapper = await mountView()
+
+    expect(wrapper.find('[data-testid="deletion-failed"]').text()).toBe(
+      'account_deleted.submit_error'
+    )
+    expect(wrapper.find('[data-testid="go-to-login"]').exists()).toBe(false)
+    expect(mockLogout).not.toHaveBeenCalled()
+    expect(mockReplace).not.toHaveBeenCalled()
   })
 })

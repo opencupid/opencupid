@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AuthLayout from '@/features/auth/components/AuthLayout.vue'
+import IconHeart from '@/assets/icons/interface/heart-filled.svg'
 import { useUserStore } from '@/store/userStore'
 import { tracker } from '@/lib/umami'
 import {
@@ -78,6 +79,7 @@ async function submitComment() {
         data-testid="thank-you"
       >
         {{ t('account_deleted.thank_you') }}
+        <IconHeart class="svg-icon text-danger ms-1" />
       </p>
 
       <form

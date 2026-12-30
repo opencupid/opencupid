@@ -27,11 +27,11 @@ export function signAccountDeletionToken(userId: string): string {
   return signer({ userId })
 }
 
-/** Whether `token` is a valid, unexpired deletion confirmation for this user. */
-export function verifyAccountDeletionToken(token: string, userId: string): boolean {
+/** The userId a valid, unexpired deletion confirmation was issued for, else null. */
+export function verifyAccountDeletionToken(token: string): string | null {
   try {
-    return (verifier(token) as { userId?: string }).userId === userId
+    return (verifier(token) as { userId?: string }).userId ?? null
   } catch {
-    return false
+    return null
   }
 }

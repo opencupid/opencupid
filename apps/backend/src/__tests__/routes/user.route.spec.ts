@@ -38,7 +38,7 @@ beforeEach(async () => {
   reply = new MockReply()
   mockUserService = {
     getUserById: vi.fn(),
-    deactivate: vi.fn(),
+    deactivate: vi.fn().mockResolvedValue(true),
     deleteAccount: vi.fn(),
     saveAccountDeletionFeedback: vi.fn().mockResolvedValue('fb1'),
     addAccountDeletionFeedbackComment: vi.fn().mockResolvedValue(true),
@@ -198,15 +198,31 @@ describe('DELETE /me', () => {
   })
 
   it.each([
-    ['is invalid', 'garbage'],
-    ['belongs to another user', signAccountDeletionToken('u2')],
-  ])('returns 400 and deletes nothing if the token %s', async (_name, token) => {
+    ['is invalid', 'garbage', 400],
+    ['belongs to another user', signAccountDeletionToken('u2'), 403],
+  ])('deletes nothing if the token %s', async (_name, token, status) => {
     const handler = fastify.routes['DELETE /me']
     const req = { user: { userId: 'u1' }, body: { token }, session: { profileId: 'p1' } }
     await handler(req as any, reply as any)
-    expect(reply.statusCode).toBe(400)
+    expect(reply.statusCode).toBe(status)
     expect(mockUserService.deactivate).not.toHaveBeenCalled()
     expect(mockUserService.deleteAccount).not.toHaveBeenCalled()
+  })
+
+  it('cleans up the session and returns 200 if the account is already deleted', async () => {
+    const handler = fastify.routes['DELETE /me']
+    mockUserService.deactivate.mockResolvedValue(false)
+    const logError = vi.spyOn(fastify.log, 'error')
+    const req = {
+      user: { userId: 'u1' },
+      body: { token: signAccountDeletionToken('u1') },
+      session: { profileId: 'p1' },
+    }
+    await handler(req as any, reply as any)
+    expect(reply.statusCode).toBe(200)
+    expect(mockUserService.deleteAccount).not.toHaveBeenCalled()
+    expect(fastify.deleteUserSessions).toHaveBeenCalledWith('u1')
+    expect(logError).not.toHaveBeenCalled()
   })
 
   it('returns 500 and skips deletion if deactivation throws', async () => {
@@ -224,7 +240,6 @@ describe('DELETE /me', () => {
 
   it('logs out and returns 200 when deletion fails after deactivation', async () => {
     const handler = fastify.routes['DELETE /me']
-    mockUserService.deactivate.mockResolvedValue(undefined)
     mockUserService.deleteAccount.mockRejectedValue(new Error('db error'))
     mockRefreshTokenService.deleteAllForUser.mockResolvedValue(undefined)
     const logError = vi.spyOn(fastify.log, 'error')
