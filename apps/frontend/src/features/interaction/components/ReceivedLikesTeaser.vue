@@ -31,7 +31,7 @@ watch(visibility, () => {
   if (visibility.value === 'visible') refreshInteractions()
 })
 
-// Every smile received so far is marked, so only a list just loaded may do it.
+// The smiles in the list are marked as seen each time it is loaded.
 watch(receivedLikes, () => {
   if (visibility.value === 'visible' && haveReceivedLikes.value) markReceivedLikesSeen()
 })

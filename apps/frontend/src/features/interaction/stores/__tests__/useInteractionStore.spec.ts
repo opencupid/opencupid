@@ -108,6 +108,7 @@ describe('useInteractionStore.sendLike', () => {
       profile: profile(OTHER_ID, 'Other'),
       isMatch: false,
       isNew: true,
+      isSeen: false,
       isAnonymous: false,
       createdAt: '2026-01-01T00:00:00.000Z',
     }
@@ -116,6 +117,7 @@ describe('useInteractionStore.sendLike', () => {
       profile: profile('someone-else', 'Stranger'),
       isMatch: false,
       isNew: true,
+      isSeen: false,
       isAnonymous: false,
       createdAt: '2026-01-01T00:00:00.000Z',
     }
@@ -135,6 +137,7 @@ describe('useInteractionStore.sendLike', () => {
       profile: profile(OTHER_ID, 'Other'),
       isMatch: false,
       isNew: true,
+      isSeen: false,
       isAnonymous: false,
       createdAt: '2026-01-01T00:00:00.000Z',
     }
@@ -148,19 +151,20 @@ describe('useInteractionStore.sendLike', () => {
   })
 })
 
+function received(id: string): ReceivedLike {
+  return {
+    id,
+    profile: null,
+    isMatch: false,
+    isNew: true,
+    isSeen: false,
+    isAnonymous: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+}
+
 describe('useInteractionStore.hideReceivedLike', () => {
   beforeEach(() => vi.clearAllMocks())
-
-  function received(id: string): ReceivedLike {
-    return {
-      id,
-      profile: null,
-      isMatch: false,
-      isNew: true,
-      isAnonymous: true,
-      createdAt: '2026-01-01T00:00:00.000Z',
-    }
-  }
 
   it('hides the like on the server, then refetches the list', async () => {
     const kept = received('clike0000000000000000002')
@@ -227,18 +231,69 @@ describe('useInteractionStore.hideReceivedLike', () => {
 })
 
 describe('useInteractionStore.markReceivedLikesSeen', () => {
-  it('reports the received likes as seen', async () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    setActivePinia(createPinia())
+  })
+
+  const seen = (id: string): ReceivedLike => ({ ...received(id), isSeen: true })
+  const stats = (receivedLikes: ReceivedLike[]) => ({
+    data: { success: true, stats: { sent: [], matches: [], receivedLikes, newMatchesCount: 0 } },
+  })
+  const [A, B, C] = [
+    'clike0000000000000000001',
+    'clike0000000000000000002',
+    'clike0000000000000000003',
+  ] as const
+
+  it('reports only the listed unseen likes, so one that arrived since stays unseen', async () => {
     mockApi.post.mockResolvedValue({ data: { success: true } })
+    mockApi.get.mockResolvedValue(stats([received(C), seen(B), seen(A)]))
+    const store = useInteractionStore()
+    store.receivedLikes = [received(B), seen(A)]
 
-    expect((await useInteractionStore().markReceivedLikesSeen()).success).toBe(true)
+    expect((await store.markReceivedLikesSeen()).success).toBe(true)
 
-    expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/received/seen')
+    expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/received/seen', {
+      likeIds: [B],
+    })
+    expect(store.receivedLikes.map((l) => l.isSeen)).toEqual([false, true, true])
+  })
+
+  it('does nothing when every listed like was seen', async () => {
+    const store = useInteractionStore()
+    store.receivedLikes = [seen(A)]
+
+    expect((await store.markReceivedLikesSeen()).success).toBe(true)
+
+    expect(mockApi.post).not.toHaveBeenCalled()
+    expect(mockApi.get).not.toHaveBeenCalled()
+  })
+
+  it('a slower refresh from before the marking does not show the like as unseen', async () => {
+    let resolveStaleRefresh!: (v: unknown) => void
+    mockApi.post.mockResolvedValue({ data: { success: true } })
+    mockApi.get
+      .mockReturnValueOnce(new Promise((r) => (resolveStaleRefresh = r)))
+      .mockResolvedValueOnce(stats([seen(A)]))
+    const store = useInteractionStore()
+    store.receivedLikes = [received(A)]
+
+    const staleRefresh = store.fetchInteractions()
+    await store.markReceivedLikesSeen()
+    resolveStaleRefresh(stats([received(A)]))
+    await staleRefresh
+
+    expect(store.receivedLikes[0]?.isSeen).toBe(true)
   })
 
   it('returns an error when the call fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockApi.post.mockRejectedValue(new Error('offline'))
+    const store = useInteractionStore()
+    store.receivedLikes = [received('clike0000000000000000001')]
 
-    expect((await useInteractionStore().markReceivedLikesSeen()).success).toBe(false)
+    expect((await store.markReceivedLikesSeen()).success).toBe(false)
+    expect(store.receivedLikes[0]?.isSeen).toBe(false)
   })
 })
