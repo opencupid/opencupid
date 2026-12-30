@@ -167,8 +167,14 @@ export const useInteractionStore = defineStore('interaction', {
     },
 
     async markReceivedLikesSeen(): Promise<StoreResponse<void>> {
+      const likeIds = this.receivedLikes.filter((l) => !l.isSeen).map((l) => l.id)
+      // The refetch below makes the teaser call this again, which ends here.
+      if (likeIds.length === 0) return storeSuccess()
       try {
-        await safeApiCall(() => api.post('/interactions/received/seen'))
+        await safeApiCall(() => api.post('/interactions/received/seen', { likeIds }))
+        // Refetch so that an older refresh still in flight, which may predate
+        // the marking, is discarded and cannot show the likes as unseen.
+        await this.fetchInteractions()
         return storeSuccess()
       } catch (error) {
         console.error('Failed to mark received likes as seen:', error)

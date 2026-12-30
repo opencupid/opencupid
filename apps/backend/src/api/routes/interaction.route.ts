@@ -256,8 +256,9 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
 
   /**
    * POST /received/seen
-   * Records that the current profile's inbox displayed its received likes, so the
-   * daily smile email leaves out every one received so far.
+   * Records that the current profile's inbox displayed these received likes, so
+   * the daily smile email leaves them out.
+   * @body {string[]} likeIds - Ids of the displayed likes (CUID)
    * @returns {{ success: boolean }}
    */
   fastify.post(
@@ -267,10 +268,11 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       config: rateLimitConfig(fastify, '1 minute', 30),
     },
     async (req, reply) => {
+      const { likeIds } = z.object({ likeIds: z.array(z.string().cuid()) }).parse(req.body)
       const myId = req.session.profileId
 
       try {
-        await service.markReceivedLikesSeen(myId)
+        await service.markReceivedLikesSeen(myId, likeIds)
         return reply.code(200).send({ success: true })
       } catch (err) {
         fastify.log.error(err)

@@ -42,12 +42,25 @@ describe('useNotificationState', () => {
     expect(hasNotifications.value).toBe(true)
   })
 
-  it('hasNotifications is true when there are received likes', () => {
+  it.each([
+    { name: 'an unseen anonymous like', likes: [{ profile: null, isSeen: false }], expected: true },
+    { name: 'a seen anonymous like', likes: [{ profile: null, isSeen: true }], expected: false },
+    { name: 'a seen named like', likes: [{ profile: { id: 'p1' }, isSeen: true }], expected: true },
+    {
+      name: 'a new anonymous like next to a seen one',
+      likes: [
+        { profile: null, isSeen: true },
+        { profile: null, isSeen: false },
+      ],
+      expected: true,
+    },
+  ])('with $name, hasNotifications is $expected', ({ likes, expected }) => {
     mockMessageStore.hasUnreadMessages = false
     mockInteractionStore.newMatchesCount = 0
-    mockInteractionStore.receivedLikes = [{ id: '1' }]
+    mockInteractionStore.receivedLikes = likes
 
-    const { hasNotifications } = useNotificationState()
-    expect(hasNotifications.value).toBe(true)
+    const { hasMatchNotifications, hasNotifications } = useNotificationState()
+    expect(hasMatchNotifications.value).toBe(expected)
+    expect(hasNotifications.value).toBe(expected)
   })
 })

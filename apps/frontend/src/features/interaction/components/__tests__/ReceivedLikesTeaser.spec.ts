@@ -27,6 +27,7 @@ function like(id: string, profile: ReceivedLike['profile']): ReceivedLike {
     profile,
     isMatch: false,
     isNew: true,
+    isSeen: false,
     isAnonymous: profile === null,
     createdAt: '2026-01-01T00:00:00.000Z',
   }
