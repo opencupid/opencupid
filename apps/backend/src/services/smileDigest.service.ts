@@ -6,7 +6,7 @@ import { receivedLikesWhere } from './interaction.service'
 import { notifierService } from './notifier.service'
 import { statusFlags } from './profileMatch.service'
 
-/** People with a smile no email has included yet, and no smile email today (UTC). */
+/** People with an unseen smile no email has included yet, and no smile email today (UTC). */
 function findCandidates(today: Date) {
   return prisma.profile.findMany({
     where: {
@@ -19,27 +19,25 @@ function findCandidates(today: Date) {
             emailPreferences: { some: { scope: 'notifications', granted: true } },
           },
         },
-        { likesReceived: { some: { emailedAt: null, hiddenByRecipientAt: null } } },
+        { likesReceived: { some: { emailedAt: null, seenAt: null, hiddenByRecipientAt: null } } },
         { likesReceived: { none: { emailedAt: { gte: today } } } },
       ],
     },
     include: {
       user: { include: { profile: { select: { publicName: true } }, ...emailPreferencesSelect } },
-      activitySummary: { select: { lastSeenAt: true } },
     },
   })
 }
 
 type Candidate = Awaited<ReturnType<typeof findCandidates>>[number]
 
-/** Smiles on the received list that arrived after the recipient's last visit. */
-function findNewSmiles({ id, activitySummary }: Candidate) {
+/** Smiles on the received list that the recipient's inbox has not displayed. */
+function findNewSmiles({ id }: Candidate) {
   const received = receivedLikesWhere(id)
   return prisma.likedProfile.findMany({
     where: {
       ...received,
-      // Undefined, so ignored, for someone without a recorded visit.
-      createdAt: { gt: activitySummary?.lastSeenAt },
+      seenAt: null,
       // The sender may have been blocked or deactivated since smiling.
       from: { ...received.from, ...statusFlags, ...blocklistWhereClause(id) },
     },
@@ -53,9 +51,9 @@ function findNewSmiles({ id, activitySummary }: Candidate) {
 }
 
 /**
- * Sends each recipient one email with the number of smiles received since their
- * last visit. Someone who stays away is emailed again only once another smile
- * has arrived; the count then covers all of them.
+ * Sends each recipient one email with the number of their unseen smiles. Someone
+ * who leaves them unseen is emailed again only once another smile has arrived;
+ * the count then covers all of them.
  *
  * Order per recipient: dispatch first, then mark the smiles. If the marking
  * fails, the retry selects the recipient again; the email is dropped by its

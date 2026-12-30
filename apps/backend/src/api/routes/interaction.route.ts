@@ -22,6 +22,11 @@ const TargetLookupParamsSchema = z.object({
 })
 
 const RATE_LIMIT_LIKE_OR_PASS = 60 // per-minute ceiling for deliberate like/pass actions
+const RECEIVED_TEASER_SIZE = 4 // received smiles the inbox shows
+
+const SeenLikesBodySchema = z.object({
+  ids: z.array(z.string().cuid()).min(1).max(RECEIVED_TEASER_SIZE),
+})
 
 const interactionRoutes: FastifyPluginAsync = async (fastify) => {
   const service = InteractionService.getInstance()
@@ -90,7 +95,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
         const [sent, matches, receivedLikes, newMatchesCount] = await Promise.all([
           service.getLikesSent(myId),
           service.getMatches(myId),
-          service.getLikesReceived(myId, 4),
+          service.getLikesReceived(myId, RECEIVED_TEASER_SIZE),
           service.getNewMatchesCount(myId),
         ])
         const response: InteractionStatsResponse = {
@@ -250,6 +255,34 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (err) {
         fastify.log.error(err)
         return sendError(reply, 500, 'Failed to fetch received likes')
+      }
+    }
+  )
+
+  /**
+   * POST /received/seen
+   * Records that the current profile's inbox displayed these received likes, so
+   * the daily smile email leaves them out. Likes the profile did not receive are
+   * ignored.
+   * @body {string[]} ids - The received likes' ids (CUID)
+   * @returns {{ success: boolean }}
+   */
+  fastify.post(
+    '/received/seen',
+    {
+      onRequest: [fastify.authenticate],
+      config: rateLimitConfig(fastify, '1 minute', 30),
+    },
+    async (req, reply) => {
+      const { ids } = SeenLikesBodySchema.parse(req.body)
+      const myId = req.session.profileId
+
+      try {
+        await service.markReceivedLikesSeen(myId, ids)
+        return reply.code(200).send({ success: true })
+      } catch (err) {
+        fastify.log.error(err)
+        return sendError(reply, 500, 'Failed to mark likes as seen')
       }
     }
   )

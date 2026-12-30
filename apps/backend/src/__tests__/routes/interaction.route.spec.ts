@@ -58,6 +58,7 @@ beforeEach(async () => {
     pass: vi.fn(),
     updateLike: vi.fn(),
     hideReceivedLike: vi.fn(),
+    markReceivedLikesSeen: vi.fn(),
   }
   mockProfileService = {
     getInteractionContextSourceById: vi.fn(),
@@ -469,6 +470,39 @@ describe('PATCH /received/:likeId/hide', () => {
     mockService.hideReceivedLike.mockRejectedValue(new Error('db'))
 
     await handler(makeReq({ params: { likeId } }), reply as any)
+
+    expect(reply.statusCode).toBe(500)
+  })
+})
+
+describe('POST /received/seen', () => {
+  const id = (n: number) => `clike000000000000000000${n}`
+  const seen = (body: unknown, profileId = 'p1') =>
+    fastify.routes['POST /received/seen'](makeReq({ session: { profileId }, body }), reply as any)
+
+  it('marks the likes for the session profile only, whatever the body says', async () => {
+    await seen({ ids: [id(1), id(2)], toId: 'p2', profileId: 'p2' })
+
+    expect(mockService.markReceivedLikesSeen).toHaveBeenCalledExactlyOnceWith('p1', [id(1), id(2)])
+    expect(reply.statusCode).toBe(200)
+    expect(reply.payload).toEqual({ success: true })
+  })
+
+  it.each([
+    ['no body', undefined],
+    ['no ids', {}],
+    ['an empty list', { ids: [] }],
+    ['more ids than the inbox shows', { ids: [1, 2, 3, 4, 5].map(id) }],
+    ['a malformed id', { ids: ['nope'] }],
+  ])('rejects %s', async (_, body) => {
+    await expect(seen(body)).rejects.toThrow()
+    expect(mockService.markReceivedLikesSeen).not.toHaveBeenCalled()
+  })
+
+  it('returns 500 when the service throws', async () => {
+    mockService.markReceivedLikesSeen.mockRejectedValue(new Error('db'))
+
+    await seen({ ids: [id(1)] })
 
     expect(reply.statusCode).toBe(500)
   })

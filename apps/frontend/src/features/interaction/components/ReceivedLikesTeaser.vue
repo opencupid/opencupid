@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faXmark } from '@fortawesome/free-solid-svg-icons'
 import { useInteractionsViewModel } from '../composables/useInteractionsViewModel'
@@ -13,6 +14,7 @@ const {
   haveReceivedLikes,
   refreshInteractions,
   hideReceivedLike,
+  markReceivedLikesSeen,
 } = useInteractionsViewModel()
 
 onMounted(() => refreshInteractions())
@@ -22,6 +24,17 @@ const emit = defineEmits<{
 }>()
 
 const displayedLikes = computed(() => receivedLikes.value.slice(0, 4))
+
+// A smile counts as seen once it is on screen, which a hidden tab's is not.
+const visibility = useDocumentVisibility()
+watch(
+  [displayedLikes, visibility],
+  () => {
+    if (visibility.value !== 'visible') return
+    markReceivedLikesSeen(displayedLikes.value.map((like) => like.id))
+  },
+  { immediate: true }
+)
 </script>
 
 <template>

@@ -23,6 +23,8 @@ import { storeError, storeSuccess, type StoreError, type StoreResponse } from '@
 interface InteractionState {
   sent: InteractionEdge[]
   receivedLikes: ReceivedLike[]
+  // Received like ids reported as seen, or being reported.
+  seenReported: string[]
   newMatchesCount: number
   matches: InteractionEdge[]
   passed: string[] // just IDs for now
@@ -39,6 +41,7 @@ export const useInteractionStore = defineStore('interaction', {
   state: (): InteractionState => ({
     sent: [],
     receivedLikes: [],
+    seenReported: [],
     newMatchesCount: 0,
     matches: [],
     passed: [],
@@ -166,6 +169,21 @@ export const useInteractionStore = defineStore('interaction', {
       }
     },
 
+    async markReceivedLikesSeen(likeIds: string[]): Promise<StoreResponse<void>> {
+      const ids = likeIds.filter((id) => !this.seenReported.includes(id))
+      if (!ids.length) return storeSuccess()
+      this.seenReported.push(...ids)
+      try {
+        await safeApiCall(() => api.post('/interactions/received/seen', { ids }))
+        return storeSuccess()
+      } catch (error) {
+        // Forget them, so that a later call sends them again.
+        this.seenReported = this.seenReported.filter((id) => !ids.includes(id))
+        console.error('Failed to mark received likes as seen:', error)
+        return storeError(error)
+      }
+    },
+
     async hideReceivedLike(likeId: string): Promise<StoreResponse<void>> {
       try {
         await safeApiCall(() => api.patch(`/interactions/received/${likeId}/hide`))
@@ -224,6 +242,7 @@ export const useInteractionStore = defineStore('interaction', {
       // Remove any other event listeners you may have added
       this.sent = []
       this.receivedLikes = []
+      this.seenReported = []
       this.matches = []
       this.passed = []
       this.contextByProfileId = {}

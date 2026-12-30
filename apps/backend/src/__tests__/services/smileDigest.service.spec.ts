@@ -24,13 +24,8 @@ vi.mock('@/services/profileMatch.service', () => ({ statusFlags: { isActive: tru
 import { sendSmileDigests } from '@/services/smileDigest.service'
 
 const NOW = new Date('2026-12-30T09:00:05Z')
-const LAST_SEEN = new Date('2026-12-28T12:00:00Z')
 
-const candidate = (id: string, lastSeenAt: Date | null = LAST_SEEN) => ({
-  id,
-  user: { id: `user-${id}` },
-  activitySummary: lastSeenAt && { lastSeenAt },
-})
+const candidate = (id: string) => ({ id, user: { id: `user-${id}` } })
 const smile = (id: string, overrides = {}) => ({
   id,
   isAnonymous: true,
@@ -86,7 +81,9 @@ describe('sendSmileDigests', () => {
     expect(mockNotifyLoadedUser.mock.calls[0][2]).toEqual(args)
   })
 
-  it('only counts smiles received after the last visit', async () => {
+  // The recipient's activity must play no part: a background tab keeps it recent,
+  // and an active visit need not have shown the inbox.
+  it('counts the smiles the inbox has not displayed, whatever the recipient last did', async () => {
     prisma.likedProfile.findMany.mockResolvedValue([])
 
     expect(await sendSmileDigests(NOW)).toBe(0)
@@ -94,7 +91,7 @@ describe('sendSmileDigests', () => {
     const { where } = prisma.likedProfile.findMany.mock.calls[0][0]
     expect(where).toMatchObject({
       toId: 'p1',
-      createdAt: { gt: LAST_SEEN },
+      seenAt: null,
       from: {
         likesReceived: 'not returned',
         isActive: true,
@@ -102,17 +99,9 @@ describe('sendSmileDigests', () => {
         blockedByProfiles: { none: { id: 'p1' } },
       },
     })
+    expect(where).not.toHaveProperty('createdAt')
+    expect(prisma.profile.findMany.mock.calls[0][0].include).not.toHaveProperty('activitySummary')
     expect(mockNotifyLoadedUser).not.toHaveBeenCalled()
-  })
-
-  it('counts every smile for someone without a recorded visit', async () => {
-    prisma.profile.findMany.mockResolvedValue([candidate('p1', null)])
-    prisma.likedProfile.findMany.mockResolvedValue([smile('l1')])
-
-    await sendSmileDigests(NOW)
-
-    const { where } = prisma.likedProfile.findMany.mock.calls[0][0]
-    expect(where.createdAt.gt).toBeUndefined()
   })
 
   it('does not repeat an email until another smile arrives, then counts all unseen ones', async () => {
@@ -140,7 +129,7 @@ describe('sendSmileDigests', () => {
           emailPreferences: { some: { scope: 'notifications', granted: true } },
         },
       },
-      { likesReceived: { some: { emailedAt: null, hiddenByRecipientAt: null } } },
+      { likesReceived: { some: { emailedAt: null, seenAt: null, hiddenByRecipientAt: null } } },
       { likesReceived: { none: { emailedAt: { gte: new Date('2026-12-30T00:00:00Z') } } } },
     ])
   })

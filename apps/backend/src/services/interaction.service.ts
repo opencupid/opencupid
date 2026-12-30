@@ -228,6 +228,17 @@ export class InteractionService {
     return count > 0
   }
 
+  /**
+   * Records when the recipient first saw received likes. Scoped to toId so a
+   * profile can only mark likes it received.
+   */
+  async markReceivedLikesSeen(profileId: string, likeIds: string[]): Promise<void> {
+    await prisma.likedProfile.updateMany({
+      where: { id: { in: likeIds }, toId: profileId, seenAt: null },
+      data: { seenAt: new Date() },
+    })
+  }
+
   async getLikesSent(profileId: string): Promise<InteractionEdge[]> {
     const likes = await prisma.likedProfile.findMany({
       where: { fromId: profileId },

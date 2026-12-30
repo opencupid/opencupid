@@ -1,10 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
-import { computed, ref } from 'vue'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { computed, nextTick, ref } from 'vue'
 import type { ReceivedLike } from '@zod/interaction/interaction.dto'
 
 const receivedLikes = ref<ReceivedLike[]>([])
 const hideReceivedLike = vi.fn()
+const markReceivedLikesSeen = vi.fn()
 
 vi.mock('../../composables/useInteractionsViewModel', () => ({
   useInteractionsViewModel: () => ({
@@ -13,6 +14,7 @@ vi.mock('../../composables/useInteractionsViewModel', () => ({
     haveReceivedLikes: computed(() => receivedLikes.value.length > 0),
     refreshInteractions: vi.fn(),
     hideReceivedLike,
+    markReceivedLikesSeen,
   }),
 }))
 
@@ -46,9 +48,18 @@ function mountTeaser() {
   })
 }
 
+enableAutoUnmount(afterEach)
+
+function setVisibility(state: DocumentVisibilityState) {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
+
 describe('ReceivedLikesTeaser', () => {
   beforeEach(() => {
     hideReceivedLike.mockReset()
+    markReceivedLikesSeen.mockReset()
+    setVisibility('visible')
     receivedLikes.value = []
   })
 
@@ -74,5 +85,36 @@ describe('ReceivedLikesTeaser', () => {
 
     expect(hideReceivedLike).toHaveBeenCalledWith('clike0000000000000000002')
     expect(wrapper.emitted('interaction:selected')).toBeUndefined()
+  })
+
+  it('reports only the smiles it displays', () => {
+    receivedLikes.value = ['l1', 'l2', 'l3', 'l4', 'l5'].map((id) => like(id, null))
+    mountTeaser()
+
+    expect(markReceivedLikesSeen).toHaveBeenCalledExactlyOnceWith(['l1', 'l2', 'l3', 'l4'])
+  })
+
+  it('reports nothing in a hidden tab until it becomes visible', async () => {
+    setVisibility('hidden')
+    receivedLikes.value = [like('l1', null)]
+    mountTeaser()
+
+    // A smile arriving by live update while the tab is in the background.
+    receivedLikes.value = [like('l2', null), like('l1', null)]
+    await nextTick()
+    expect(markReceivedLikesSeen).not.toHaveBeenCalled()
+
+    setVisibility('visible')
+    await nextTick()
+    expect(markReceivedLikesSeen).toHaveBeenCalledExactlyOnceWith(['l2', 'l1'])
+  })
+
+  it('reports smiles that appear in the list', async () => {
+    mountTeaser()
+
+    receivedLikes.value = [like('l1', null)]
+    await nextTick()
+
+    expect(markReceivedLikesSeen).toHaveBeenLastCalledWith(['l1'])
   })
 })

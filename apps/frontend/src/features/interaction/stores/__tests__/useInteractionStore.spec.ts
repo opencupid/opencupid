@@ -225,3 +225,34 @@ describe('useInteractionStore.hideReceivedLike', () => {
     expect(store.loading).toBe(false)
   })
 })
+
+describe('useInteractionStore.markReceivedLikesSeen', () => {
+  const url = '/interactions/received/seen'
+
+  it('sends each id once, also while the first report is in flight', async () => {
+    mockApi.post.mockResolvedValue({ data: { success: true } })
+    const store = useInteractionStore()
+
+    await Promise.all([
+      store.markReceivedLikesSeen(['l1', 'l2']),
+      store.markReceivedLikesSeen(['l1', 'l2']),
+    ])
+    await store.markReceivedLikesSeen(['l2', 'l3'])
+
+    expect(mockApi.post.mock.calls).toEqual([
+      [url, { ids: ['l1', 'l2'] }],
+      [url, { ids: ['l3'] }],
+    ])
+  })
+
+  it('sends the ids again after a failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockApi.post.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
+    const store = useInteractionStore()
+
+    expect((await store.markReceivedLikesSeen(['l1'])).success).toBe(false)
+    expect((await store.markReceivedLikesSeen(['l1'])).success).toBe(true)
+
+    expect(mockApi.post).toHaveBeenCalledTimes(2)
+  })
+})
