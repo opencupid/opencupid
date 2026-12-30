@@ -180,8 +180,8 @@ export const useInteractionStore = defineStore('interaction', {
       try {
         await safeApiCall(() => api.patch(`/interactions/received/${likeId}/hide`))
         this.receivedLikes = this.receivedLikes.filter((l) => l.id !== likeId)
-        // The stats endpoint returns a capped page of received likes; refetch
-        // so the next one moves into the freed slot.
+        // Refetch so that an older refresh still in flight, which may predate
+        // the hide, is discarded and cannot restore the like.
         await this.fetchInteractions()
         return storeSuccess()
       } catch (error) {

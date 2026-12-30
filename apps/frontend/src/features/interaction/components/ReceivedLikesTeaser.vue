@@ -17,13 +17,13 @@ const {
   markReceivedLikesSeen,
 } = useInteractionsViewModel()
 
+const haveAnonymousLikes = computed(() => receivedLikes.value.some((like) => !like.profile))
+
 onMounted(() => refreshInteractions())
 
 const emit = defineEmits<{
   (e: 'interaction:selected', like: ReceivedLike): void
 }>()
-
-const displayedLikes = computed(() => receivedLikes.value.slice(0, 4))
 
 // No live updates reach a hidden tab, so the list is refreshed on return to it.
 const visibility = useDocumentVisibility()
@@ -49,35 +49,35 @@ watch(receivedLikes, () => {
       cols-md="4"
       cols-lg="4"
     >
-      <BCol
-        v-for="like in displayedLikes"
+      <template
+        v-for="like in receivedLikes"
         :key="like.id"
-        class="position-relative"
       >
-        <button
-          type="button"
-          class="btn btn-secondary btn-rounded hide-like"
-          :aria-label="$t('matches.hide_like')"
-          :title="$t('matches.hide_like')"
-          data-testid="hide-received-like"
-          @click.stop="hideReceivedLike(like.id)"
-        >
-          <FontAwesomeIcon :icon="faXmark" />
-        </button>
-        <div
-          class="like-card dating p-2"
+        <BCol
           v-if="like.profile"
+          class="position-relative clickable"
         >
-          <RevealedLikeCard
-            :profile="like.profile"
-            @click="emit('interaction:selected', like)"
-          />
-        </div>
-        <!-- Anonymous: popover card with hint -->
-        <div
-          class="like-card dating p-2"
-          v-else
-        >
+          <button
+            type="button"
+            class="btn btn-secondary btn-rounded hide-like"
+            :aria-label="$t('matches.hide_like')"
+            :title="$t('matches.hide_like')"
+            data-testid="hide-received-like"
+            @click.stop="hideReceivedLike(like.id)"
+          >
+            <FontAwesomeIcon :icon="faXmark" />
+          </button>
+          <div class="like-card dating p-2">
+            <RevealedLikeCard
+              :profile="like.profile"
+              @click="emit('interaction:selected', like)"
+            />
+          </div>
+        </BCol>
+      </template>
+      <!-- One card stands for all anonymous likes -->
+      <BCol v-if="haveAnonymousLikes">
+        <div class="like-card dating p-2">
           <AnonymousLikeCard />
         </div>
       </BCol>

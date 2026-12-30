@@ -2,7 +2,7 @@
 // Presentational chip rendering the placeholder-chip + placeholder line in
 // a square aspect-ratio container. Used directly as the visual for an
 // anonymous-like option (e.g. inside AnonymousToggle), and embedded in
-// AnonymousLikeCard which wraps it with a click popover for list contexts.
+// AnonymousLikeCard which links it to the match queue.
 import { computed } from 'vue'
 import type { GenderType } from '@zod/generated/inputTypeSchemas/GenderSchema'
 import IconFemale from '@/assets/icons/interface/user-female.svg'

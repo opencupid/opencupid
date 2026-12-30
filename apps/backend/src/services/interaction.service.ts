@@ -190,11 +190,10 @@ export class InteractionService {
     })
   }
 
-  async getLikesReceived(profileId: string, limit?: number): Promise<ReceivedLike[]> {
+  async getLikesReceived(profileId: string): Promise<ReceivedLike[]> {
     const likes = await prisma.likedProfile.findMany({
       where: receivedLikesWhere(profileId),
       orderBy: [{ isAnonymous: 'asc' }, { createdAt: 'desc' }],
-      ...(limit ? { take: limit } : {}),
       include: {
         from: {
           include: profileImageInclude({ includeRestricted: true }),
