@@ -55,12 +55,12 @@ describe('DashboardDrillDownModal', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useApiCall.mockImplementation((_path: string, opts: any) => {
-      const range = opts?.params?.range ?? '72h'
+      const range = opts?.params?.range ?? '7d'
       return Promise.resolve(interactionsResponse(range))
     })
   })
 
-  it('fetches breakdown with default 72h range and renders a single combined bar chart', async () => {
+  it('fetches breakdown with default 7d range and renders a single combined bar chart', async () => {
     const wrapper = mount(DashboardDrillDownModal, {
       props: { metric: 'interactions', title: 'Interactions' },
     })
@@ -68,7 +68,7 @@ describe('DashboardDrillDownModal', () => {
 
     expect(useApiCall).toHaveBeenCalledWith(
       '/admin/stats/breakdown',
-      expect.objectContaining({ params: { metric: 'interactions', range: '72h' } })
+      expect.objectContaining({ params: { metric: 'interactions', range: '7d' } })
     )
     const charts = wrapper.findAllComponents({ name: 'Bar' })
     expect(charts).toHaveLength(1)

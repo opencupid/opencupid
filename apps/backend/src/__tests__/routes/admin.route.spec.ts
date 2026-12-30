@@ -392,7 +392,7 @@ describe('GET /stats/daily', () => {
 })
 
 describe('GET /stats/breakdown', () => {
-  it('returns three zero-filled hourly series for interactions over 72h by default', async () => {
+  it('returns three zero-filled daily series for interactions over 7d by default', async () => {
     mockPrisma.$queryRaw
       .mockResolvedValueOnce([]) // likes
       .mockResolvedValueOnce([]) // anonymous
@@ -404,13 +404,13 @@ describe('GET /stats/breakdown', () => {
     expect(reply.statusCode).toBe(200)
     expect(reply.payload.success).toBe(true)
     expect(reply.payload.metric).toBe('interactions')
-    expect(reply.payload.range).toBe('72h')
-    expect(reply.payload.unit).toBe('hour')
-    expect(reply.payload.buckets).toHaveLength(72)
+    expect(reply.payload.range).toBe('7d')
+    expect(reply.payload.unit).toBe('day')
+    expect(reply.payload.buckets).toHaveLength(7)
     expect(reply.payload.series).toHaveLength(3)
     expect(reply.payload.series.map((s: any) => s.key)).toEqual(['likes', 'anonymous', 'matches'])
     for (const s of reply.payload.series) {
-      expect(s.data).toHaveLength(72)
+      expect(s.data).toHaveLength(7)
       expect(s.data.every((d: any) => d.count === 0)).toBe(true)
     }
   })

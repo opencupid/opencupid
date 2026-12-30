@@ -190,7 +190,7 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
    *
    * Query params:
    *   metric: 'interactions' | 'messages' | 'signups' | 'active' (default: 'interactions')
-   *   range:  '24h' | '72h' | '7d'        (default: '72h')
+   *   range:  '24h' | '72h' | '7d'        (default: '7d')
    *
    * 24h/72h are bucketed by hour; 7d is bucketed by day. All buckets are
    * UTC-aligned and zero-filled so the frontend renders a uniform timeline.
@@ -199,7 +199,8 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
     try {
       const q = req.query as Record<string, string | undefined>
       const metric = BREAKDOWN_METRICS.find((m) => m === q.metric) ?? 'interactions'
-      const rangeParam: BreakdownRange = q.range === '24h' ? '24h' : q.range === '7d' ? '7d' : '72h'
+      const rangeParam: BreakdownRange =
+        q.range === '24h' ? '24h' : q.range === '72h' ? '72h' : '7d'
 
       const { since, unit, buckets } = getBreakdownConfig(rangeParam)
       const fmt = bucketFormat(unit)

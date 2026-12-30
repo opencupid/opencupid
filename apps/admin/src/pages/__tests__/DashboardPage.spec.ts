@@ -63,8 +63,8 @@ describe('DashboardPage', () => {
         return Promise.resolve({
           success: true,
           metric: 'interactions',
-          range: '72h',
-          unit: 'hour',
+          range: '7d',
+          unit: 'day',
           buckets: ['2026-05-06T00:00:00.000Z'],
           series: [
             {
@@ -147,12 +147,12 @@ describe('DashboardPage', () => {
     await flushPromises()
 
     expect(wrapper.find('.modal').exists()).toBe(true)
-    // Modal fired off the breakdown request with the default 72h range.
+    // Modal fired off the breakdown request with the default 7d range.
     const breakdownCall = useApiCall.mock.calls.find(
       (c: any[]) => c[0] === '/admin/stats/breakdown'
     )
     expect(breakdownCall).toBeTruthy()
-    expect(breakdownCall![1].params).toMatchObject({ metric: 'interactions', range: '72h' })
+    expect(breakdownCall![1].params).toMatchObject({ metric: 'interactions', range: '7d' })
   })
 
   it('opens the drill-down modal when the Messages KPI is clicked', async () => {
