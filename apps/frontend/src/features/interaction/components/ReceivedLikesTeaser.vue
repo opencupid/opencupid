@@ -23,8 +23,6 @@ const emit = defineEmits<{
   (e: 'interaction:selected', like: ReceivedLike): void
 }>()
 
-const displayedLikes = computed(() => receivedLikes.value.slice(0, 4))
-
 // No live updates reach a hidden tab, so the list is refreshed on return to it.
 const visibility = useDocumentVisibility()
 watch(visibility, () => {
@@ -50,9 +48,9 @@ watch(receivedLikes, () => {
       cols-lg="4"
     >
       <BCol
-        v-for="like in displayedLikes"
+        v-for="like in receivedLikes"
         :key="like.id"
-        class="position-relative"
+        class="position-relative clickable"
       >
         <button
           type="button"
