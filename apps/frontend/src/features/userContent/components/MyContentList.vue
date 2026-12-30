@@ -42,9 +42,10 @@ async function load(append = false) {
   }
 }
 
-onMounted(() => {
-  if (!isInitialized.value) load()
-})
+// Every time, not just the first: a moderator may have blocked an item since.
+onMounted(() => load())
+
+defineExpose({ reload: () => load() })
 
 const scrollContainer = ref<HTMLElement>()
 

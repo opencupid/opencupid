@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { Tolgee, VueTolgee } from '@tolgee/vue'
 import { FormatIcu } from '@tolgee/format-icu'
@@ -24,10 +24,12 @@ vi.mock('@/lib/api', () => ({ api: {}, safeApiCall: vi.fn() }))
 import MyContentList from '../MyContentList.vue'
 import { useUserContentStore } from '../../stores/userContentStore'
 
+const fetchMyContent = vi.fn()
 const flaggedAt = new Date('2026-12-30T12:00:00Z')
 
 function mountWith(item: Record<string, unknown>, locale = 'en') {
   const store = useUserContentStore()
+  store.fetchMyContent = fetchMyContent
   store.isInitialized = true
   store.myContent = [
     { id: 'c1', kind: 'post', isVisible: true, isModerated: false, ...item } as any,
@@ -40,7 +42,10 @@ function mountWith(item: Record<string, unknown>, locale = 'en') {
 const blocked = (reason: string) => ({ isModerated: true, moderation: { reason, flaggedAt } })
 const NOTICE = '[data-testid="moderation-notice"]'
 
-beforeEach(() => setActivePinia(createPinia()))
+beforeEach(() => {
+  setActivePinia(createPinia())
+  fetchMyContent.mockReset().mockResolvedValue({ success: true, data: { items: [] } })
+})
 
 describe('MyContentList moderation', () => {
   it('tells the author when and why an item was blocked, and disables its toolbar', () => {
@@ -72,5 +77,20 @@ describe('MyContentList moderation', () => {
 
     expect(notice.text()).toContain('<b>x</b> {date} @:a | b\nline 2')
     expect(notice.find('b').exists()).toBe(false)
+  })
+
+  it('shows a block made since the list was last open', async () => {
+    fetchMyContent.mockImplementation(async () => {
+      const store = useUserContentStore()
+      store.myContent = [{ ...store.myContent[0], ...blocked('spam') } as any]
+      return { success: true, data: { items: store.myContent } }
+    })
+    const wrapper = mountWith({})
+    expect(wrapper.find(NOTICE).exists()).toBe(false)
+
+    await flushPromises()
+
+    expect(wrapper.get(NOTICE).text()).toContain('Reason: spam')
+    expect(wrapper.getComponent({ name: 'OwnerToolbar' }).props('disabled')).toBe(true)
   })
 })

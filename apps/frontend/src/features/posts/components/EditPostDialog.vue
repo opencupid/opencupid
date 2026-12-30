@@ -83,6 +83,9 @@ const handleSubmit = async () => {
         form.value = PostFormSchema.parse({ location: props.defaultLocation })
       }
       emit('saved', result.data.post)
+    } else if (props.isEdit && !result.success && result.status === 404) {
+      // No longer editable (blocked or deleted); the list shows why.
+      emit('cancel')
     }
   } finally {
     isLoading.value = false

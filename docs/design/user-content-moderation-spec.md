@@ -91,8 +91,10 @@ Edit, delete and visibility are disabled. The server enforces this too:
 - Attaching, detaching, reordering, deleting or captioning the item's photos
   returns 403.
 
-If My posts was already open when the block happened, the notice appears the
-next time the list loads. Until then the server still refuses changes.
+If the app was already open when the block happened, the notice appears the next
+time the author opens My posts, or as soon as a change they try is refused. An
+edit form closes when its save is refused with 404. Until then the server still
+refuses changes.
 
 **Unblocking** clears the flag and `isModerated`. It never touches `isVisible`, so
 an item its author had hidden stays hidden. Blocking it again creates a new
