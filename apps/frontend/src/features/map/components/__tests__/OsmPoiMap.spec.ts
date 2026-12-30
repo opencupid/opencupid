@@ -375,6 +375,20 @@ describe('OsmPoiMap', () => {
     ;(globalThis as any).__APP_CONFIG__ = { ...__APP_CONFIG__, MAP_TILE_URL: '' }
   })
 
+  it('substitutes every {lang} token, not only the first', async () => {
+    ;(globalThis as any).__APP_CONFIG__ = {
+      ...__APP_CONFIG__,
+      MAP_TILE_URL: 'https://tiles.example.com/{lang}/light-{lang}/{z}/{x}/{y}.png',
+    }
+    await mountMap()
+    await flushPromises()
+
+    expect((L.tileLayer as any).mock.calls[0][0]).toBe(
+      'https://tiles.example.com/en/light-en/{z}/{x}/{y}.png'
+    )
+    ;(globalThis as any).__APP_CONFIG__ = { ...__APP_CONFIG__, MAP_TILE_URL: '' }
+  })
+
   it('keeps MAP_TILE_URL in dark mode when no dark tiles are configured', async () => {
     const tileUrl = 'https://tiles.example.com/{z}/{x}/{y}.png'
     ;(globalThis as any).__APP_CONFIG__ = { ...__APP_CONFIG__, MAP_TILE_URL: tileUrl }

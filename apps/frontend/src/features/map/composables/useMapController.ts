@@ -195,7 +195,7 @@ export function useMapController(
     // {lang} in the template selects the map style language (en/hu).
     const urlForMode = () =>
       (colorMode.value === 'dark' && darkTileUrl ? darkTileUrl : tileUrl).replace(
-        '{lang}',
+        /\{lang\}/g,
         locale.value
       )
     const tile = L.tileLayer(urlForMode(), { maxZoom: MAP_MAX_ZOOM, attribution }).addTo(map)
