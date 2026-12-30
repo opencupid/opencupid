@@ -169,6 +169,7 @@ export type BrowseBoundsResponse = ApiSuccess<{
 }>
 
 // User responses
+export type RequestAccountDeletionResponse = ApiSuccess<{}>
 export type DeleteAccountResponse = ApiSuccess<{}>
 export type AccountDeletionFeedbackResponse = ApiSuccess<{ id: string }>
 export type AccountDeletionFeedbackCommentResponse = ApiSuccess<{}>

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import userRoutes from '../../api/routes/user.route'
+import { signAccountDeletionToken } from '../../services/email/accountDeletionToken'
 import { MockFastify, MockReply } from '../../test-utils/fastify'
 
 let fastify: MockFastify
@@ -17,9 +18,14 @@ vi.mock('../../services/refresh-token.service', () => ({
     }
   },
 }))
+const mockSendAccountDeletionEmail = vi.hoisted(() => vi.fn())
+vi.mock('@/services/accountDeletion.service', () => ({
+  sendAccountDeletionEmail: mockSendAccountDeletionEmail,
+}))
 vi.mock('@/lib/appconfig', () => ({
   appConfig: {
     ALTCHA_HMAC_KEY: 'x',
+    UNSUBSCRIBE_SECRET: 'test-unsubscribe-secret',
     IMAGE_MAX_SIZE: 1000,
     FRONTEND_URL: 'http://test',
   },
@@ -122,15 +128,34 @@ describe('PATCH /me', () => {
   })
 })
 
+describe('POST /me/deletion-request', () => {
+  const request = () =>
+    fastify.routes['POST /me/deletion-request']({ user: { userId: 'u1' } } as any, reply as any)
+
+  it('emails the confirmation link and deletes nothing', async () => {
+    mockSendAccountDeletionEmail.mockResolvedValue(undefined)
+    await request()
+    expect(mockSendAccountDeletionEmail).toHaveBeenCalledWith('u1')
+    expect(mockUserService.deactivate).not.toHaveBeenCalled()
+    expect(mockUserService.deleteAccount).not.toHaveBeenCalled()
+    expect(reply.statusCode).toBe(200)
+  })
+
+  it('returns 500 when the email cannot be queued', async () => {
+    mockSendAccountDeletionEmail.mockRejectedValue(new Error('redis down'))
+    await request()
+    expect(reply.statusCode).toBe(500)
+  })
+})
+
 describe('DELETE /me', () => {
   it('deletes account, clears tokens and session, returns 200', async () => {
     const handler = fastify.routes['DELETE /me']
-    mockUserService.getUserById.mockResolvedValue({ email: 'a@b.com', phonenumber: null })
     mockUserService.deleteAccount.mockResolvedValue(undefined)
     mockRefreshTokenService.deleteAllForUser.mockResolvedValue(undefined)
     const req = {
       user: { userId: 'u1' },
-      body: { confirmIdentifier: 'a@b.com' },
+      body: { token: signAccountDeletionToken('u1') },
       session: { profileId: 'p1' },
     }
     await handler(req as any, reply as any)
@@ -148,7 +173,6 @@ describe('DELETE /me', () => {
 
   it('closes the live sockets of the deleted profile only', async () => {
     const handler = fastify.routes['DELETE /me']
-    mockUserService.getUserById.mockResolvedValue({ email: 'a@b.com', phonenumber: null })
     const own = [{ close: vi.fn() }, { close: vi.fn() }]
     const other = { close: vi.fn() }
     fastify.connections = new Map<string, Set<unknown>>([
@@ -157,7 +181,7 @@ describe('DELETE /me', () => {
     ])
     const req = {
       user: { userId: 'u1' },
-      body: { confirmIdentifier: 'a@b.com' },
+      body: { token: signAccountDeletionToken('u1') },
       session: { profileId: 'p1' },
     }
     await handler(req as any, reply as any)
@@ -165,79 +189,32 @@ describe('DELETE /me', () => {
     expect(other.close).not.toHaveBeenCalled()
   })
 
-  it('accepts case-insensitive confirmation', async () => {
-    const handler = fastify.routes['DELETE /me']
-    mockUserService.getUserById.mockResolvedValue({ email: 'a@b.com', phonenumber: null })
-    mockUserService.deleteAccount.mockResolvedValue(undefined)
-    mockRefreshTokenService.deleteAllForUser.mockResolvedValue(undefined)
-    const req = {
-      user: { userId: 'u1' },
-      body: { confirmIdentifier: '  A@B.COM  ' },
-      session: { profileId: 'p1' },
-    }
-    await handler(req as any, reply as any)
-    expect(reply.statusCode).toBe(200)
-    expect(mockUserService.deleteAccount).toHaveBeenCalled()
-  })
-
-  it('falls back to phonenumber identifier for phone-auth accounts', async () => {
-    const handler = fastify.routes['DELETE /me']
-    mockUserService.getUserById.mockResolvedValue({ email: null, phonenumber: '+15551234' })
-    mockUserService.deleteAccount.mockResolvedValue(undefined)
-    mockRefreshTokenService.deleteAllForUser.mockResolvedValue(undefined)
-    const req = {
-      user: { userId: 'u1' },
-      body: { confirmIdentifier: '+15551234' },
-      session: { profileId: 'p1' },
-    }
-    await handler(req as any, reply as any)
-    expect(reply.statusCode).toBe(200)
-  })
-
-  it('returns 400 if confirmIdentifier is missing', async () => {
+  it('returns 400 if the token is missing', async () => {
     const handler = fastify.routes['DELETE /me']
     const req = { user: { userId: 'u1' }, body: {}, session: { profileId: 'p1' } }
     await handler(req as any, reply as any)
     expect(reply.statusCode).toBe(400)
     expect(mockUserService.deactivate).not.toHaveBeenCalled()
-    expect(mockUserService.deleteAccount).not.toHaveBeenCalled()
   })
 
-  it('returns 400 if confirmIdentifier does not match user identifier', async () => {
+  it.each([
+    ['is invalid', 'garbage'],
+    ['belongs to another user', signAccountDeletionToken('u2')],
+  ])('returns 400 and deletes nothing if the token %s', async (_name, token) => {
     const handler = fastify.routes['DELETE /me']
-    mockUserService.getUserById.mockResolvedValue({ email: 'a@b.com', phonenumber: null })
-    const req = {
-      user: { userId: 'u1' },
-      body: { confirmIdentifier: 'wrong@example.com' },
-      session: { profileId: 'p1' },
-    }
+    const req = { user: { userId: 'u1' }, body: { token }, session: { profileId: 'p1' } }
     await handler(req as any, reply as any)
     expect(reply.statusCode).toBe(400)
-    expect(mockUserService.deactivate).not.toHaveBeenCalled()
-    expect(mockUserService.deleteAccount).not.toHaveBeenCalled()
-  })
-
-  it('returns 401 if user is gone', async () => {
-    const handler = fastify.routes['DELETE /me']
-    mockUserService.getUserById.mockResolvedValue(null)
-    const req = {
-      user: { userId: 'u1' },
-      body: { confirmIdentifier: 'a@b.com' },
-      session: { profileId: 'p1' },
-    }
-    await handler(req as any, reply as any)
-    expect(reply.statusCode).toBe(401)
     expect(mockUserService.deactivate).not.toHaveBeenCalled()
     expect(mockUserService.deleteAccount).not.toHaveBeenCalled()
   })
 
   it('returns 500 and skips deletion if deactivation throws', async () => {
     const handler = fastify.routes['DELETE /me']
-    mockUserService.getUserById.mockResolvedValue({ email: 'a@b.com', phonenumber: null })
     mockUserService.deactivate.mockRejectedValue(new Error('db error'))
     const req = {
       user: { userId: 'u1' },
-      body: { confirmIdentifier: 'a@b.com' },
+      body: { token: signAccountDeletionToken('u1') },
       session: { profileId: 'p1' },
     }
     await handler(req as any, reply as any)
@@ -247,14 +224,13 @@ describe('DELETE /me', () => {
 
   it('logs out and returns 200 when deletion fails after deactivation', async () => {
     const handler = fastify.routes['DELETE /me']
-    mockUserService.getUserById.mockResolvedValue({ email: 'a@b.com', phonenumber: null })
     mockUserService.deactivate.mockResolvedValue(undefined)
     mockUserService.deleteAccount.mockRejectedValue(new Error('db error'))
     mockRefreshTokenService.deleteAllForUser.mockResolvedValue(undefined)
     const logError = vi.spyOn(fastify.log, 'error')
     const req = {
       user: { userId: 'u1' },
-      body: { confirmIdentifier: 'a@b.com' },
+      body: { token: signAccountDeletionToken('u1') },
       session: { profileId: 'p1' },
     }
     await handler(req as any, reply as any)
@@ -269,12 +245,11 @@ describe('DELETE /me', () => {
 
   it('still returns 200 when post-delete cleanup throws', async () => {
     const handler = fastify.routes['DELETE /me']
-    mockUserService.getUserById.mockResolvedValue({ email: 'a@b.com', phonenumber: null })
     mockUserService.deleteAccount.mockResolvedValue(undefined)
     mockRefreshTokenService.deleteAllForUser.mockRejectedValue(new Error('redis down'))
     const req = {
       user: { userId: 'u1' },
-      body: { confirmIdentifier: 'a@b.com' },
+      body: { token: signAccountDeletionToken('u1') },
       session: { profileId: 'p1' },
     }
     await handler(req as any, reply as any)

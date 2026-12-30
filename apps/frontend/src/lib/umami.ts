@@ -20,13 +20,13 @@ interface UmamiPayload {
   [key: string]: unknown
 }
 
-// Secrets that appear in our own URLs: the magic-link login token (query) and
-// the signed unsubscribe token (path). Umami stores the full URL of every
+// Secrets that appear in our own URLs: the login and account deletion tokens
+// (query, the latter also inside `redirect`) and the signed unsubscribe token (path). Umami stores the full URL of every
 // event and sends the previous page as the referrer on SPA navigations.
 const SECRET_QUERY_KEYS = ['token']
 const SECRET_PATHS = [/^(\/unsubscribe\/)[^/]+/]
 
-/** `url` with login and unsubscribe tokens removed; other URLs unchanged. */
+/** `url` with login, account deletion and unsubscribe tokens removed; other URLs unchanged. */
 export function redactUrl(url: string): string {
   if (!url) return url
   let parsed: URL
@@ -38,7 +38,10 @@ export function redactUrl(url: string): string {
   if (parsed.origin !== window.location.origin) return url
   const keys = SECRET_QUERY_KEYS.filter((key) => parsed.searchParams.has(key))
   const paths = SECRET_PATHS.filter((pattern) => pattern.test(parsed.pathname))
-  if (!keys.length && !paths.length) return url
+  const redirect = parsed.searchParams.get('redirect') ?? ''
+  const safeRedirect = redactUrl(redirect)
+  if (!keys.length && !paths.length && safeRedirect === redirect) return url
+  if (safeRedirect !== redirect) parsed.searchParams.set('redirect', safeRedirect)
   for (const key of keys) parsed.searchParams.delete(key)
   for (const pattern of paths) parsed.pathname = parsed.pathname.replace(pattern, '$1:token')
   return url.startsWith('/') ? parsed.pathname + parsed.search + parsed.hash : parsed.toString()

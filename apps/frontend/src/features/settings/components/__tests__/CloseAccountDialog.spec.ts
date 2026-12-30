@@ -1,31 +1,20 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
-
-vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (k: string) => k }) }))
+import { describe, expect, it } from 'vitest'
 
 import CloseAccountDialog from '../CloseAccountDialog.vue'
 
-const t = (k: string) => k
-
-function mountDialog(props: { userIdentifier: string | null; loading?: boolean }, show = true) {
+function mountDialog() {
   return mount(CloseAccountDialog, {
-    props: {
-      userIdentifier: props.userIdentifier,
-      loading: props.loading ?? false,
-      modelValue: show,
-    },
+    props: { modelValue: true },
     global: {
-      mocks: { $t: t },
+      mocks: { $t: (k: string) => k },
       stubs: {
         BModal: {
-          props: ['show', 'busy', 'okDisabled', 'title', 'okTitle', 'cancelTitle'],
+          name: 'BModal',
+          props: ['show', 'noFooter'],
+          emits: ['ok', 'cancel', 'hidden'],
           template:
-            '<div data-testid="bmodal"><slot /><button data-testid="ok-btn" :disabled="okDisabled" @click="$emit(\'ok\', $event)">OK</button></div>',
-          emits: ['ok', 'cancel', 'hidden', 'update:modelValue'],
-        },
-        BOverlay: {
-          props: ['show'],
-          template: '<div data-testid="boverlay"><slot /></div>',
+            '<div><slot /><button v-if="!noFooter" data-testid="ok-btn" @click="$emit(\'ok\', $event)" /></div>',
         },
       },
     },
@@ -33,78 +22,29 @@ function mountDialog(props: { userIdentifier: string | null; loading?: boolean }
 }
 
 describe('CloseAccountDialog', () => {
-  it('renders confirm input', () => {
-    const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
-    expect(wrapper.find('input#close-account-confirm').exists()).toBe(true)
+  it('asks for confirmation without any input', () => {
+    const wrapper = mountDialog()
+    expect(wrapper.text()).toContain('settings.close_account_dialog_message')
+    expect(wrapper.find('input').exists()).toBe(false)
   })
 
-  it('does not reveal the email as an input placeholder', () => {
-    const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
-    expect(wrapper.find('input#close-account-confirm').attributes('placeholder')).toBeUndefined()
-  })
-
-  it('ok button is disabled when input is empty', () => {
-    const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
-    const okBtn = wrapper.find('[data-testid="ok-btn"]')
-    expect((okBtn.element as HTMLButtonElement).disabled).toBe(true)
-  })
-
-  it('ok button is disabled when input does not match email', async () => {
-    const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
-    await wrapper.find('input#close-account-confirm').setValue('wrong@example.com')
-    const okBtn = wrapper.find('[data-testid="ok-btn"]')
-    expect((okBtn.element as HTMLButtonElement).disabled).toBe(true)
-  })
-
-  it('ok button is enabled when input matches email (case-insensitive)', async () => {
-    const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
-    await wrapper.find('input#close-account-confirm').setValue('USER@EXAMPLE.COM')
-    const okBtn = wrapper.find('[data-testid="ok-btn"]')
-    expect((okBtn.element as HTMLButtonElement).disabled).toBe(false)
-  })
-
-  it('emits confirm with the typed input when ok button clicked with correct email', async () => {
-    const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
-    await wrapper.find('input#close-account-confirm').setValue('  USER@example.com  ')
+  it('on confirm, emits once and tells the user to check their email', async () => {
+    const wrapper = mountDialog()
     await wrapper.find('[data-testid="ok-btn"]').trigger('click')
-    const events = wrapper.emitted('confirm')
-    expect(events).toBeTruthy()
-    expect(events![0]).toEqual(['USER@example.com'])
+
+    expect(wrapper.emitted('confirm')).toHaveLength(1)
+    expect(wrapper.text()).toContain('settings.close_account_check_email')
+    expect(wrapper.find('[data-testid="ok-btn"]').exists()).toBe(false)
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined()
   })
 
-  it('does not emit confirm when ok button clicked with wrong email', async () => {
-    const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
-    await wrapper.find('input#close-account-confirm').setValue('wrong@example.com')
+  it('asks again when reopened', async () => {
+    const wrapper = mountDialog()
     await wrapper.find('[data-testid="ok-btn"]').trigger('click')
-    expect(wrapper.emitted('confirm')).toBeFalsy()
-  })
+    await wrapper.findComponent({ name: 'BModal' }).vm.$emit('hidden')
+    await wrapper.vm.$nextTick()
 
-  it('ok button stays disabled when userIdentifier is null, even with empty input', () => {
-    const wrapper = mountDialog({ userIdentifier: null })
-    const okBtn = wrapper.find('[data-testid="ok-btn"]')
-    expect((okBtn.element as HTMLButtonElement).disabled).toBe(true)
-  })
-
-  it('ok button is enabled when input matches phone number', async () => {
-    const wrapper = mountDialog({ userIdentifier: '+1234567890' })
-    await wrapper.find('input#close-account-confirm').setValue('+1234567890')
-    const okBtn = wrapper.find('[data-testid="ok-btn"]')
-    expect((okBtn.element as HTMLButtonElement).disabled).toBe(false)
-  })
-
-  it('ignores Enter while a deletion is in progress', async () => {
-    const wrapper = mountDialog({ userIdentifier: 'user@example.com', loading: true })
-    const input = wrapper.find('input#close-account-confirm')
-    await input.setValue('user@example.com')
-    await input.trigger('keydown.enter')
-    expect(wrapper.emitted('confirm')).toBeFalsy()
-  })
-
-  it('submits on Enter when not loading', async () => {
-    const wrapper = mountDialog({ userIdentifier: 'user@example.com' })
-    const input = wrapper.find('input#close-account-confirm')
-    await input.setValue('user@example.com')
-    await input.trigger('keydown.enter')
-    expect(wrapper.emitted('confirm')).toEqual([['user@example.com']])
+    expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
+    expect(wrapper.text()).toContain('settings.close_account_dialog_message')
   })
 })

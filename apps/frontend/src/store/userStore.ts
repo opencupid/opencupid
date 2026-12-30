@@ -19,6 +19,7 @@ import {
 import type {
   GetUserSettingsResponse,
   UpdateUserLanguageResponse,
+  RequestAccountDeletionResponse,
   DeleteAccountResponse,
   AccountDeletionFeedbackResponse,
   AccountDeletionFeedbackCommentResponse,
@@ -57,12 +58,23 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  async function deleteAccount(confirmIdentifier: string): Promise<StoreVoidSuccess | StoreError> {
-    isLoading.value = true
+  /** Emails the user a link that deletes their account when opened. */
+  async function requestAccountDeletion(): Promise<StoreVoidSuccess | StoreError> {
     try {
       await safeApiCall(() =>
-        api.delete<DeleteAccountResponse>('/users/me', { data: { confirmIdentifier } })
+        api.post<RequestAccountDeletionResponse>('/users/me/deletion-request')
       )
+      return storeSuccess()
+    } catch (error) {
+      return storeError(error, 'Failed to request account deletion')
+    }
+  }
+
+  /** `token` comes from the link in the account deletion email. */
+  async function deleteAccount(token: string): Promise<StoreVoidSuccess | StoreError> {
+    isLoading.value = true
+    try {
+      await safeApiCall(() => api.delete<DeleteAccountResponse>('/users/me', { data: { token } }))
       return storeSuccess()
     } catch (error) {
       return storeError(error, 'Failed to delete account')
@@ -105,6 +117,7 @@ export const useUserStore = defineStore('user', () => {
     isLoading,
     fetchUser,
     updateLanguage,
+    requestAccountDeletion,
     deleteAccount,
     submitAccountDeletionFeedback,
     addAccountDeletionFeedbackComment,

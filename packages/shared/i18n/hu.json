@@ -2,6 +2,7 @@
   "account_deleted": {
     "comment_label": "Mesélj róla bővebben",
     "comment_technical_issue": "Mi nem működött? Hálásak vagyunk a visszajelzésedért, mert így tudunk javítani az oldalon.",
+    "confirm_link_invalid": "Ez a link érvénytelen vagy lejárt. A fiókodat nem töröltük.",
     "message": "A fiókodat töröltük. Elmondanád, miért döntöttél úgy, hogy elhagyod ezt a közösséget?",
     "reason_bad_experience": "Rossz tapasztalatom volt itt",
     "reason_not_a_good_fit": "Ez a közösség nem nekem való",
@@ -81,6 +82,12 @@
     }
   },
   "emails": {
+    "account_deletion": {
+      "callToActionLabel": "Fiók végleges törlése",
+      "contentBody": "Az alábbi gombra kattintva véglegesen törlöd a fiókodat és az összes adatodat. Ez nem vonható vissza. A link 2 napig érvényes.",
+      "footer": "Ha nem Te kérted ezt az emailt, nyugodtan hagyd figyelmen kívül.",
+      "subject": "Fiók törlésének megerősítése"
+    },
     "fallback_hint": "Ha a gomb nem működik, másold ki és illeszd be ezt a címsorba:",
     "login_link": {
       "callToActionLabel": "Belépek",
@@ -550,8 +557,8 @@
   "settings": {
     "calls_opt_in_hint": "Ezt minden tagnál külön is letilthatod. Ha egyáltalán nem szeretnél videóhívásokat fogadni, vedd ki a pipát.",
     "close_account_button": "Fiók törlése",
-    "close_account_confirm_label": "Add meg az e-mail címedet a megerősítéshez",
-    "close_account_dialog_message": "Ez véglegesen törli a fiókodat és az összes kapcsolódó adatot. Ez a művelet nem visszavonható.",
+    "close_account_check_email": "Nézd meg az e-mailjeidet, és kattints a linkre a megerősítéshez.",
+    "close_account_dialog_message": "Biztosan törölni szeretnéd a fiókodat?",
     "close_account_dialog_title": "Fiók törlése",
     "close_account_ok_button": "Fiók végleges törlése",
     "color_mode_dark": "Váltás sötét módra",

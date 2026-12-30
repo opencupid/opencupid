@@ -1,33 +1,22 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref } from 'vue'
 
 const show = defineModel<boolean>()
 
-const props = defineProps<{
-  userIdentifier: string | null
-  loading: boolean
-}>()
-
 const emit = defineEmits<{
-  (e: 'confirm', confirmInput: string): void
+  (e: 'confirm'): void
 }>()
 
-const confirmInput = ref('')
+const confirmed = ref(false)
 
-const isConfirmed = computed(
-  () =>
-    !!props.userIdentifier &&
-    confirmInput.value.trim().toLowerCase() === props.userIdentifier.toLowerCase()
-)
-
-function emitConfirm() {
-  if (props.loading || !isConfirmed.value) return
-  emit('confirm', confirmInput.value.trim())
+function handleOk() {
+  confirmed.value = true
+  emit('confirm')
 }
 
 function onHidden() {
   show.value = false
-  confirmInput.value = ''
+  confirmed.value = false
 }
 </script>
 
@@ -39,41 +28,25 @@ function onHidden() {
     button-size="md"
     :show="show"
     :focus="false"
-    :busy="loading"
     :title="$t('settings.close_account_dialog_title')"
     :ok-title="$t('settings.close_account_ok_button')"
     :cancel-title="$t('uicomponents.dialog_cancel_button')"
-    :ok-disabled="!isConfirmed"
+    :no-footer="confirmed"
     ok-variant="danger"
     cancel-variant="link"
     cancel-class="link-secondary"
     header-variant="danger"
     initial-animation
-    @ok.prevent="emitConfirm"
+    @ok.prevent="handleOk"
     @cancel="show = false"
     @hidden="onHidden"
   >
-    <BOverlay
-      :show="loading"
-      class="w-100"
-    >
-      <p>{{ $t('settings.close_account_dialog_message') }}</p>
-      <div class="mb-3">
-        <label
-          for="close-account-confirm"
-          class="form-label"
-        >
-          {{ $t('settings.close_account_confirm_label') }}
-        </label>
-        <input
-          id="close-account-confirm"
-          v-model="confirmInput"
-          type="text"
-          class="form-control"
-          autocomplete="off"
-          @keydown.enter.prevent="emitConfirm"
-        />
-      </div>
-    </BOverlay>
+    <p aria-live="polite">
+      {{
+        confirmed
+          ? $t('settings.close_account_check_email')
+          : $t('settings.close_account_dialog_message')
+      }}
+    </p>
   </BModal>
 </template>

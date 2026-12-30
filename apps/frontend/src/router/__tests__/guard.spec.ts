@@ -10,6 +10,7 @@ vi.mock('@/features/auth/views/MagicLink.vue', () => stub)
 vi.mock('@/features/app/views/AppShellLayout.vue', () => stub)
 vi.mock('@/features/browse/views/BrowseProfiles.vue', () => stub)
 vi.mock('@/features/settings/views/AccountDeletedView.vue', () => stub)
+vi.mock('@/features/settings/views/ConfirmAccountDeletionView.vue', () => stub)
 vi.mock('@/features/onboarding/views/Onboarding.vue', () => stub)
 
 import router from '../index'
@@ -20,6 +21,14 @@ describe('router auth guard', () => {
     authStore.isLoggedIn = true
     await router.replace('/browse')
     authStore.isLoggedIn = false
+  })
+
+  it('takes a signed-in user from the deletion email straight to the confirmation', async () => {
+    authStore.isLoggedIn = true
+    const target = '/confirm-account-deletion?token=a.b.c'
+    await router.push({ path: '/magic-link', query: { token: 'abc123', redirect: target } })
+
+    expect(router.currentRoute.value.fullPath).toBe(target)
   })
 
   it('sends a logged-out visitor to Login, remembering the deep link', async () => {

@@ -96,10 +96,9 @@ export const VerifyTokenPayloadSchema = z.object({
 })
 export type VerifyTokenPayload = z.infer<typeof VerifyTokenPayloadSchema>
 
-// Identifier typed by the user to confirm account deletion. The route checks
-// it against the authenticated user's email (or phonenumber) case-insensitively.
+// Confirmation token from the link in the account deletion email.
 export const DeleteAccountPayloadSchema = z.object({
-  confirmIdentifier: z.string().min(1),
+  token: z.string().min(1),
 })
 export type DeleteAccountPayload = z.infer<typeof DeleteAccountPayloadSchema>
 

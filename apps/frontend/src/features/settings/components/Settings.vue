@@ -32,7 +32,6 @@ usePwaInstall()
 
 const isLoading = ref(true)
 const showCloseAccountDialog = ref(false)
-const isClosingAccount = ref(false)
 
 const optInModel = computed<ProfileOptInSettings>({
   get() {
@@ -63,16 +62,9 @@ function openCloseAccountDialog() {
   showCloseAccountDialog.value = true
 }
 
-async function handleCloseAccount(confirmInput: string) {
+function handleCloseAccount() {
   tracker.track('confirm-delete')
-  isClosingAccount.value = true
-  const result = await userStore.deleteAccount(confirmInput)
-  isClosingAccount.value = false
-  showCloseAccountDialog.value = false
-  if (result.success) {
-    await authStore.logout()
-    router.push({ name: 'AccountDeleted' })
-  }
+  userStore.requestAccountDeletion()
 }
 </script>
 
@@ -130,8 +122,6 @@ async function handleCloseAccount(confirmInput: string) {
 
     <CloseAccountDialog
       v-model="showCloseAccountDialog"
-      :user-identifier="userStore.user?.email ?? userStore.user?.phonenumber ?? null"
-      :loading="isClosingAccount"
       @confirm="handleCloseAccount"
     />
   </div>

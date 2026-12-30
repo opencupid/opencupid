@@ -1,11 +1,14 @@
 import { FastifyPluginAsync } from 'fastify'
 import { UserService } from '@/services/user.service'
+import { sendAccountDeletionEmail } from '@/services/accountDeletion.service'
+import { verifyAccountDeletionToken } from '@/services/email/accountDeletionToken'
 import { RefreshTokenService } from '@/services/refresh-token.service'
 import { rateLimitConfig, sendError, sendUnauthorizedError } from '../helpers'
 import { validateBody } from '@/utils/zodValidate'
 
 import type {
   GetUserSettingsResponse,
+  RequestAccountDeletionResponse,
   DeleteAccountResponse,
   AccountDeletionFeedbackResponse,
   AccountDeletionFeedbackCommentResponse,
@@ -85,6 +88,37 @@ const userRoutes: FastifyPluginAsync = async (fastify) => {
       }
     }
   )
+
+  /**
+   * POST /me/deletion-request
+   * Emails the user a link that deletes their account when opened. Nothing is
+   * deleted until then.
+   * @returns {RequestAccountDeletionResponse}
+   */
+  fastify.post(
+    '/me/deletion-request',
+    {
+      onRequest: [fastify.authenticate],
+      config: rateLimitConfig(fastify, '1 hour', 5),
+    },
+    async (req, reply) => {
+      try {
+        await sendAccountDeletionEmail(req.user.userId)
+      } catch (error) {
+        fastify.log.error({ err: error }, 'Error sending account deletion email')
+        return sendError(reply, 500, 'Failed to request account deletion')
+      }
+      const response: RequestAccountDeletionResponse = { success: true }
+      return reply.code(200).send(response)
+    }
+  )
+
+  /**
+   * DELETE /me
+   * Deletes the account and logs out every device.
+   * @body {string} token - Confirmation token from the account deletion email
+   * @returns {DeleteAccountResponse}
+   */
   fastify.delete(
     '/me',
     {
@@ -94,15 +128,10 @@ const userRoutes: FastifyPluginAsync = async (fastify) => {
       const body = validateBody<DeleteAccountPayload>(DeleteAccountPayloadSchema, req, reply)
       if (!body) return
 
-      // Server-side confirmation: the typed identifier must match the
-      // authenticated user's email (or phonenumber for phone-auth accounts),
-      // case-insensitively. Defends against direct API misuse — the client
-      // dialog is not the only line of defence.
-      const user = await userService.getUserById(req.user.userId)
-      if (!user) return sendUnauthorizedError(reply)
-      const identifier = user.email ?? user.phonenumber ?? null
-      if (!identifier || body.confirmIdentifier.trim().toLowerCase() !== identifier.toLowerCase()) {
-        return sendError(reply, 400, 'Confirmation identifier does not match')
+      // The session alone is not enough: the token proves the user received the
+      // email sent by POST /me/deletion-request.
+      if (!verifyAccountDeletionToken(body.token, req.user.userId)) {
+        return sendError(reply, 400, 'Invalid or expired deletion link')
       }
 
       // Deactivate first: from here on the account cannot sign in again, so a
