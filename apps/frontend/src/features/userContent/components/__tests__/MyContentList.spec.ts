@@ -6,6 +6,11 @@ import { FormatIcu } from '@tolgee/format-icu'
 import en from '@shared/i18n/en.json'
 import hu from '@shared/i18n/hu.json'
 
+const useInfiniteScroll = vi.hoisted(() => vi.fn())
+vi.mock('@vueuse/core', async (original) => ({
+  ...(await original<typeof import('@vueuse/core')>()),
+  useInfiniteScroll,
+}))
 vi.mock('../ContentCard.vue', () => ({
   default: { props: ['item', 'showDetails'], template: '<div class="card-stub" />' },
 }))
@@ -93,4 +98,17 @@ describe('MyContentList moderation', () => {
     expect(wrapper.get(NOTICE).text()).toContain('Reason: spam')
     expect(wrapper.getComponent({ name: 'OwnerToolbar' }).props('disabled')).toBe(true)
   })
+})
+
+it('can still load more after a reload replaced a page that was loading', async () => {
+  const fullPage = { success: true, data: { items: Array(20).fill({}) } }
+  fetchMyContent.mockResolvedValue(fullPage)
+  const wrapper = mountWith({})
+  await flushPromises()
+  const [, loadMore, { canLoadMore }] = useInfiniteScroll.mock.lastCall!
+
+  fetchMyContent.mockResolvedValueOnce({ success: true, data: undefined })
+  await Promise.all([loadMore(), (wrapper.vm as any).reload()])
+
+  expect(canLoadMore()).toBe(true)
 })

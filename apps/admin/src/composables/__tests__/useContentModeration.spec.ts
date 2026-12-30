@@ -21,17 +21,21 @@ it('listContent sends the filters and turns dates into Date objects', async () =
         isVisible: true,
         postedBy: { id: 'p1', publicName: 'Alice' },
         images: [],
+        event: null,
+        community: null,
         moderation: { reason: 'spam', flaggedAt: '2026-12-30T10:00:00.000Z' },
       },
     ],
     total: 1,
+    nextCursor: 'next',
   })
-  const query = { kind: 'post' as const, status: 'blocked' as const, page: 2, pageSize: 24 }
+  const query = { kind: 'post' as const, status: 'blocked' as const, cursor: 'prev', pageSize: 24 }
 
-  const { items, total } = await listContent(query)
+  const { items, total, nextCursor } = await listContent(query)
 
   expect(request).toHaveBeenCalledWith('/admin/content', { params: query })
   expect(total).toBe(1)
+  expect(nextCursor).toBe('next')
   expect(items[0]!.createdAt).toEqual(new Date('2026-12-01T10:00:00Z'))
   expect(items[0]!.moderation!.flaggedAt).toEqual(new Date('2026-12-30T10:00:00Z'))
 })

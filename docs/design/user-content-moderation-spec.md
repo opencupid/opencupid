@@ -89,7 +89,8 @@ Edit, delete and visibility are disabled. The server enforces this too:
 - Editing, deleting or changing visibility returns the 404 already used for
   "not found or access denied".
 - Attaching, detaching, reordering, deleting or captioning the item's photos
-  returns 403.
+  returns 403. The check locks the item's row in the same transaction as the
+  change, so it can't slip past a block made at that moment.
 
 If the app was already open when the block happened, the notice appears the next
 time the author opens My posts, or as soon as a change they try is refused. An
@@ -106,7 +107,10 @@ flag, and the author sees only the active one.
 - **User content:** a grid of items, newest first, filtered by kind and status
   (all, active, blocked). It includes items hidden by their author and leaves
   out deleted ones. Each card shows the first image, kind, text, author, date,
-  a "Hidden by author" badge where it applies, and any active block.
+  a "Hidden by author" badge where it applies, and any active block. Text
+  includes an event's venue and a community's description, contact URL and email;
+  addresses are plain text, not links. The list pages by a `(createdAt, id)`
+  cursor, so content added or deleted meanwhile doesn't repeat or skip items.
 
 Block opens a dialog with a required reason of 1–1000 characters after
 trimming, and warns that the author will see it exactly as written. Unblock

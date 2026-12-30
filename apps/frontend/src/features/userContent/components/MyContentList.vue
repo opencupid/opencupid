@@ -34,11 +34,9 @@ async function load(append = false) {
     limit: pageSize,
     offset: currentPage.value * pageSize,
   })
-  if (result.success) {
-    const fetched = result.data?.items ?? []
-    if (fetched.length < pageSize) {
-      hasMore.value = false
-    }
+  // No data means a newer request replaced this one.
+  if (result.success && result.data && result.data.items.length < pageSize) {
+    hasMore.value = false
   }
 }
 

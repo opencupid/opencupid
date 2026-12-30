@@ -57,8 +57,8 @@ export class ImageServiceError extends Error {
  * raw SQL is needed.
  *
  * Lock order (always): the Profile row (profile-gallery work only), then Image
- * rows in id order, then ImageAttachment rows. Post galleries take no
- * gallery-level lock.
+ * rows in id order, then the UserContent row (post-gallery work only), then
+ * ImageAttachment rows.
  */
 
 /** Serialize work on one Profile gallery (keeps Profile.hasFace consistent). */
@@ -92,6 +92,20 @@ async function lockImages(tx: Prisma.TransactionClient, imageIds: string[]) {
   return images
 }
 
+/**
+ * Photos of content an admin has blocked are frozen along with it. Locks the
+ * content row, so a block waits for the caller's transaction, or the caller
+ * waits for the block and sees it.
+ */
+async function lockUnblockedContent(tx: Prisma.TransactionClient, userContentId: string) {
+  const { isModerated } = await tx.userContent.update({
+    where: { id: userContentId },
+    data: { updatedAt: new Date() },
+    select: { isModerated: true },
+  })
+  if (isModerated) throw new ImageServiceError('CONTENT_BLOCKED', 'Content is blocked')
+}
+
 /** An image may be attached only by its owner, and only while it is in no gallery or message. */
 function assertAttachable(
   image: { id: string; ownerProfileId: string; attachment: unknown; messageGallery: unknown },
@@ -109,8 +123,7 @@ function assertAttachable(
  * Rewrite a gallery's order to `items` order by permuting the positions the
  * gallery already holds: the i-th image gets the i-th smallest existing value.
  * No new sequence values are drawn, so an image attached concurrently (which
- * draws a higher value) still lands last, and no gallery-level lock is needed
- * for post galleries. Positions are written in two phases (negatives, then
+ * draws a higher value) still lands last. Positions are written in two phases (negatives, then
  * final values) so the per-gallery unique index never sees a duplicate midway.
  */
 async function reorderGallery(
@@ -130,6 +143,7 @@ async function reorderGallery(
     }
     throw err
   }
+  if ('userContentId' in gallery) await lockUnblockedContent(tx, gallery.userContentId)
 
   // Validated under the locks: these images cannot join or leave the gallery meanwhile.
   const members = await tx.imageAttachment.findMany({
@@ -261,11 +275,11 @@ export class ImageService {
   async attachToUserContent(imageId: string, userContentId: string): Promise<void> {
     const content = await prisma.userContent.findUnique({ where: { id: userContentId } })
     if (!content) throw new ImageServiceError('NOT_FOUND', 'UserContent not found')
-    await this.assertContentNotBlocked({ id: userContentId })
 
     await prisma.$transaction(async (tx) => {
       const [image] = await lockImages(tx, [imageId])
       assertAttachable(image, content.postedById)
+      await lockUnblockedContent(tx, userContentId)
       await tx.imageAttachment.create({ data: { imageId, userContentId } })
     })
   }
@@ -344,10 +358,10 @@ export class ImageService {
     userContentId: string
   ): Promise<void> {
     await this.assertOwner(imageId, requesterProfileId)
-    await this.assertContentNotBlocked({ id: userContentId })
 
     await prisma.$transaction(async (tx) => {
       await lockImages(tx, [imageId])
+      await lockUnblockedContent(tx, userContentId)
       const { count } = await tx.imageAttachment.deleteMany({ where: { imageId, userContentId } })
       if (count === 0) {
         throw new ImageServiceError('NOT_FOUND', 'Image is not attached to this content gallery')
@@ -363,15 +377,6 @@ export class ImageService {
       throw new ImageServiceError('OWNER_MISMATCH', 'Image owner mismatch')
     }
     return image
-  }
-
-  /** Photos of content an admin has blocked are frozen along with it. */
-  private async assertContentNotBlocked(where: Prisma.UserContentWhereInput): Promise<void> {
-    const blocked = await prisma.userContent.findFirst({
-      where: { ...where, isModerated: true },
-      select: { id: true },
-    })
-    if (blocked) throw new ImageServiceError('CONTENT_BLOCKED', 'Content is blocked')
   }
 
   async processImage(filePath: string, outputDir: string, baseName: string) {
@@ -456,10 +461,13 @@ export class ImageService {
     patch: { altText?: string }
   ): Promise<Image> {
     const image = await this.assertOwner(imageId, requesterProfileId)
-    await this.assertContentNotBlocked({ images: { some: { imageId } } })
-    return prisma.image.update({
-      where: { id: imageId },
-      data: { altText: patch.altText ?? image.altText },
+    return prisma.$transaction(async (tx) => {
+      const [{ attachment }] = await lockImages(tx, [imageId])
+      if (attachment?.userContentId) await lockUnblockedContent(tx, attachment.userContentId)
+      return tx.image.update({
+        where: { id: imageId },
+        data: { altText: patch.altText ?? image.altText },
+      })
     })
   }
 
@@ -470,11 +478,11 @@ export class ImageService {
    */
   async deleteImage(imageId: string, requesterProfileId: string): Promise<void> {
     const image = await this.assertOwner(imageId, requesterProfileId)
-    await this.assertContentNotBlocked({ images: { some: { imageId } } })
 
     await prisma.$transaction(async (tx) => {
       await lockProfileGallery(tx, image.ownerProfileId)
-      await lockImages(tx, [imageId])
+      const [{ attachment }] = await lockImages(tx, [imageId])
+      if (attachment?.userContentId) await lockUnblockedContent(tx, attachment.userContentId)
       await tx.image.delete({ where: { id: imageId } }) // cascades its attachment
       await syncProfileHasFace(tx, image.ownerProfileId)
     })
@@ -539,7 +547,6 @@ export class ImageService {
    * Reorder a UserContent gallery to the order of `items` (array order wins).
    */
   async reorderUserContentGallery(userContentId: string, items: ImagePosition[]): Promise<Image[]> {
-    await this.assertContentNotBlocked({ id: userContentId })
     await prisma.$transaction(async (tx) => {
       await reorderGallery(tx, { userContentId }, items)
     })

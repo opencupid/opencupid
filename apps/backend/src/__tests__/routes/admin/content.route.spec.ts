@@ -49,18 +49,19 @@ describe('GET /', () => {
     postedBy: { id: 'p1', publicName: 'Alice' },
     images: [{ image: { id: 'img-1' } }],
     moderationFlags: [{ reason: 'spam', flaggedAt }],
+    event: null,
+    community: null,
   }
   const list = (query: Record<string, string | undefined>) =>
     fastify.routes['GET /']!({ query }, reply) as Promise<unknown>
 
   it('defaults to every item, first page', async () => {
-    mocks.content.listForModeration.mockResolvedValue({ rows: [row], total: 1 })
+    mocks.content.listForModeration.mockResolvedValue({ rows: [row], total: 1, nextCursor: 'next' })
 
     await list({})
 
     expect(mocks.content.listForModeration).toHaveBeenCalledWith({
       status: 'all',
-      page: 1,
       pageSize: 24,
     })
     expect(reply.statusCode).toBe(200)
@@ -75,13 +76,48 @@ describe('GET /', () => {
           isVisible: false,
           postedBy: { id: 'p1', publicName: 'Alice' },
           images: [{ from: 'img-1', position: 0 }],
+          event: null,
+          community: null,
           moderation: { reason: 'spam', flaggedAt },
         },
       ],
       total: 1,
-      page: 1,
-      pageSize: 24,
+      nextCursor: 'next',
     })
+  })
+
+  it('decodes the cursor', async () => {
+    mocks.content.listForModeration.mockResolvedValue({ rows: [], total: 0, nextCursor: null })
+
+    await list({ cursor: `2026-12-01T10:00:00.123Z_${id}` })
+
+    expect(mocks.content.listForModeration).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cursor: { createdAt: new Date('2026-12-01T10:00:00.123Z'), id },
+      })
+    )
+  })
+
+  it("includes an event's venue and a community's description and contacts", async () => {
+    const event = { venue: 'Park' }
+    const community = {
+      description: 'About us',
+      contactUrl: 'https://x.example',
+      contactEmail: null,
+    }
+    mocks.content.listForModeration.mockResolvedValue({
+      rows: [
+        { ...row, kind: 'event', event },
+        { ...row, kind: 'community', community },
+      ],
+      total: 2,
+      nextCursor: null,
+    })
+
+    await list({})
+
+    expect(reply.payload.items[0]).toMatchObject({ event, community: null })
+    expect(reply.payload.items[1]).toMatchObject({ event: null, community })
   })
 
   it('returns moderation null for items without an active flag', async () => {
@@ -95,14 +131,17 @@ describe('GET /', () => {
     expect(reply.payload.items[0].moderation).toBeNull()
   })
 
-  it.each([{ status: 'bogus' }, { kind: 'profile' }, { page: '0' }, { pageSize: '101' }])(
-    'rejects %o',
-    async (query) => {
-      await list(query)
-      expect(reply.statusCode).toBe(400)
-      expect(mocks.content.listForModeration).not.toHaveBeenCalled()
-    }
-  )
+  it.each([
+    { status: 'bogus' },
+    { kind: 'profile' },
+    { cursor: 'x' },
+    { cursor: 'nodate_x' },
+    { pageSize: '101' },
+  ])('rejects %o', async (query) => {
+    await list(query)
+    expect(reply.statusCode).toBe(400)
+    expect(mocks.content.listForModeration).not.toHaveBeenCalled()
+  })
 
   it('returns 500 when the query fails', async () => {
     mocks.content.listForModeration.mockRejectedValue(new Error('down'))

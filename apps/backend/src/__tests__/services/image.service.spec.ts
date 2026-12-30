@@ -94,6 +94,7 @@ beforeEach(async () => {
   // image / userContent extensions land. Re-bind it to the live mockPrisma
   // so transactions see the full surface.
   mockPrisma.$transaction = vi.fn((fn: (client: any) => any) => fn(mockPrisma))
+  mockPrisma.userContent.update.mockResolvedValue({ isModerated: false })
   mockPrisma.imageAttachment.findMany.mockResolvedValue([])
   mockPrisma.imageAttachment.findFirst.mockResolvedValue(null)
   mockPrisma.localizedProfileField.findFirst.mockResolvedValue(null)
@@ -659,36 +660,78 @@ describe('match queue sync after a profile gallery change', () => {
 })
 
 describe('photos of moderated content', () => {
-  const BLOCKED = { code: 'CONTENT_BLOCKED' }
-  const byContent = { where: { id: 'c1', isModerated: true }, select: { id: true } }
-  const byImage = {
-    where: { images: { some: { imageId: 'a' } }, isModerated: true },
-    select: { id: true },
+  const contentLock = {
+    where: { id: 'c1' },
+    data: { updatedAt: expect.any(Date) },
+    select: { isModerated: true },
   }
 
   beforeEach(() => {
-    mockPrisma.image.findUnique.mockResolvedValue(img('a'))
+    const attached = img('a', { attachment: { userContentId: 'c1' } })
+    mockPrisma.image.findUnique.mockResolvedValue(attached)
     mockPrisma.userContent.findUnique.mockResolvedValue({ id: 'c1', postedById: ME })
-    mockPrisma.userContent.findFirst.mockResolvedValue({ id: 'c1' })
-    given(img('a'))
+    mockPrisma.imageAttachment.findMany.mockResolvedValue([{ imageId: 'a', position: 1 }])
+    given(attached)
   })
 
-  it.each([
-    ['attachToUserContent', byContent, () => service.attachToUserContent('a', 'c1')],
-    ['detachFromUserContent', byContent, () => service.detachFromUserContent('a', ME, 'c1')],
+  const changes: [string, () => Promise<unknown>][] = [
+    ['detachFromUserContent', () => service.detachFromUserContent('a', ME, 'c1')],
     [
       'reorderUserContentGallery',
-      byContent,
       () => service.reorderUserContentGallery('c1', [{ id: 'a', position: 0 }]),
     ],
-    ['deleteImage', byImage, () => service.deleteImage('a', ME)],
-    ['updateImage', byImage, () => service.updateImage('a', ME, { altText: 'x' })],
-  ])('%s is refused and changes nothing', async (_name, lookup, call) => {
-    await expect(call()).rejects.toMatchObject(BLOCKED)
+    ['deleteImage', () => service.deleteImage('a', ME)],
+    ['updateImage', () => service.updateImage('a', ME, { altText: 'x' })],
+    [
+      'attachToUserContent',
+      () => {
+        given(img('a'))
+        return service.attachToUserContent('a', 'c1')
+      },
+    ],
+  ]
 
-    expect(mockPrisma.userContent.findFirst).toHaveBeenCalledWith(lookup)
-    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
-    expect(mockPrisma.image.update).not.toHaveBeenCalled()
+  const writes = () => [
+    mockPrisma.imageAttachment.create,
+    mockPrisma.imageAttachment.update,
+    mockPrisma.imageAttachment.deleteMany,
+    mockPrisma.image.delete,
+  ]
+
+  it.each(changes)('%s is refused under the content lock and changes nothing', async (_n, call) => {
+    mockPrisma.userContent.update.mockResolvedValue({ isModerated: true })
+
+    await expect(call()).rejects.toMatchObject({ code: 'CONTENT_BLOCKED' })
+
+    expect(mockPrisma.userContent.update).toHaveBeenCalledWith(contentLock)
+    for (const write of writes()) expect(write).not.toHaveBeenCalled()
+    for (const [args] of mockPrisma.image.update.mock.calls) {
+      expect(args.data).not.toHaveProperty('altText')
+    }
     expect(mockUnlink).not.toHaveBeenCalled()
+  })
+
+  it.each(changes)('%s locks the image, then the content, before writing', async (_n, call) => {
+    let inTransaction = false
+    mockPrisma.$transaction = vi.fn(async (fn: (client: any) => any) => {
+      inTransaction = true
+      try {
+        return await fn(mockPrisma)
+      } finally {
+        inTransaction = false
+      }
+    })
+    mockPrisma.userContent.update.mockImplementation(async () => {
+      expect(inTransaction).toBe(true)
+      for (const write of writes()) expect(write).not.toHaveBeenCalled()
+      return { isModerated: false }
+    })
+
+    await call()
+
+    expect(mockPrisma.userContent.update).toHaveBeenCalledOnce()
+    expect(firstCall(mockPrisma.image.update)).toBeLessThan(
+      firstCall(mockPrisma.userContent.update)
+    )
   })
 })

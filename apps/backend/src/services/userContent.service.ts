@@ -10,7 +10,7 @@ import { notBlockedUserWhere } from '@/db/includes/notBlockedUserWhere'
 import { notPastEventWhere } from '@/db/includes/notPastEventWhere'
 import { profileImageInclude, userContentTagsInclude } from '@/db/includes/profileIncludes'
 import { TagService } from './tag.service'
-import type { AdminContentQuery } from '@zod/admin/content.dto'
+import { encodeAdminContentCursor, type AdminContentQuery } from '@zod/admin/content.dto'
 import type { BaseUserContentPayload, ContentKind } from '@shared/zod/userContent/userContent.dto'
 
 /**
@@ -90,6 +90,8 @@ const ownerContentInclude = {
 
 const moderationListInclude = {
   postedBy: { select: { id: true, publicName: true } },
+  event: { select: { venue: true } },
+  community: { select: { description: true, contactUrl: true, contactEmail: true } },
   ...userContentImagesInclude,
   ...activeModerationInclude,
 } as const
@@ -234,26 +236,39 @@ export class UserContentService {
     })
   }
 
-  /** Admin list: everything not deleted, whatever its author's visibility setting. */
+  /**
+   * Admin list: everything not deleted, whatever its author's visibility setting.
+   * Pages by cursor, because members add and delete content while the admin scrolls.
+   */
   async listForModeration(
     query: AdminContentQuery
-  ): Promise<{ rows: ModerationContentRow[]; total: number }> {
+  ): Promise<{ rows: ModerationContentRow[]; total: number; nextCursor: string | null }> {
     const where: Prisma.UserContentWhereInput = {
       isDeleted: false,
       kind: query.kind,
       ...(query.status === 'all' ? {} : { isModerated: query.status === 'blocked' }),
     }
-    const [rows, total] = await Promise.all([
+    const { cursor, pageSize } = query
+    const afterCursor: Prisma.UserContentWhereInput = cursor
+      ? {
+          OR: [
+            { createdAt: { lt: cursor.createdAt } },
+            { createdAt: cursor.createdAt, id: { gt: cursor.id } },
+          ],
+        }
+      : {}
+    const [found, total] = await Promise.all([
       prisma.userContent.findMany({
-        where,
+        where: { ...where, ...afterCursor },
         include: moderationListInclude,
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        take: query.pageSize,
-        skip: (query.page - 1) * query.pageSize,
+        take: pageSize + 1, // the extra row only tells whether there is a next page
       }),
       prisma.userContent.count({ where }),
     ])
-    return { rows, total }
+    const rows = found.slice(0, pageSize)
+    const nextCursor = found.length > pageSize ? encodeAdminContentCursor(rows[pageSize - 1]) : null
+    return { rows, total, nextCursor }
   }
 
   async existsNotDeleted(id: string): Promise<boolean> {

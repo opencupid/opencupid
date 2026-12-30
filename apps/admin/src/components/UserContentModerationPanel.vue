@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import {
   MAX_BLOCK_REASON_LENGTH,
   type AdminContentItem,
@@ -14,20 +14,19 @@ const PAGE_SIZE = 24
 
 const items = ref<AdminContentItem[]>([])
 const total = ref(0)
-const page = ref(1)
+const nextCursor = ref<string | null>(null)
 const loading = ref(false)
 const error = ref<string | null>(null)
 
 const kindFilter = ref<'' | ContentKind>('')
 const statusFilter = ref<AdminContentStatus>('all')
 
-const hasMore = computed(() => items.value.length < total.value)
-
 // Only the newest request may write its result, so a slow response to an
 // earlier filter can't replace the current list.
 let latestRequest = 0
 
-async function fetchPage(target: number) {
+/** Loads the page after `cursor`, or replaces the list from the top without one. */
+async function fetchPage(cursor?: string) {
   const request = ++latestRequest
   loading.value = true
   error.value = null
@@ -35,23 +34,43 @@ async function fetchPage(target: number) {
     const res = await listContent({
       kind: kindFilter.value || undefined,
       status: statusFilter.value,
-      page: target,
+      cursor,
       pageSize: PAGE_SIZE,
     })
     if (request !== latestRequest) return
-    items.value = target === 1 ? res.items : [...items.value, ...res.items]
+    items.value = cursor ? [...items.value, ...res.items] : res.items
     total.value = res.total
-    page.value = target
+    nextCursor.value = res.nextCursor
   } catch (err) {
     if (request !== latestRequest) return
     error.value = err instanceof Error ? err.message : 'failed to load'
+    if (!cursor) {
+      // What is on screen belongs to an earlier filter or predates a block.
+      items.value = []
+      total.value = 0
+      nextCursor.value = null
+    }
+    return
   } finally {
     if (request === latestRequest) loading.value = false
   }
+  await nextTick()
+  recheckSentinel()
 }
 
 function loadMore() {
-  if (!loading.value && hasMore.value) fetchPage(page.value + 1)
+  if (!loading.value && !error.value && nextCursor.value) fetchPage(nextCursor.value)
+}
+
+function retry() {
+  fetchPage(nextCursor.value ?? undefined)
+}
+
+/** An event's venue or a community's contacts. Plain text: a reported link may be harmful. */
+function extraLines(item: AdminContentItem) {
+  return [item.event?.venue, item.community?.contactUrl, item.community?.contactEmail].filter(
+    (line): line is string => !!line
+  )
 }
 
 function cardImage(item: AdminContentItem) {
@@ -92,15 +111,22 @@ async function confirm() {
   } finally {
     saving.value = false
   }
-  // Changing a filtered list shifts the offsets of later pages, so start over.
-  await fetchPage(1)
+  await fetchPage()
 }
 
 const sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | null = null
 
+// The observer reports only changes, so a sentinel that never left the view
+// would stop the scroll. Observing it again reports where it is now.
+function recheckSentinel() {
+  if (!observer || !sentinel.value) return
+  observer.unobserve(sentinel.value)
+  observer.observe(sentinel.value)
+}
+
 onMounted(() => {
-  fetchPage(1)
+  fetchPage()
   observer = new IntersectionObserver(
     ([entry]) => {
       if (entry?.isIntersecting) loadMore()
@@ -117,9 +143,16 @@ onUnmounted(() => observer?.disconnect())
   <div>
     <div
       v-if="error"
-      class="alert alert-danger"
+      class="alert alert-danger d-flex align-items-center gap-3"
     >
-      {{ error }}
+      <span class="flex-grow-1">{{ error }}</span>
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-danger"
+        @click="retry"
+      >
+        Retry
+      </button>
     </div>
 
     <div class="mb-3 d-flex flex-wrap gap-3 align-items-center">
@@ -128,7 +161,7 @@ onUnmounted(() => observer?.disconnect())
         v-model="kindFilter"
         class="form-select w-auto"
         aria-label="Kind"
-        @change="fetchPage(1)"
+        @change="fetchPage()"
       >
         <option value="">All kinds</option>
         <option
@@ -144,7 +177,7 @@ onUnmounted(() => observer?.disconnect())
         v-model="statusFilter"
         class="form-select w-auto"
         aria-label="Status"
-        @change="fetchPage(1)"
+        @change="fetchPage()"
       >
         <option value="all">All statuses</option>
         <option value="active">Active</option>
@@ -183,6 +216,19 @@ onUnmounted(() => observer?.disconnect())
             >
               {{ item.content }}
             </p>
+            <p
+              v-if="item.community?.description"
+              class="content-text small mb-0"
+            >
+              {{ item.community.description }}
+            </p>
+            <div
+              v-for="line in extraLines(item)"
+              :key="line"
+              class="small text-break"
+            >
+              {{ line }}
+            </div>
             <div class="small text-muted d-flex align-items-center gap-2">
               <span>{{ item.postedBy.publicName }}, {{ item.createdAt.toLocaleDateString() }}</span>
               <PublicProfileLink
@@ -250,12 +296,21 @@ onUnmounted(() => observer?.disconnect())
               </h5>
             </div>
             <div class="modal-body">
-              <p
-                class="dialog-text"
+              <div
+                class="dialog-text mb-3"
                 data-testid="dialog-content"
               >
-                {{ pending.item.content }}
-              </p>
+                <p>{{ pending.item.content }}</p>
+                <p v-if="pending.item.community?.description">
+                  {{ pending.item.community.description }}
+                </p>
+                <div
+                  v-for="line in extraLines(pending.item)"
+                  :key="line"
+                >
+                  {{ line }}
+                </div>
+              </div>
               <template v-if="pending.action === 'block'">
                 <label
                   for="block-reason"

@@ -24,6 +24,8 @@ function mapAdminContentItem(row: ModerationContentRow): AdminContentItem {
     isVisible: row.isVisible,
     postedBy: row.postedBy,
     images: row.images.map((j, position) => toPublicImage(j.image, position)),
+    event: row.event,
+    community: row.community,
     moderation: row.moderationFlags[0] ?? null,
   }
 }
@@ -35,19 +37,19 @@ const adminContentRoutes: FastifyPluginAsync = async (fastify) => {
   const cluster = ClusterService.getInstance()
 
   /**
-   * GET /?kind=&status=&page=&pageSize=
+   * GET /?kind=&status=&cursor=&pageSize=
    * Every item not deleted, newest first, including ones their author has hidden.
-   * @returns {{ success, items: AdminContentItem[], total, page, pageSize }}
+   * @returns {{ success, items: AdminContentItem[], total, nextCursor }} nextCursor is
+   *   null on the last page
    */
   fastify.get('/', async (req, reply) => {
     const query = AdminContentQuerySchema.safeParse(req.query)
     if (!query.success) return sendError(reply, 400, 'Invalid query parameters')
-    const { page, pageSize } = query.data
     try {
-      const { rows, total } = await content.listForModeration(query.data)
+      const { rows, total, nextCursor } = await content.listForModeration(query.data)
       return reply
         .code(200)
-        .send({ success: true, items: rows.map(mapAdminContentItem), total, page, pageSize })
+        .send({ success: true, items: rows.map(mapAdminContentItem), total, nextCursor })
     } catch (err) {
       fastify.log.error({ err }, 'Error listing content for moderation')
       return sendError(reply, 500, 'Failed to list content')

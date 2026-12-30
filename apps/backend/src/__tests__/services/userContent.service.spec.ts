@@ -112,7 +112,6 @@ describe('listForModeration', () => {
     mockPrisma.userContent.count.mockResolvedValue(50)
     const result = await service.listForModeration({
       status: 'all',
-      page: 1,
       pageSize: 24,
       ...query,
     })
@@ -132,15 +131,47 @@ describe('listForModeration', () => {
     expect(args.where).toEqual({ isDeleted: false, isModerated, kind: 'event' })
   })
 
-  it('pages newest first and counts the same set', async () => {
-    const { args, result } = await list({ page: 3, status: 'blocked' })
-    expect(args).toMatchObject({
-      skip: 48,
-      take: 24,
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+  const row = (id: string) => ({ id, createdAt: new Date('2026-12-01T10:00:00.123Z') })
+
+  it('returns a cursor to the last row when there are more', async () => {
+    mockPrisma.userContent.findMany.mockResolvedValue([row('a'), row('b'), row('c')])
+
+    const { args, result } = await list({ pageSize: 2 })
+
+    expect(args).toMatchObject({ take: 3, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] })
+    expect(result).toEqual({
+      rows: [row('a'), row('b')],
+      total: 50,
+      nextCursor: '2026-12-01T10:00:00.123Z_b',
     })
-    expect(mockPrisma.userContent.count).toHaveBeenCalledWith({ where: args.where })
-    expect(result).toEqual({ rows: [], total: 50 })
+  })
+
+  it('returns no cursor on the last page', async () => {
+    mockPrisma.userContent.findMany.mockResolvedValue([row('a'), row('b')])
+    expect((await list({ pageSize: 2 })).result.nextCursor).toBeNull()
+  })
+
+  it('continues after the cursor row, but counts the whole set', async () => {
+    const { createdAt } = row('b')
+    const { args } = await list({ status: 'blocked', cursor: { createdAt, id: 'b' } })
+
+    expect(args.where).toEqual({
+      isDeleted: false,
+      isModerated: true,
+      OR: [{ createdAt: { lt: createdAt } }, { createdAt, id: { gt: 'b' } }],
+    })
+    expect(args).not.toHaveProperty('skip')
+    expect(mockPrisma.userContent.count).toHaveBeenCalledWith({
+      where: { isDeleted: false, isModerated: true },
+    })
+  })
+
+  it('loads the text that events and communities keep in their own tables', async () => {
+    const { args } = await list()
+    expect(args.include).toMatchObject({
+      event: { select: { venue: true } },
+      community: { select: { description: true, contactUrl: true, contactEmail: true } },
+    })
   })
 })
 

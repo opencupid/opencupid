@@ -66,6 +66,7 @@ type StoreCommunityResponse = StoreResponse<{ community: OwnerCommunity }>
 type StoreFeedItemsResponse = StoreResponse<{ items: UserContentMetadata[] }>
 type StoreProfileContentResponse = StoreResponse<{ items: PublicUserContent[] }>
 
+let myContentAbortController: AbortController | null = null
 let feedInBoundsAbortController: AbortController | null = null
 let publicPostAbortController: AbortController | null = null
 let publicEventAbortController: AbortController | null = null
@@ -109,10 +110,15 @@ export const useUserContentStore = defineStore('userContent', {
     async fetchMyContent(
       query: { limit?: number; offset?: number } = {}
     ): Promise<StoreMyContentResponse> {
+      // A reload replaces the list, so a page still loading for the old one
+      // must not be appended to it.
+      if (myContentAbortController) myContentAbortController.abort()
+      const controller = new AbortController()
+      myContentAbortController = controller
       this.isLoading = true
       try {
         const res = await safeApiCall(() =>
-          api.get<MyContentResponse>('/content/me', { params: query })
+          api.get<MyContentResponse>('/content/me', { params: query, signal: controller.signal })
         )
         const items = OwnerUserContentArraySchema.parse(res.data.items)
 
@@ -124,9 +130,10 @@ export const useUserContentStore = defineStore('userContent', {
         this.isInitialized = true
         return storeSuccess({ items })
       } catch (error: any) {
+        if (error instanceof CanceledError) return storeSuccess()
         return storeError(error, 'Failed to fetch my content')
       } finally {
-        this.isLoading = false
+        if (controller === myContentAbortController) this.isLoading = false
       }
     },
 

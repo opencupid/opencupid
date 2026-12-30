@@ -120,6 +120,30 @@ describe('useUserContentStore', () => {
 
       expect(store.myContent.map((c) => c.id)).toEqual([CUID_1, CUID_2])
     })
+
+    it('drops a page still loading when the list is reloaded', async () => {
+      const store = useUserContentStore()
+      let answerReload!: (value: unknown) => void
+      mockApi.get
+        .mockImplementationOnce(
+          (_url: string, { signal }: { signal: AbortSignal }) =>
+            new Promise((_resolve, reject) =>
+              signal.addEventListener('abort', () => reject(new CanceledError()))
+            )
+        )
+        .mockReturnValueOnce(new Promise((resolve) => (answerReload = resolve)))
+
+      const page = store.fetchMyContent({ limit: 20, offset: 20 })
+      const reload = store.fetchMyContent({ limit: 20, offset: 0 })
+
+      expect(await page).toEqual({ success: true, data: undefined })
+      expect(store.isLoading).toBe(true)
+
+      answerReload({ data: { success: true, items: [makeOwnerPost(CUID_1)] } })
+      await reload
+      expect(store.myContent.map((c) => c.id)).toEqual([CUID_1])
+      expect(store.isLoading).toBe(false)
+    })
   })
 
   describe('myPosts / myEvents / myCommunities getters', () => {
