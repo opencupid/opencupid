@@ -23,6 +23,7 @@ export { CommunityContentScalarFieldEnumSchema } from './CommunityContentScalarF
 export { ProfileSessionLogScalarFieldEnumSchema } from './ProfileSessionLogScalarFieldEnumSchema';
 export { ProfileActivitySummaryScalarFieldEnumSchema } from './ProfileActivitySummaryScalarFieldEnumSchema';
 export { ProfileTrustFlagScalarFieldEnumSchema } from './ProfileTrustFlagScalarFieldEnumSchema';
+export { ModerationFlagScalarFieldEnumSchema } from './ModerationFlagScalarFieldEnumSchema';
 export { MessageTemplateScalarFieldEnumSchema } from './MessageTemplateScalarFieldEnumSchema';
 export { AccountDeletionFeedbackScalarFieldEnumSchema } from './AccountDeletionFeedbackScalarFieldEnumSchema';
 export { NearbySignupNotificationScalarFieldEnumSchema } from './NearbySignupNotificationScalarFieldEnumSchema';

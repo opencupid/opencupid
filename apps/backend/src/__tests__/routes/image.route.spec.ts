@@ -337,3 +337,21 @@ describe('image.route', () => {
     })
   })
 })
+
+describe('photos of moderated content', () => {
+  const params = { id: 'ckxyz0000000000000000imag' }
+
+  it.each([
+    ['deleteImage', 'DELETE /:id', { params }],
+    ['updateImage', 'PATCH /:id', { params, body: { altText: 'x' } }],
+  ])('%s → 403', async (method, route, overrides) => {
+    mockImageService[method].mockRejectedValue(
+      new ImageServiceError('CONTENT_BLOCKED', 'Content is blocked')
+    )
+
+    await fastify.routes[route](makeReq(overrides), reply as any)
+
+    expect(reply.statusCode).toBe(403)
+    expect(reply.payload).toMatchObject({ message: 'CONTENT_BLOCKED' })
+  })
+})

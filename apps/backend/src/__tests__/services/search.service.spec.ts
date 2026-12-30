@@ -206,6 +206,16 @@ describe('SearchService.search — profiles (trigram)', () => {
 })
 
 describe('SearchService.search — posts (trigram)', () => {
+  it('excludes moderated content of every kind', async () => {
+    const router = installQueryRawRouter()
+
+    await service.search('guitar', 'en', 'me')
+
+    for (const calls of [router.postCalls, router.eventCalls, router.communityCalls]) {
+      expect((calls[0][0] as string[]).join('?')).toContain('p."isModerated" = false')
+    }
+  })
+
   it('excludes content authored by blocked users', async () => {
     const router = installQueryRawRouter()
 

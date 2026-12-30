@@ -474,6 +474,10 @@ model UserContent {
   images    ImageAttachment[]
   tags      Tag[]             @relation("UserContentTags")
 
+  /// True exactly while a ModerationFlag is active. Written only by moderation.service.ts.
+  isModerated     Boolean          @default(false)
+  moderationFlags ModerationFlag[]
+
   @@unique([externalSource, externalId])
   @@index([postedById])
   @@index([kind])
@@ -568,6 +572,25 @@ model ProfileTrustFlag {
   // (not representable in Prisma schema syntax).
 
   @@index([profileId, clearedAt])
+}
+
+/// Admin block on one piece of content; active while clearedAt is null.
+/// Exactly one target column is set (CHECK constraint in the migration), and a
+/// target has at most one active flag (partial unique index in the migration).
+/// To moderate another model, add its nullable FK here and to both of those,
+/// and an isModerated column on that model.
+model ModerationFlag {
+  id            String       @id @default(cuid())
+  userContentId String?
+  userContent   UserContent? @relation(fields: [userContentId], references: [id], onDelete: Cascade)
+  /// Shown to the author verbatim.
+  reason        String
+  flaggedAt     DateTime     @default(now())
+  flaggedBy     String
+  clearedAt     DateTime?
+  clearedBy     String?
+
+  @@index([userContentId, clearedAt])
 }
 
 enum TrustReason {

@@ -410,6 +410,7 @@
       "visibility": "Látható?"
     },
     "messages": {
+      "blocked": "Moderátor letiltotta: {date}. Indoklás: {reason}",
       "confirm_delete": "Biztosan törölni szeretnéd ezt a hirdetést?",
       "error_load": "Nem sikerült betölteni a hirdetéseket",
       "no_posts": "Nincsenek hirdetések"

@@ -31,6 +31,7 @@ const editingCommunity = ref<OwnerCommunity | undefined>()
 const defaultLocation = computed(() => LocationSchema.parse(formData?.location ?? {}))
 
 const contentStore = useUserContentStore()
+const contentList = ref<InstanceType<typeof MyContentList>>()
 
 watch(
   editingPostId,
@@ -103,41 +104,46 @@ function handleEdit(item: OwnerUserContent) {
   }
 }
 
-async function handleDelete(item: OwnerUserContent) {
-  if (!confirm(t('posts.messages.confirm_delete'))) return
+function deleteItem(item: OwnerUserContent) {
   switch (item.kind) {
     case 'post':
-      await contentStore.deletePost(item.id)
-      break
+      return contentStore.deletePost(item.id)
     case 'event':
-      await contentStore.deleteEvent(item.id)
-      break
+      return contentStore.deleteEvent(item.id)
     case 'community':
-      await contentStore.deleteCommunity(item.id)
-      break
+      return contentStore.deleteCommunity(item.id)
   }
 }
 
-async function handleHide(item: OwnerUserContent) {
+function toggleVisibility(item: OwnerUserContent) {
   const isVisible = item.isVisible !== false
   switch (item.kind) {
     case 'post':
-      if (isVisible) await contentStore.hidePost(item.id)
-      else await contentStore.showPost(item.id)
-      break
+      return isVisible ? contentStore.hidePost(item.id) : contentStore.showPost(item.id)
     case 'event':
-      await contentStore.updateEvent(item.id, { isVisible: !isVisible })
-      break
+      return contentStore.updateEvent(item.id, { isVisible: !isVisible })
     case 'community':
-      await contentStore.updateCommunity(item.id, { isVisible: !isVisible })
-      break
+      return contentStore.updateCommunity(item.id, { isVisible: !isVisible })
   }
+}
+
+// A refused change means the list is out of date, e.g. the item was blocked meanwhile.
+async function handleDelete(item: OwnerUserContent) {
+  if (!confirm(t('posts.messages.confirm_delete'))) return
+  const result = await deleteItem(item)
+  if (!result.success) await contentList.value?.reload()
+}
+
+async function handleHide(item: OwnerUserContent) {
+  const result = await toggleVisibility(item)
+  if (!result.success) await contentList.value?.reload()
 }
 </script>
 
 <template>
   <template v-if="subView === 'myposts'">
     <MyContentList
+      ref="contentList"
       @intent:edit="handleEdit"
       @intent:delete="handleDelete"
       @intent:hide="handleHide"

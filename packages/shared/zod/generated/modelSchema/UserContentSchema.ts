@@ -26,6 +26,10 @@ export const UserContentSchema = z.object({
   externalId: z.string().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
+  /**
+   * True exactly while a ModerationFlag is active. Written only by moderation.service.ts.
+   */
+  isModerated: z.boolean(),
 })
 
 export type UserContent = z.infer<typeof UserContentSchema>

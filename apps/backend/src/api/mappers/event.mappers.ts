@@ -64,6 +64,7 @@ export function mapDbEventToOwner(row: EventWithMetadata, ctx: MapperContext): O
     updatedAt: row.updatedAt,
     isDeleted: row.isDeleted,
     isVisible: row.isVisible,
+    isModerated: row.isModerated,
     isOwn: true,
     postedBy: mapProfileSummary(row.postedBy),
     location: extractLocation(row) ?? undefined,

@@ -228,7 +228,7 @@ describe('PostService.findManyByIdsHydrated', () => {
       id: { in: ['c1', 'c2'] },
       kind: 'post',
       isDeleted: false,
-      OR: [{ postedById: 'viewer-1' }, { isVisible: true }],
+      OR: [{ postedById: 'viewer-1' }, { isDeleted: false, isVisible: true, isModerated: false }],
     })
     expect(args.include.tags).toBeDefined()
   })

@@ -94,6 +94,7 @@ beforeEach(async () => {
   // image / userContent extensions land. Re-bind it to the live mockPrisma
   // so transactions see the full surface.
   mockPrisma.$transaction = vi.fn((fn: (client: any) => any) => fn(mockPrisma))
+  mockPrisma.userContent.update.mockResolvedValue({ isModerated: false })
   mockPrisma.imageAttachment.findMany.mockResolvedValue([])
   mockPrisma.imageAttachment.findFirst.mockResolvedValue(null)
   mockPrisma.localizedProfileField.findFirst.mockResolvedValue(null)
@@ -655,5 +656,82 @@ describe('match queue sync after a profile gallery change', () => {
     mockPrisma.$transaction.mockRejectedValue(new Error('rolled back'))
     await expect(change()).rejects.toThrow('rolled back')
     expect(mockEnqueueSync).not.toHaveBeenCalled()
+  })
+})
+
+describe('photos of moderated content', () => {
+  const contentLock = {
+    where: { id: 'c1' },
+    data: { updatedAt: expect.any(Date) },
+    select: { isModerated: true },
+  }
+
+  beforeEach(() => {
+    const attached = img('a', { attachment: { userContentId: 'c1' } })
+    mockPrisma.image.findUnique.mockResolvedValue(attached)
+    mockPrisma.userContent.findUnique.mockResolvedValue({ id: 'c1', postedById: ME })
+    mockPrisma.imageAttachment.findMany.mockResolvedValue([{ imageId: 'a', position: 1 }])
+    given(attached)
+  })
+
+  const changes: [string, () => Promise<unknown>][] = [
+    ['detachFromUserContent', () => service.detachFromUserContent('a', ME, 'c1')],
+    [
+      'reorderUserContentGallery',
+      () => service.reorderUserContentGallery('c1', [{ id: 'a', position: 0 }]),
+    ],
+    ['deleteImage', () => service.deleteImage('a', ME)],
+    ['updateImage', () => service.updateImage('a', ME, { altText: 'x' })],
+    [
+      'attachToUserContent',
+      () => {
+        given(img('a'))
+        return service.attachToUserContent('a', 'c1')
+      },
+    ],
+  ]
+
+  const writes = () => [
+    mockPrisma.imageAttachment.create,
+    mockPrisma.imageAttachment.update,
+    mockPrisma.imageAttachment.deleteMany,
+    mockPrisma.image.delete,
+  ]
+
+  it.each(changes)('%s is refused under the content lock and changes nothing', async (_n, call) => {
+    mockPrisma.userContent.update.mockResolvedValue({ isModerated: true })
+
+    await expect(call()).rejects.toMatchObject({ code: 'CONTENT_BLOCKED' })
+
+    expect(mockPrisma.userContent.update).toHaveBeenCalledWith(contentLock)
+    for (const write of writes()) expect(write).not.toHaveBeenCalled()
+    for (const [args] of mockPrisma.image.update.mock.calls) {
+      expect(args.data).not.toHaveProperty('altText')
+    }
+    expect(mockUnlink).not.toHaveBeenCalled()
+  })
+
+  it.each(changes)('%s locks the image, then the content, before writing', async (_n, call) => {
+    let inTransaction = false
+    mockPrisma.$transaction = vi.fn(async (fn: (client: any) => any) => {
+      inTransaction = true
+      try {
+        return await fn(mockPrisma)
+      } finally {
+        inTransaction = false
+      }
+    })
+    mockPrisma.userContent.update.mockImplementation(async () => {
+      expect(inTransaction).toBe(true)
+      for (const write of writes()) expect(write).not.toHaveBeenCalled()
+      return { isModerated: false }
+    })
+
+    await call()
+
+    expect(mockPrisma.userContent.update).toHaveBeenCalledOnce()
+    expect(firstCall(mockPrisma.image.update)).toBeLessThan(
+      firstCall(mockPrisma.userContent.update)
+    )
   })
 })

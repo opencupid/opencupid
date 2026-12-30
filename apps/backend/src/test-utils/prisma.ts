@@ -116,6 +116,12 @@ export function createMockPrisma() {
       deleteMany: vi.fn(),
       count: vi.fn(),
     },
+    moderationFlag: {
+      create: vi.fn(),
+      findFirst: vi.fn(),
+      findMany: vi.fn(),
+      updateMany: vi.fn(),
+    },
     postContent: {
       findUnique: vi.fn(),
       findMany: vi.fn(),

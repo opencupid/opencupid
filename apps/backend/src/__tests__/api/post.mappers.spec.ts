@@ -72,6 +72,7 @@ const baseDbPost: any = {
   content: 'Test post content',
   isDeleted: false,
   isVisible: true,
+  isModerated: false,
   createdAt: new Date('2025-01-01'),
   updatedAt: new Date('2025-01-01'),
   postedById: 'clprofile000000000001',

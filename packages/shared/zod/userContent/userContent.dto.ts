@@ -4,6 +4,7 @@ import { ConversationContextSchema } from '../interaction/interactionContext.dto
 import { LocationSchema } from '@zod/dto/location.dto'
 import { PublicImageSchema } from '../image/image.dto'
 import { MAX_TAGS_PER_CONTENT, PublicTagSchema } from '../tag/tag.dto'
+import { ModerationNoticeSchema } from '../moderation/moderation.dto'
 import { csvEnumSchema } from '../dto/csvEnum.dto'
 
 /**
@@ -101,6 +102,10 @@ export type BaseUserContentPayload = z.infer<typeof BaseUserContentPayloadSchema
 export const OwnerUserContentOverlaySchema = z.object({
   isDeleted: z.boolean(),
   isVisible: z.boolean(),
+  /** Blocked by an admin; the author can't change or delete it. */
+  isModerated: z.boolean(),
+  /** Only GET /content/me loads it, and only blocked items have it. */
+  moderation: ModerationNoticeSchema.optional(),
   isOwn: z.literal(true),
   updatedAt: z.coerce.date(),
 })

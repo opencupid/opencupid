@@ -273,3 +273,30 @@ describe('content/image.route', () => {
     })
   })
 })
+
+describe('photos of moderated content', () => {
+  const imageId = 'ckxyz0000000000000000imag'
+
+  it.each([
+    ['attachToUserContent', 'POST /:contentId/image/attach', { body: { imageId } }],
+    [
+      'detachFromUserContent',
+      'DELETE /:contentId/image/:imageId',
+      { params: { contentId: CONTENT_ID, imageId } },
+    ],
+    [
+      'reorderUserContentGallery',
+      'PATCH /:contentId/image/order',
+      { body: { images: [{ id: imageId, position: 0 }] } },
+    ],
+  ])('%s → 403', async (method, route, overrides) => {
+    mockImageService[method].mockRejectedValue(
+      new ImageServiceError('CONTENT_BLOCKED', 'Content is blocked')
+    )
+
+    await fastify.routes[route](makeReq(overrides), reply as any)
+
+    expect(reply.statusCode).toBe(403)
+    expect(reply.payload).toMatchObject({ message: 'CONTENT_BLOCKED' })
+  })
+})

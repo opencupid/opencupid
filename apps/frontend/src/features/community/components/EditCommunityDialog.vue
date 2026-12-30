@@ -136,6 +136,9 @@ const handleSubmit = async () => {
         imageBtn.value?.markSaved()
       }
       emit('saved', result.data.community)
+    } else if (props.isEdit && !result.success && result.status === 404) {
+      // No longer editable (blocked or deleted); the list shows why.
+      emit('cancel')
     }
   } finally {
     isLoading.value = false

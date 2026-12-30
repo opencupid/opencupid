@@ -165,6 +165,7 @@ vi.mock('../../api/mappers/messaging.mappers', () => ({
 }))
 
 import adminRoutes from '../../api/routes/admin.route'
+import adminContentRoutes from '../../api/routes/admin/content.route'
 import { MockReply } from '../../test-utils/fastify'
 import { ProfileTrustService } from '../../services/profileTrust.service'
 import { Prisma } from '@prisma/client'
@@ -2510,5 +2511,19 @@ describe('X-Admin-Authenticated header check', () => {
 
     // Hook does not override the default status code when allowing through
     expect(freshReply.statusCode).toBe(200)
+  })
+})
+
+describe('child routes', () => {
+  it('serves content moderation behind the admin header', async () => {
+    const parent: any = { ...fastify, addHook: vi.fn(), register: vi.fn() }
+    for (const verb of ['get', 'post', 'patch', 'delete']) parent[verb] = vi.fn()
+
+    await adminRoutes(parent, {})
+
+    expect(parent.register).toHaveBeenCalledWith(adminContentRoutes, { prefix: '/content' })
+    expect(parent.addHook.mock.invocationCallOrder[0]).toBeLessThan(
+      parent.register.mock.invocationCallOrder[0]!
+    )
   })
 })

@@ -1,10 +1,16 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
+import {
+  editableContentWhere,
+  publicContentWhere,
+  viewableContentWhere,
+} from '@/db/includes/userContentWhere'
 import { blocklistWhereClause } from '@/db/includes/blocklistWhereClause'
 import { notBlockedUserWhere } from '@/db/includes/notBlockedUserWhere'
 import { notPastEventWhere } from '@/db/includes/notPastEventWhere'
 import { profileImageInclude, userContentTagsInclude } from '@/db/includes/profileIncludes'
 import { TagService } from './tag.service'
+import { encodeAdminContentCursor, type AdminContentQuery } from '@zod/admin/content.dto'
 import type { BaseUserContentPayload, ContentKind } from '@shared/zod/userContent/userContent.dto'
 
 /**
@@ -69,6 +75,27 @@ const hydratedContentInclude = {
   ...userContentTagsInclude,
 } as const
 
+/** The active admin block, limited to what the author may read. Not for public reads. */
+export const activeModerationInclude = {
+  moderationFlags: {
+    where: { clearedAt: null },
+    select: { reason: true, flaggedAt: true },
+  },
+} as const satisfies Prisma.UserContentInclude
+
+const ownerContentInclude = {
+  ...hydratedContentInclude,
+  ...activeModerationInclude,
+} as const
+
+const moderationListInclude = {
+  postedBy: { select: { id: true, publicName: true } },
+  event: { select: { venue: true } },
+  community: { select: { description: true, contactUrl: true, contactEmail: true } },
+  ...userContentImagesInclude,
+  ...activeModerationInclude,
+} as const
+
 export type UserContentMetadataRow = Prisma.UserContentGetPayload<{
   include: typeof profileSummaryInclude
 }>
@@ -79,6 +106,14 @@ export type ContentSummaryRow = Prisma.UserContentGetPayload<{
 
 export type HydratedContentRow = Prisma.UserContentGetPayload<{
   include: typeof hydratedContentInclude
+}>
+
+export type OwnerContentRow = Prisma.UserContentGetPayload<{
+  include: typeof ownerContentInclude
+}>
+
+export type ModerationContentRow = Prisma.UserContentGetPayload<{
+  include: typeof moderationListInclude
 }>
 
 export class UserContentService {
@@ -96,8 +131,7 @@ export class UserContentService {
   async findFeed(opts: ListOptions): Promise<UserContentMetadataRow[]> {
     return prisma.userContent.findMany({
       where: {
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         kind: opts.kind,
         postedBy: notBlockedUserWhere,
       },
@@ -114,8 +148,7 @@ export class UserContentService {
   ): Promise<UserContentMetadataRow[]> {
     return prisma.userContent.findMany({
       where: {
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         kind: { in: opts.kinds },
         lat: { gte: box.south, lte: box.north },
         lon: { gte: box.west, lte: box.east },
@@ -139,8 +172,7 @@ export class UserContentService {
     const dLon = radiusKm / (111 * Math.cos((lat * Math.PI) / 180))
     return prisma.userContent.findMany({
       where: {
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         kind: opts.kind,
         lat: { gte: lat - dLat, lte: lat + dLat },
         lon: { gte: lon - dLon, lte: lon + dLon },
@@ -160,8 +192,7 @@ export class UserContentService {
     return prisma.userContent.findMany({
       where: {
         postedById: profileId,
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         kind: opts.kind,
       },
       include: hydratedContentInclude,
@@ -181,14 +212,14 @@ export class UserContentService {
   async findByProfileIdOwner(
     profileId: string,
     opts: Omit<ListOptions, 'includeInvisible'>
-  ): Promise<HydratedContentRow[]> {
+  ): Promise<OwnerContentRow[]> {
     return prisma.userContent.findMany({
       where: {
         postedById: profileId,
         isDeleted: false,
         kind: opts.kind,
       },
-      include: hydratedContentInclude,
+      include: ownerContentInclude,
       orderBy: { createdAt: 'desc' },
       take: opts.limit,
       skip: opts.offset,
@@ -199,16 +230,58 @@ export class UserContentService {
     return prisma.userContent.findFirst({
       where: {
         id,
-        isDeleted: false,
-        OR: [{ postedById: viewerProfileId }, { isVisible: true }],
+        ...viewableContentWhere(viewerProfileId),
       },
       include: contentSummaryInclude,
     })
   }
 
+  /**
+   * Admin list: everything not deleted, whatever its author's visibility setting.
+   * Pages by cursor, because members add and delete content while the admin scrolls.
+   */
+  async listForModeration(
+    query: AdminContentQuery
+  ): Promise<{ rows: ModerationContentRow[]; total: number; nextCursor: string | null }> {
+    const where: Prisma.UserContentWhereInput = {
+      isDeleted: false,
+      kind: query.kind,
+      ...(query.status === 'all' ? {} : { isModerated: query.status === 'blocked' }),
+    }
+    const { cursor, pageSize } = query
+    const afterCursor: Prisma.UserContentWhereInput = cursor
+      ? {
+          OR: [
+            { createdAt: { lt: cursor.createdAt } },
+            { createdAt: cursor.createdAt, id: { gt: cursor.id } },
+          ],
+        }
+      : {}
+    const [found, total] = await Promise.all([
+      prisma.userContent.findMany({
+        where: { ...where, ...afterCursor },
+        include: moderationListInclude,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        take: pageSize + 1, // the extra row only tells whether there is a next page
+      }),
+      prisma.userContent.count({ where }),
+    ])
+    const rows = found.slice(0, pageSize)
+    const nextCursor = found.length > pageSize ? encodeAdminContentCursor(rows[pageSize - 1]) : null
+    return { rows, total, nextCursor }
+  }
+
+  async existsNotDeleted(id: string): Promise<boolean> {
+    const row = await prisma.userContent.findFirst({
+      where: { id, isDeleted: false },
+      select: { id: true },
+    })
+    return row !== null
+  }
+
   async softDelete(id: string, profileId: string): Promise<{ id: string } | null> {
     const result = await prisma.userContent.updateMany({
-      where: { id, postedById: profileId, isDeleted: false },
+      where: { id, ...editableContentWhere(profileId) },
       data: { isDeleted: true },
     })
     return result.count === 1 ? { id } : null
@@ -220,7 +293,7 @@ export class UserContentService {
     isVisible: boolean
   ): Promise<{ id: string } | null> {
     const result = await prisma.userContent.updateMany({
-      where: { id, postedById: profileId, isDeleted: false },
+      where: { id, ...editableContentWhere(profileId) },
       data: { isVisible },
     })
     return result.count === 1 ? { id } : null
@@ -284,7 +357,7 @@ export class UserContentService {
   }
 
   /**
-   * Atomically gates a UserContent scalar update on ownership and kind.
+   * Atomically gates a UserContent scalar update on ownership, kind and moderation.
    * Used by per-kind services (PostService, EventService) inside a tx that
    * also writes to the kind-specific content table. Always bumps
    * updatedAt so content-only edits still register on the base row.
@@ -298,7 +371,7 @@ export class UserContentService {
     scalars: Omit<Prisma.UserContentUpdateInput, 'updatedAt'>
   ): Promise<boolean> {
     const result = await tx.userContent.updateMany({
-      where: { id, postedById: profileId, kind, isDeleted: false },
+      where: { id, kind, ...editableContentWhere(profileId) },
       data: { ...scalars, updatedAt: new Date() },
     })
     return result.count === 1
@@ -310,8 +383,7 @@ export class UserContentService {
   ): Promise<ContentSummaryRow[]> {
     return prisma.userContent.findMany({
       where: {
-        isDeleted: false,
-        isVisible: true,
+        ...publicContentWhere,
         lat: { not: null },
         lon: { not: null },
         postedBy: { ...blocklistWhereClause(viewerProfileId), ...notBlockedUserWhere },

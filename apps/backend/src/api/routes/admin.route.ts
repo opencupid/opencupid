@@ -30,6 +30,7 @@ import { enqueueMatchQueueSync } from '@/queues/matchQueueQueue'
 import { ImageService } from '@/services/image.service'
 import { computeHiddenFromResults } from '@/services/profileVisibility.service'
 import { emailPreferencesSelect, toEmailPreferences } from '@/services/emailPreference.service'
+import adminContentRoutes from './admin/content.route'
 import adminEventRoutes from './admin/event.route'
 import adminImageRoutes from './admin/image.route'
 import adminStatisticsRoutes from './admin/statistics.route'
@@ -73,6 +74,7 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
   })
 
   // Child plugins inherit the admin-header hook above.
+  fastify.register(adminContentRoutes, { prefix: '/content' })
   fastify.register(adminEventRoutes, { prefix: '/events' })
   fastify.register(adminImageRoutes, { prefix: '/images' })
   fastify.register(adminStatisticsRoutes, { prefix: '/statistics' })
