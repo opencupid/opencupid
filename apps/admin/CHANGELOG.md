@@ -1,5 +1,11 @@
 # @opencupid/admin
 
+## 0.111.0
+
+### Minor Changes
+
+- b9558a5: Admins can block individual posts, events and communities with a reason, which the author sees in My posts
+
 ## 0.110.0
 
 ## 0.109.0

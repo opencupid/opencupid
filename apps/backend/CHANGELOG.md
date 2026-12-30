@@ -1,5 +1,15 @@
 # backend
 
+## 0.111.0
+
+### Minor Changes
+
+- f9d0b7d: The link in the daily smile email now signs the recipient in, like the other digest emails (#1842)
+- 13c534a: Confirm account deletion through an emailed link instead of typing the email address
+- b9558a5: Admins can block individual posts, events and communities with a reason, which the author sees in My posts
+- ca6135a: The link in new-message emails now signs the recipient in, like the digest emails
+- 49de07a: Email about new smiles once a day, with the number of new smiles not yet seen in the inbox, instead of one email per smile. The email links to the inbox, or to the match queue when all the smiles are anonymous
+
 ## 0.110.0
 
 ## 0.109.0

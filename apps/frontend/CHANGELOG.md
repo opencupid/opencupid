@@ -1,5 +1,17 @@
 # frontend
 
+## 0.111.0
+
+### Minor Changes
+
+- 13c534a: Confirm account deletion through an emailed link instead of typing the email address
+- b9558a5: Admins can block individual posts, events and communities with a reason, which the author sees in My posts
+- 49de07a: Email about new smiles once a day, with the number of new smiles not yet seen in the inbox, instead of one email per smile. The email links to the inbox, or to the match queue when all the smiles are anonymous
+
+### Patch Changes
+
+- 18500e3: Stop sending the `interaction-message` Umami event when the message button on a profile is clicked; message sends are already tracked by the `*-message-sent` events
+
 ## 0.110.0
 
 ### Minor Changes
