@@ -2,6 +2,7 @@
 import { onMounted, ref, computed } from 'vue'
 import { useInfiniteScroll } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
+import { useI18n } from 'vue-i18n'
 import ContentCard from './ContentCard.vue'
 import OwnerToolbar from '@/features/posts/components/OwnerToolbar.vue'
 import PostPlaceholdersGrid from '@/features/posts/components/PostPlaceholdersGrid.vue'
@@ -61,6 +62,9 @@ useInfiniteScroll(
 )
 
 const items = computed(() => myContent.value)
+
+const { locale } = useI18n()
+const dateFormat = computed(() => new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' }))
 </script>
 
 <template>
@@ -93,16 +97,30 @@ const items = computed(() => myContent.value)
           :item="item"
           :show-details="false"
           class="clickable content-card mb-2"
-          :class="{ 'opacity-50': !item.isVisible }"
+          :class="{ 'opacity-50': !item.isVisible || item.isModerated }"
           @click="emit('intent:fullview', item)"
         />
         <OwnerToolbar
           class="owner-toolbar position-absolute shadow"
           :is-visible="item.isVisible"
+          :disabled="item.isModerated"
           @edit="emit('intent:edit', item)"
           @hide="emit('intent:hide', item)"
           @delete="emit('intent:delete', item)"
         />
+        <!-- Last, because the toolbar is positioned over the bottom of the card. -->
+        <div
+          v-if="item.moderation"
+          class="moderation-notice alert alert-warning small p-2 mb-3"
+          data-testid="moderation-notice"
+        >
+          {{
+            $t('posts.messages.blocked', {
+              date: dateFormat.format(item.moderation.flaggedAt),
+              reason: item.moderation.reason,
+            })
+          }}
+        </div>
       </div>
     </div>
   </div>
@@ -117,6 +135,10 @@ const items = computed(() => myContent.value)
   margin-top: -2rem;
   background-color: rgba(var(--bs-body-bg-rgb), 0.5);
   right: 1rem;
+}
+.moderation-notice {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .scroll-container {
   padding: 0.75rem 0.75rem 5rem 0.75rem;

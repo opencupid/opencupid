@@ -406,6 +406,7 @@
       "visibility": "Visible to others"
     },
     "messages": {
+      "blocked": "Blocked by a moderator on {date}. Reason: {reason}",
       "confirm_delete": "Are you sure you want to delete this post?",
       "error_load": "Failed to load posts",
       "no_posts": "No posts found"

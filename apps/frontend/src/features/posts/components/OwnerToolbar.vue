@@ -6,6 +6,7 @@ import IconEdit from '@/assets/icons/interface/pencil-2.svg'
 
 defineProps<{
   isVisible: boolean
+  disabled: boolean
 }>()
 
 defineEmits<{
@@ -21,6 +22,7 @@ defineEmits<{
       @click.stop="$emit('edit')"
       variant="link-primary"
       size="sm"
+      :disabled="disabled"
       :title="$t('posts.actions.edit')"
       :aria-label="$t('posts.actions.edit')"
     >
@@ -30,6 +32,7 @@ defineEmits<{
       @click.stop="$emit('delete')"
       variant="link-primary"
       size="sm"
+      :disabled="disabled"
       :title="$t('posts.actions.delete')"
       :aria-label="$t('posts.actions.delete')"
     >
@@ -39,6 +42,7 @@ defineEmits<{
       @click.stop="$emit('hide')"
       variant="link-primary"
       size="sm"
+      :disabled="disabled"
       :title="isVisible ? $t('posts.actions.hide') : $t('posts.actions.show')"
       :aria-label="isVisible ? $t('posts.actions.hide') : $t('posts.actions.show')"
     >
