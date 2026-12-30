@@ -12,6 +12,7 @@ export const LikedProfileSchema = z.object({
   isNew: z.boolean(),
   isAnonymous: z.boolean(),
   hiddenByRecipientAt: z.coerce.date().nullable(),
+  emailedAt: z.coerce.date().nullable(),
 })
 
 export type LikedProfile = z.infer<typeof LikedProfileSchema>

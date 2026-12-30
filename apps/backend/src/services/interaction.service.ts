@@ -52,6 +52,14 @@ async function maySmileAt(
   return ProfileMatchService.getInstance().areProfilesMutuallyCompatible(fromId, toId, tx)
 }
 
+/** Smiles on the recipient's received list: not hidden, and not returned (a match). */
+export const receivedLikesWhere = (profileId: string) =>
+  ({
+    toId: profileId,
+    hiddenByRecipientAt: null,
+    from: { likesReceived: { none: { fromId: profileId } } },
+  }) satisfies Prisma.LikedProfileWhereInput
+
 export class InteractionService {
   private static instance: InteractionService
 
@@ -178,33 +186,13 @@ export class InteractionService {
 
   async getLikesReceivedCount(profileId: string): Promise<number> {
     return prisma.likedProfile.count({
-      where: {
-        toId: profileId,
-        hiddenByRecipientAt: null,
-        from: {
-          likesReceived: {
-            none: {
-              fromId: profileId, // exclude mutual likes
-            },
-          },
-        },
-      },
+      where: receivedLikesWhere(profileId),
     })
   }
 
   async getLikesReceived(profileId: string, limit?: number): Promise<ReceivedLike[]> {
     const likes = await prisma.likedProfile.findMany({
-      where: {
-        toId: profileId,
-        hiddenByRecipientAt: null,
-        from: {
-          likesReceived: {
-            none: {
-              fromId: profileId, // exclude mutual likes (same filter as count)
-            },
-          },
-        },
-      },
+      where: receivedLikesWhere(profileId),
       orderBy: [{ isAnonymous: 'asc' }, { createdAt: 'desc' }],
       ...(limit ? { take: limit } : {}),
       include: {

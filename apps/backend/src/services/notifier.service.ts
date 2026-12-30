@@ -42,6 +42,7 @@ const BULK_TYPES: ReadonlySet<NotificationType> = new Set([
   'onboarding_reminder',
   'nearby_digest',
   'match_queue_digest',
+  'new_like',
 ])
 
 // Call-to-action buttons of every other type carry UTM tags (campaign = type).
@@ -83,8 +84,12 @@ interface NotificationParams {
     preview: { content: string; messageType: string }
     path: string
   }
-  /** name is set only for a non-anonymous like; it selects emails.new_like.contentBodyNamed. */
-  new_like: { path: string; name?: string }
+  /**
+   * One email a day for all new smiles; count is in the subject and body.
+   * name is set only when the single new smile is not anonymous; it selects
+   * emails.new_like.contentBodyNamed.
+   */
+  new_like: { path: string; count: number; name?: string }
   new_match: { name: string; path: string }
   onboarding_reminder: { path: string }
   /** count drives the ICU plural in emails.nearby_digest.contentBody. */
@@ -133,6 +138,7 @@ export class NotifierService {
       case 'onboarding_reminder':
       case 'nearby_digest':
       case 'match_queue_digest':
+      case 'new_like':
         return `${emailType}-${user.id}`
       case 'new_message': {
         const { senderId } = args as NotificationParams['new_message']
@@ -237,7 +243,7 @@ export class NotifierService {
   }
 
   /**
-   * A non-anonymous like names its sender. A separate key rather than i18next
+   * A single non-anonymous like names its sender. A separate key rather than i18next
    * context: with i18next-icu, context suffixes are not resolved.
    */
   private contentBodyKey<T extends NotificationType>(

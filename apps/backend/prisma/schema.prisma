@@ -363,6 +363,8 @@ model LikedProfile {
   // Set when the recipient dismisses the like from their received-likes list.
   // Recipient-side only: the sender's like and any later match are unaffected.
   hiddenByRecipientAt DateTime?
+  // Set when a daily smile email to the recipient included the like.
+  emailedAt           DateTime?
 
   @@unique([fromId, toId]) // Prevent double-like
 }

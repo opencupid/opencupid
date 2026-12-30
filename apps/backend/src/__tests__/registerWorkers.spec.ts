@@ -20,10 +20,12 @@ vi.mock('@/workers/profileTrustWorker', () => ({ processProfileTrustJob: vi.fn()
 vi.mock('@/workers/nearbyDigestWorker', () => ({ processNearbyDigestJob: vi.fn() }))
 vi.mock('@/workers/matchQueueWorker', () => ({ processMatchQueueSyncJob: vi.fn() }))
 vi.mock('@/workers/matchQueueDigestWorker', () => ({ processMatchQueueDigestJob: vi.fn() }))
+vi.mock('@/workers/smileDigestWorker', () => ({ processSmileDigestJob: vi.fn() }))
 
 import { registerWorkers, BULK_EMAIL_INTERVAL_MS } from '../registerWorkers'
 import { processMatchQueueSyncJob } from '@/workers/matchQueueWorker'
 import { processMatchQueueDigestJob } from '@/workers/matchQueueDigestWorker'
+import { processSmileDigestJob } from '@/workers/smileDigestWorker'
 
 describe('registerWorkers', () => {
   it('rate-limits only the bulk email queue, to one email per 15 s', () => {
@@ -39,6 +41,7 @@ describe('registerWorkers', () => {
   it.each([
     ['match-queue-sync', processMatchQueueSyncJob],
     ['match-queue-digest', processMatchQueueDigestJob],
+    ['smile-digest', processSmileDigestJob],
   ])('runs %s jobs', async (queue, processJob) => {
     vi.spyOn(process, 'once').mockImplementation(() => process)
     MockWorker.mockClear()

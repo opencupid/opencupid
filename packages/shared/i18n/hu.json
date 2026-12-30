@@ -100,10 +100,10 @@
     },
     "new_like": {
       "callToActionLabel": "Megnyitom",
-      "contentBody": "Szia, valaki Rád mosolygott!",
+      "contentBody": "Szia, {count, plural, one {valaki Rád mosolygott} other {# új mosolyt kaptál}}!",
       "contentBodyNamed": "Szia, {name} rád mosolygott!",
       "footer": " ",
-      "subject": "Valaki rád mosolygott"
+      "subject": "{count, plural, one {Valaki rád mosolygott} other {# új mosolyt kaptál}}"
     },
     "new_match": {
       "callToActionLabel": "Megnyitom",
