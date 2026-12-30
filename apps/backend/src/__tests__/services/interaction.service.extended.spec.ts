@@ -236,6 +236,25 @@ describe('InteractionService.getNewMatchesCount', () => {
     mockPrisma.likedProfile.count.mockResolvedValue(2)
     const count = await service.getNewMatchesCount('p1')
     expect(count).toBe(2)
+    expect(mockPrisma.likedProfile.count).toHaveBeenCalledWith({
+      where: {
+        fromId: 'p1',
+        to: { likesSent: { some: { toId: 'p1', seenAt: null } } },
+        isNew: true,
+      },
+    })
+  })
+})
+
+describe('InteractionService.markMatchesSeen', () => {
+  // Only likes the profile received. A later call keeps the first time.
+  it('marks the likes received from the listed matches and leaves isNew alone', async () => {
+    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 2 })
+    await service.markMatchesSeen('p1', ['p2', 'p3'])
+    expect(mockPrisma.likedProfile.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { fromId: { in: ['p2', 'p3'] }, toId: 'p1', seenAt: null },
+      data: { seenAt: expect.any(Date) },
+    })
   })
 })
 

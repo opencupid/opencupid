@@ -19,6 +19,7 @@ export function useInteractionsViewModel() {
     pass: store.passProfile,
     hideReceivedLike: store.hideReceivedLike,
     markReceivedLikesSeen: store.markReceivedLikesSeen,
+    markMatchesSeen: store.markMatchesSeen,
     refreshInteractions: store.fetchInteractions,
     fetchContext: store.fetchContext,
     contextFor: (profileId: MaybeRefOrGetter<string>) =>
