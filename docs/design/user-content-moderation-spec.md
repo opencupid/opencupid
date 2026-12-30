@@ -28,12 +28,12 @@ author, so an admin who used it could be overruled by the author.
 
 ## Approaches
 
-| Approach                                                                                                                         | Trade-off                                                                                                                                                                                           |
-| -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A. `ModerationFlag` table with one nullable foreign key per type, plus an `isBlocked` column on the moderated table (chosen)** | Real foreign keys with cascade, keeps history, and public queries read one column with no join. The block state is stored twice, so both must be written together. Each new type needs a migration. |
-| A without the column                                                                                                             | Nothing stored twice, but every public query has to check the flag table.                                                                                                                           |
-| B. `targetType` + `targetId`                                                                                                     | A new type needs no migration, but there are no foreign keys, rows can be orphaned, and Prisma can't filter content by it.                                                                          |
-| C. Only columns on each moderated table                                                                                          | Simplest reads, but the reason and date are repeated on every table and there is no history.                                                                                                        |
+| Approach                                                                                                                           | Trade-off                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A. `ModerationFlag` table with one nullable foreign key per type, plus an `isModerated` column on the moderated table (chosen)** | Real foreign keys with cascade, keeps history, and public queries read one column with no join. The block state is stored twice, so both must be written together. Each new type needs a migration. |
+| A without the column                                                                                                               | Nothing stored twice, but every public query has to check the flag table.                                                                                                                           |
+| B. `targetType` + `targetId`                                                                                                       | A new type needs no migration, but there are no foreign keys, rows can be orphaned, and Prisma can't filter content by it.                                                                          |
+| C. Only columns on each moderated table                                                                                            | Simplest reads, but the reason and date are repeated on every table and there is no history.                                                                                                        |
 
 ## Data model
 
@@ -53,19 +53,19 @@ Two rules live in the migration SQL because Prisma's schema can't express them:
 - a CHECK that exactly one target column is set;
 - a partial unique index allowing one active flag (`clearedAt IS NULL`) per item.
 
-`UserContent` gains `isBlocked Boolean @default(false)`. It is true exactly
+`UserContent` gains `isModerated Boolean @default(false)`. It is true exactly
 while the item has an active flag:
 
-- `ModerationFlag` holds the reason, dates and history. `isBlocked` answers "may
+- `ModerationFlag` holds the reason, dates and history. `isModerated` answers "may
   this be shown or changed?".
 - Only `ModerationService` writes either one, and it writes both in the same
   transaction, so they can't disagree.
-- Public queries filter on `isBlocked` and never read `ModerationFlag`. Only the
+- Public queries filter on `isModerated` and never read `ModerationFlag`. Only the
   My posts list and the admin list read it, to show the reason.
 
 **Adding `Image` later:** in `ModerationFlag`, add a nullable `imageId` with its
 foreign key, add it to the CHECK, and add its partial unique index. Add
-`isBlocked` to `Image`, and teach `ModerationService` the new target. That type
+`isModerated` to `Image`, and teach `ModerationService` the new target. That type
 still needs its own read filters, admin list and author notice.
 
 ## Behaviour
@@ -76,7 +76,7 @@ content lists. Its direct link, calendar file and RSVP return 404. Blocking and
 unblocking clear the map cache, which otherwise keeps results for 30 minutes.
 
 **Author.** The item stays in My posts and its direct link works for them. Every
-owner DTO carries `isBlocked`. The items returned by `GET /content/me`, which
+owner DTO carries `isModerated`. The items returned by `GET /content/me`, which
 fills My posts, also carry `moderation: { reason, flaggedAt }` when blocked.
 Public DTOs carry neither, and no DTO for members carries `flaggedBy`. Under a
 blocked item:
@@ -94,7 +94,7 @@ Edit, delete and visibility are disabled. The server enforces this too:
 If My posts was already open when the block happened, the notice appears the
 next time the list loads. Until then the server still refuses changes.
 
-**Unblocking** clears the flag and `isBlocked`. It never touches `isVisible`, so
+**Unblocking** clears the flag and `isModerated`. It never touches `isVisible`, so
 an item its author had hidden stays hidden. Blocking it again creates a new
 flag, and the author sees only the active one.
 
@@ -134,5 +134,5 @@ This release needs a different order from the usual frontend-first deploy:
    ```
 
 2. **Deploy the backend and worker.** The old frontend ignores the new field.
-3. **Deploy the frontend and admin.** The new frontend requires `isBlocked`, so
+3. **Deploy the frontend and admin.** The new frontend requires `isModerated`, so
    My posts would fail to load against an old backend.

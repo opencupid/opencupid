@@ -4,7 +4,7 @@
 
 **Goal:** Admins can block and unblock a post, event or community with a reason that its author sees and cannot override.
 
-**Architecture:** A generic `ModerationFlag` table (one nullable foreign key per moderated type) holds the reason and history. `UserContent.isBlocked` mirrors whether a flag is active, and `ModerationService` writes both in one transaction. Shared Prisma `where` fragments filter on `isBlocked` in every read and owner write, so public queries never touch the flag table.
+**Architecture:** A generic `ModerationFlag` table (one nullable foreign key per moderated type) holds the reason and history. `UserContent.isModerated` mirrors whether a flag is active, and `ModerationService` writes both in one transaction. Shared Prisma `where` fragments filter on `isModerated` in every read and owner write, so public queries never touch the flag table.
 
 **Tech Stack:** Prisma/Postgres, Fastify, Zod, Vue 3, Bootstrap 5 (bootstrap-vue-next in the frontend, plain classes in admin), Vitest.
 
@@ -31,7 +31,7 @@
 
 ---
 
-### Task 1: ModerationFlag table, isBlocked column and service
+### Task 1: ModerationFlag table, isModerated column and service
 
 **Files:**
 
@@ -61,7 +61,7 @@ class ModerationService {
 
 ```prisma
 /// True exactly while a ModerationFlag is active. Written only by moderation.service.ts.
-isBlocked       Boolean          @default(false)
+isModerated       Boolean          @default(false)
 moderationFlags ModerationFlag[]
 ```
 
@@ -70,7 +70,7 @@ moderationFlags ModerationFlag[]
 /// Exactly one target column is set (CHECK constraint in the migration), and a
 /// target has at most one active flag (partial unique index in the migration).
 /// To moderate another model, add its nullable FK here and to both of those,
-/// and an isBlocked column on that model.
+/// and an isModerated column on that model.
 model ModerationFlag {
   id            String       @id @default(cuid())
   userContentId String?
@@ -90,7 +90,7 @@ model ModerationFlag {
 
 Run: `pnpm --filter backend exec prisma migrate dev --create-only --name moderation_flag`
 
-If Prisma offers to reset the database, decline and generate the SQL with `prisma migrate diff` instead. The generated SQL must only add `UserContent.isBlocked` and create this table, its index and its foreign key; delete any unrelated statement. Then append:
+If Prisma offers to reset the database, decline and generate the SQL with `prisma migrate diff` instead. The generated SQL must only add `UserContent.isModerated` and create this table, its index and its foreign key; delete any unrelated statement. Then append:
 
 ```sql
 -- Not expressible in Prisma schema. Add each new target column to this list.
@@ -123,7 +123,7 @@ it('flag stores the reason and marks the content blocked in one transaction', as
   })
   expect(mockPrisma.userContent.update).toHaveBeenCalledWith({
     where: { id: 'c1' },
-    data: { isBlocked: true },
+    data: { isModerated: true },
   })
 })
 it('flag reports already_flagged and writes nothing else', async () => {
@@ -147,7 +147,7 @@ it('clear closes the active flag and unblocks, leaving isVisible alone', async (
   })
   expect(mockPrisma.userContent.update).toHaveBeenCalledWith({
     where: { id: 'c1' },
-    data: { isBlocked: false },
+    data: { isModerated: false },
   })
 })
 it('clear reports not_flagged when nothing is active', async () => {
@@ -162,7 +162,7 @@ it('clear reports not_flagged when nothing is active', async () => {
 Run: `pnpm --filter backend exec vitest run src/__tests__/services/moderation.service.spec.ts`
 Expected: FAIL, module not found.
 
-- [ ] **Step 7: Implement `ModerationService`.** In both methods write the flag first, then `isBlocked`, inside one `prisma.$transaction`. Rely on the unique index (P2002) for `already_flagged` instead of checking first, and catch it outside the transaction, because Postgres aborts a transaction after a failed insert.
+- [ ] **Step 7: Implement `ModerationService`.** In both methods write the flag first, then `isModerated`, inside one `prisma.$transaction`. Rely on the unique index (P2002) for `already_flagged` instead of checking first, and catch it outside the transaction, because Postgres aborts a transaction after a failed insert.
 - [ ] **Step 8: Run again.** Expected: PASS.
 - [ ] **Step 9: Commit** `feat(backend): add generic moderation flags`
 
@@ -180,7 +180,7 @@ Expected: FAIL, module not found.
 
 ```ts
 /** What anyone may see. */
-export const publicContentWhere = { isDeleted: false, isVisible: true, isBlocked: false }
+export const publicContentWhere = { isDeleted: false, isVisible: true, isModerated: false }
 /** What one viewer may open: anything public, plus their own hidden or blocked items. */
 export const viewableContentWhere = (viewerProfileId: string) => ({
   isDeleted: false,
@@ -190,7 +190,7 @@ export const viewableContentWhere = (viewerProfileId: string) => ({
 export const editableContentWhere = (profileId: string) => ({
   postedById: profileId,
   isDeleted: false,
-  isBlocked: false,
+  isModerated: false,
 })
 ```
 
@@ -198,12 +198,12 @@ Each uses `satisfies Prisma.UserContentWhereInput`.
 
 - [ ] **Step 1: Write the failing tests**
   - `userContentWhere.spec.ts`: one `toEqual` per fragment with the values above.
-  - For each of `findFeed`, `findInBounds`, `findNearby`, `findByProfileId`, `findAllWithLocation`: `expect(where).toMatchObject({ isDeleted: false, isVisible: true, isBlocked: false })`, and the call's `include` has no `moderationFlags`
-  - `findByProfileIdOwner`: `expect(where.isBlocked).toBeUndefined()`
+  - For each of `findFeed`, `findInBounds`, `findNearby`, `findByProfileId`, `findAllWithLocation`: `expect(where).toMatchObject({ isDeleted: false, isVisible: true, isModerated: false })`, and the call's `include` has no `moderationFlags`
+  - `findByProfileIdOwner`: `expect(where.isModerated).toBeUndefined()`
   - For `findByIdMetadata`, and `findByIdHydrated` and `findManyByIdsHydrated` of each kind: `expect(where).toMatchObject(viewableContentWhere('viewer-1'))`
   - For `findByProfileIdHydrated` of each kind: filtered when `includeInvisible` is false, not filtered when true.
   - `rsvp`: its lookup uses `viewableContentWhere(profileId)`, and it throws `EventNotVisibleError` when nothing is found.
-  - Search: for each kind, the raw SQL text contains `p."isBlocked" = false`.
+  - Search: for each kind, the raw SQL text contains `p."isModerated" = false`.
 - [ ] **Step 2: Run and see them fail**
 
 Run: `pnpm --filter backend exec vitest run src/db src/__tests__/services`
@@ -219,7 +219,7 @@ Expected: the new assertions FAIL.
 
 `findInBounds` and `findAllWithLocation` also spread `notPastEventWhere()`, which has its own `OR`. That is safe with `publicContentWhere`, but never combine it with `viewableContentWhere`.
 
-In `searchUserContent`, add `AND p."isBlocked" = false`.
+In `searchUserContent`, add `AND p."isModerated" = false`.
 
 - [ ] **Step 4: Check nothing was missed**
 
@@ -261,7 +261,7 @@ Run: `pnpm --filter backend exec vitest run src/__tests__/services src/__tests__
 private async assertContentNotBlocked(where: Prisma.UserContentWhereInput): Promise<void>
 ```
 
-It looks for a `userContent` row matching `where` with `isBlocked: true`, and throws `ImageServiceError('CONTENT_BLOCKED', 'Content is blocked')` if there is one.
+It looks for a `userContent` row matching `where` with `isModerated: true`, and throws `ImageServiceError('CONTENT_BLOCKED', 'Content is blocked')` if there is one.
 
 - [ ] **Step 5: Map the code to 403** in the five route handlers: `sendError(reply, 403, 'CONTENT_BLOCKED')`.
 - [ ] **Step 6: Run the tests from Step 2.** Expected: PASS.
@@ -285,7 +285,7 @@ export const ModerationNoticeSchema = z.object({ reason: z.string(), flaggedAt: 
 export type ModerationNotice = z.infer<typeof ModerationNoticeSchema>
 
 // OwnerUserContentOverlaySchema gains:
-isBlocked: z.boolean(),
+isModerated: z.boolean(),
 /** Only GET /content/me loads it, and only blocked items have it. */
 moderation: ModerationNoticeSchema.optional(),
 
@@ -298,16 +298,16 @@ export type OwnerContentRow // payload type of that include
 ```
 
 - [ ] **Step 1: Write the failing tests**
-  - For each kind, the owner mapper returns the row's `isBlocked`.
+  - For each kind, the owner mapper returns the row's `isModerated`.
   - For each kind, `mapOwnerUserContent` returns `moderation: { reason: 'spam', flaggedAt }` for a row with one active flag, and no `moderation` key for `moderationFlags: []`.
-  - For each kind, the public and detail mappers' output has no `isBlocked`, `moderation` or `moderationFlags` key, even for a blocked row.
+  - For each kind, the public and detail mappers' output has no `isModerated`, `moderation` or `moderationFlags` key, even for a blocked row.
   - `findByProfileIdOwner` is called with an `include.moderationFlags` whose `where` is `{ clearedAt: null }`, so a cleared reason is never loaded. `findByProfileId` is called without `include.moderationFlags`.
 - [ ] **Step 2: Run and see them fail**
 
 Run: `pnpm --filter backend exec vitest run src/__tests__/api src/__tests__/services/userContent.service.spec.ts`
 
-- [ ] **Step 3: Implement.** Set `isBlocked: row.isBlocked` in the three per-kind owner mappers. Change `mapOwnerUserContent` to take an `OwnerContentRow` and add `moderation` from `row.moderationFlags[0]` to the per-kind result. Don't add `activeModerationInclude` to any include that public reads share.
-- [ ] **Step 4: Run the tests, then `pnpm type-check`.** Expected: PASS. Add `isBlocked: false` to typed owner fixtures, and to raw owner fixtures the frontend store parses, wherever a check fails.
+- [ ] **Step 3: Implement.** Set `isModerated: row.isModerated` in the three per-kind owner mappers. Change `mapOwnerUserContent` to take an `OwnerContentRow` and add `moderation` from `row.moderationFlags[0]` to the per-kind result. Don't add `activeModerationInclude` to any include that public reads share.
+- [ ] **Step 4: Run the tests, then `pnpm type-check`.** Expected: PASS. Add `isModerated: false` to typed owner fixtures, and to raw owner fixtures the frontend store parses, wherever a check fails.
 - [ ] **Step 5: Commit** `feat: include the block reason in the author's own content list`
 
 ---
@@ -362,7 +362,7 @@ existsNotDeleted(id: string): Promise<boolean>
 
 - [ ] **Step 1: Write the failing service tests.** `listForModeration`:
   - always sets `isDeleted: false` and never filters on `isVisible`;
-  - `active` adds `isBlocked: false`; `blocked` adds `isBlocked: true`; `all` adds neither;
+  - `active` adds `isModerated: false`; `blocked` adds `isModerated: true`; `all` adds neither;
   - page 3 with pageSize 24 uses `skip: 48, take: 24` and `orderBy: [{ createdAt: 'desc' }, { id: 'asc' }]`;
   - `count` receives the same `where` as `findMany`.
 - [ ] **Step 2: Write the failing route tests.** Follow the setup in `routes/admin/event.route.spec.ts`.
@@ -429,13 +429,13 @@ Run: `pnpm --filter admin exec vitest run`. Expected: PASS, showing the move cha
 
 **Interfaces:**
 
-- Consumes: `item.isBlocked: boolean` and `item.moderation?: { reason: string; flaggedAt: Date }` (Task 4)
+- Consumes: `item.isModerated: boolean` and `item.moderation?: { reason: string; flaggedAt: Date }` (Task 4)
 - Produces: `OwnerToolbar` prop `disabled: boolean` (required); i18n key `posts.messages.blocked` with `{date}` and `{reason}`
 
 - [ ] **Step 1: Write the failing tests**
   - `OwnerToolbar` with `disabled: true`: all three buttons have the `disabled` attribute, and clicking them emits nothing. With `false`: none are disabled.
   - `MyContentList`, blocked item: toolbar gets `disabled: true`; the notice shows the date and reason; the card has `opacity-50`.
-  - `MyContentList`, `isBlocked: false`: no notice, and the toolbar is enabled.
+  - `MyContentList`, `isModerated: false`: no notice, and the toolbar is enabled.
   - Reason `'<b>x</b>\nline 2'`: the notice text contains `<b>x</b>`, and it has no `b` element.
 - [ ] **Step 2: Run and see them fail**
 
@@ -454,7 +454,7 @@ Run: `pnpm --filter frontend exec vitest run src/features/posts src/features/use
 - Modify: `docs/user-content-howto.md`
 - Create: `.changeset/firm-gates-hold.md`
 
-- [ ] **Step 1: Update the how-to.** A new content kind must use the `userContentWhere.ts` fragments, and set `isBlocked` in its owner mapper.
+- [ ] **Step 1: Update the how-to.** A new content kind must use the `userContentWhere.ts` fragments, and set `isModerated` in its owner mapper.
 - [ ] **Step 2: Add the changeset:** `minor` for `@opencupid/backend`, `@opencupid/frontend` and `@opencupid/admin`, with the text `Admins can block individual posts, events and communities with a reason, which the author sees in My posts`.
 - [ ] **Step 3: Check in the running app** with the chrome-devtools MCP, using two dev accounts and the admin GUI:
   1. As the author, create an event and hide it. As admin, block it and then unblock it. It is still hidden.
@@ -462,7 +462,7 @@ Run: `pnpm --filter frontend exec vitest run src/features/posts src/features/use
   3. As the author, My posts shows the notice and three disabled buttons, in EN and in HU.
   4. From the author's session, send `PATCH /content/events/:id` with `{ "isVisible": true }`. Expected: 404.
   5. Unblock it. It is back on the second account's map.
-  6. In the dev database, count `UserContent` rows where `isBlocked` differs from "has a flag with `clearedAt IS NULL`". Expected: 0.
+  6. In the dev database, count `UserContent` rows where `isModerated` differs from "has a flag with `clearedAt IS NULL`". Expected: 0.
 - [ ] **Step 4: Run the full checks**
 
 Run: `pnpm test`, `pnpm lint`, `pnpm type-check`, then `pnpm run ci:test`
