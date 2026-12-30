@@ -1,14 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LOGIN_LINK_TTL_MS } from '../../services/loginLink'
 import { NotifierService } from '../../services/notifier.service'
 
 let mockPrisma: any
-const { mockGetFixedT, mockTFor, mockDispatchEmail } = vi.hoisted(() => {
+const { mockGetFixedT, mockTFor, mockDispatchEmail, mockIssueLoginToken } = vi.hoisted(() => {
   const mockGetFixedT = vi.fn()
   return {
     mockGetFixedT,
     // tFor(brand, language): the brand only picks the fallback locale
     mockTFor: vi.fn((_brand: unknown, language: string) => mockGetFixedT(language)),
     mockDispatchEmail: vi.fn(),
+    mockIssueLoginToken: vi.fn(),
   }
 })
 
@@ -42,6 +44,10 @@ vi.mock('@/queues/emailDispatcher', () => ({
   },
 }))
 
+vi.mock('@/services/user.service', () => ({
+  UserService: { getInstance: () => ({ issueLoginToken: mockIssueLoginToken }) },
+}))
+
 vi.mock('@/lib/i18n', () => ({ tFor: mockTFor }))
 
 vi.mock('@/lib/appconfig', () => ({
@@ -57,6 +63,7 @@ const ALL_GRANTED = granted('notifications', 'reminders', 'newsletter')
 
 describe('NotifierService', () => {
   beforeEach(() => {
+    mockIssueLoginToken.mockReset().mockResolvedValue('TOKEN1')
     mockPrisma = {
       user: {
         findUnique: vi.fn(),
@@ -267,6 +274,55 @@ describe('NotifierService', () => {
       expect(payload.templateProps.contentBody).toBe(body)
       expect(jobId).toBe('new_like-u1-2026-12-30')
       expect(options).toEqual({ bulk: true })
+    })
+  })
+
+  describe('new_message login link', () => {
+    async function notify(emailPreferences: { scope: string; granted: boolean }[]) {
+      const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
+      await service.notifyLoadedUser(
+        {
+          id: 'user-recipient',
+          email: 'recipient@example.com',
+          originDomain: 'other.test',
+          language: 'en',
+          emailPreferences,
+          profile: { publicName: 'Bob' },
+        } as any,
+        'new_message',
+        {
+          senderId: 'sender-profile',
+          sender: 'Alice',
+          preview: { content: 'Hey there', messageType: 'text/plain' },
+          path: '/inbox',
+        }
+      )
+    }
+
+    it('signs the recipient in on their brand, then opens the path', async () => {
+      await notify(ALL_GRANTED)
+
+      expect(mockIssueLoginToken).toHaveBeenCalledExactlyOnceWith(
+        'user-recipient',
+        LOGIN_LINK_TTL_MS
+      )
+      const { fallbackUrl, callToActionUrl } = mockDispatchEmail.mock.lastCall![0].templateProps
+      expect(fallbackUrl).toBe('https://other.test/magic-link?token=TOKEN1&redirect=%2Finbox')
+      const button = new URL(callToActionUrl)
+      expect(button.pathname).toBe('/magic-link')
+      expect(Object.fromEntries(button.searchParams)).toMatchObject({
+        token: 'TOKEN1',
+        redirect: '/inbox',
+        utm_campaign: 'new_message',
+      })
+    })
+
+    it('issues no token when notification emails are turned off', async () => {
+      mockDispatchEmail.mockClear()
+      await notify([{ scope: 'notifications', granted: false }])
+
+      expect(mockIssueLoginToken).not.toHaveBeenCalled()
+      expect(mockDispatchEmail).not.toHaveBeenCalled()
     })
   })
 
