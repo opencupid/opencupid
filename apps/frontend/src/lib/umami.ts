@@ -36,14 +36,15 @@ export function redactUrl(url: string): string {
     return url
   }
   if (parsed.origin !== window.location.origin) return url
-  const keys = SECRET_QUERY_KEYS.filter((key) => parsed.searchParams.has(key))
-  const paths = SECRET_PATHS.filter((pattern) => pattern.test(parsed.pathname))
-  const redirect = parsed.searchParams.get('redirect') ?? ''
+  const before = parsed.href
+  const { searchParams } = parsed
+  // Only write to the query when needed: any write re-encodes all of it.
+  for (const key of SECRET_QUERY_KEYS) if (searchParams.has(key)) searchParams.delete(key)
+  const redirect = searchParams.get('redirect') ?? ''
   const safeRedirect = redactUrl(redirect)
-  if (!keys.length && !paths.length && safeRedirect === redirect) return url
-  if (safeRedirect !== redirect) parsed.searchParams.set('redirect', safeRedirect)
-  for (const key of keys) parsed.searchParams.delete(key)
-  for (const pattern of paths) parsed.pathname = parsed.pathname.replace(pattern, '$1:token')
+  if (safeRedirect !== redirect) searchParams.set('redirect', safeRedirect)
+  for (const pattern of SECRET_PATHS) parsed.pathname = parsed.pathname.replace(pattern, '$1:token')
+  if (parsed.href === before) return url
   return url.startsWith('/') ? parsed.pathname + parsed.search + parsed.hash : parsed.toString()
 }
 
