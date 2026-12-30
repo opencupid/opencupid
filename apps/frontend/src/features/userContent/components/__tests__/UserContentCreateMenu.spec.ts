@@ -80,6 +80,14 @@ describe('UserContentCreateMenu', () => {
     ])
   })
 
+  it('closes on a click on the close button in its header', async () => {
+    const { trigger, click, expanded } = mountMenu()
+    await click(trigger)
+
+    await click(document.body.querySelector('.popover-header .btn-close')!)
+    expect(expanded()).toBe('false')
+  })
+
   it.each([
     [0, 'create:post'],
     [1, 'create:event'],

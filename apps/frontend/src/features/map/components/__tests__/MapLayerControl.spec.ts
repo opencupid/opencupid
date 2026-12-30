@@ -189,4 +189,12 @@ describe('MapLayerControl flyout', () => {
     await click(document.body)
     expect(expanded()).toBe('false')
   })
+
+  it('closes on a click on the close button in its header', async () => {
+    const { trigger, click, expanded } = mountAttached()
+    await click(trigger)
+
+    await click(document.body.querySelector('.popover-header .btn-close')!)
+    expect(expanded()).toBe('false')
+  })
 })
