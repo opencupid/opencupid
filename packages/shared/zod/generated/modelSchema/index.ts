@@ -22,6 +22,7 @@ export * from './CommunityContentSchema';
 export * from './ProfileSessionLogSchema';
 export * from './ProfileActivitySummarySchema';
 export * from './ProfileTrustFlagSchema';
+export * from './ModerationFlagSchema';
 export * from './MessageTemplateSchema';
 export * from './AccountDeletionFeedbackSchema';
 export * from './NearbySignupNotificationSchema';
