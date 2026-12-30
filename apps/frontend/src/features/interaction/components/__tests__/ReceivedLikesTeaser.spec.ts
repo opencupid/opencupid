@@ -6,13 +6,14 @@ import type { ReceivedLike } from '@zod/interaction/interaction.dto'
 const receivedLikes = ref<ReceivedLike[]>([])
 const hideReceivedLike = vi.fn()
 const markReceivedLikesSeen = vi.fn()
+const refreshInteractions = vi.fn()
 
 vi.mock('../../composables/useInteractionsViewModel', () => ({
   useInteractionsViewModel: () => ({
     receivedLikes,
     receivedLikesCount: computed(() => receivedLikes.value.length),
     haveReceivedLikes: computed(() => receivedLikes.value.length > 0),
-    refreshInteractions: vi.fn(),
+    refreshInteractions,
     hideReceivedLike,
     markReceivedLikesSeen,
   }),
@@ -59,6 +60,7 @@ describe('ReceivedLikesTeaser', () => {
   beforeEach(() => {
     hideReceivedLike.mockReset()
     markReceivedLikesSeen.mockReset()
+    refreshInteractions.mockReset()
     setVisibility('visible')
     receivedLikes.value = []
   })
@@ -97,10 +99,15 @@ describe('ReceivedLikesTeaser', () => {
   })
 
   // The list holds the first four, so a new smile can leave it looking the same.
-  it('reports again after every refresh of the list', async () => {
+  it('reports after every refresh of the list, not for the list from before', async () => {
     const four = ['l1', 'l2', 'l3', 'l4'].map((id) => like(id, null))
     receivedLikes.value = four
     mountTeaser()
+    expect(refreshInteractions).toHaveBeenCalledOnce()
+    expect(markReceivedLikesSeen).not.toHaveBeenCalled()
+
+    receivedLikes.value = [...four]
+    await nextTick()
     expect(markReceivedLikesSeen).toHaveBeenCalledOnce()
 
     receivedLikes.value = [...four]
@@ -108,17 +115,31 @@ describe('ReceivedLikesTeaser', () => {
     expect(markReceivedLikesSeen).toHaveBeenCalledTimes(2)
   })
 
-  it('reports nothing in a hidden tab until it becomes visible', async () => {
+  it('reports nothing in a hidden tab', async () => {
     setVisibility('hidden')
-    receivedLikes.value = [like('l1', null)]
     mountTeaser()
 
-    // A smile arriving by live update while the tab is in the background.
-    receivedLikes.value = [like('l2', null), like('l1', null)]
+    receivedLikes.value = [like('l1', null)]
     await nextTick()
     expect(markReceivedLikesSeen).not.toHaveBeenCalled()
+  })
+
+  // A smile that arrived meanwhile is not in the list yet.
+  it('on return to the tab, refreshes the list before reporting', async () => {
+    mountTeaser()
+    receivedLikes.value = [like('l1', null)]
+    await nextTick()
+    setVisibility('hidden')
+    await nextTick()
+    markReceivedLikesSeen.mockClear()
+    refreshInteractions.mockClear()
 
     setVisibility('visible')
+    await nextTick()
+    expect(refreshInteractions).toHaveBeenCalledOnce()
+    expect(markReceivedLikesSeen).not.toHaveBeenCalled()
+
+    receivedLikes.value = [like('l2', null), like('l1', null)]
     await nextTick()
     expect(markReceivedLikesSeen).toHaveBeenCalledOnce()
   })

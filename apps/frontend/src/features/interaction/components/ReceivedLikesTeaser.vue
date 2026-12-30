@@ -25,15 +25,16 @@ const emit = defineEmits<{
 
 const displayedLikes = computed(() => receivedLikes.value.slice(0, 4))
 
-// Smiles count as seen once the list is on screen, which it is not in a hidden tab.
+// No live updates reach a hidden tab, so the list is refreshed on return to it.
 const visibility = useDocumentVisibility()
-watch(
-  [receivedLikes, visibility],
-  () => {
-    if (visibility.value === 'visible' && haveReceivedLikes.value) markReceivedLikesSeen()
-  },
-  { immediate: true }
-)
+watch(visibility, () => {
+  if (visibility.value === 'visible') refreshInteractions()
+})
+
+// Every smile received so far is marked, so only a list just loaded may do it.
+watch(receivedLikes, () => {
+  if (visibility.value === 'visible' && haveReceivedLikes.value) markReceivedLikesSeen()
+})
 </script>
 
 <template>
