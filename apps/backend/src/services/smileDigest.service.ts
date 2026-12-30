@@ -3,8 +3,10 @@ import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { emailPreferencesSelect } from './emailPreference.service'
 import { receivedLikesWhere } from './interaction.service'
+import { LOGIN_LINK_TTL_MS } from './nearbyDigest.service'
 import { notifierService } from './notifier.service'
 import { statusFlags } from './profileMatch.service'
+import { UserService } from './user.service'
 
 /** People with an unseen smile no email has included yet, and no smile email today (UTC). */
 function findCandidates(today: Date) {
@@ -96,11 +98,16 @@ async function sendDigest(candidate: Candidate, runDate: string, now: Date): Pro
   // Only a single, non-anonymous smile names its sender.
   const name = smiles.length === 1 && !smiles[0].isAnonymous ? smiles[0].from.publicName : undefined
   // The inbox lists named smiles. Anonymous ones link to the match queue instead.
-  const path = smiles.every((s) => s.isAnonymous) ? '/matches' : '/inbox'
+  const redirect = smiles.every((s) => s.isAnonymous) ? '/matches' : '/inbox'
+  const token = await UserService.getInstance().issueLoginToken(
+    candidate.user.id,
+    LOGIN_LINK_TTL_MS
+  )
+  const query = new URLSearchParams({ token, redirect })
   await notifierService.notifyLoadedUser(
     candidate.user,
     'new_like',
-    { path, count: smiles.length, ...(name ? { name } : {}) },
+    { path: `/magic-link?${query}`, count: smiles.length, ...(name ? { name } : {}) },
     { dedupSuffix: runDate }
   )
   await prisma.likedProfile.updateMany({

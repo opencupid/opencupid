@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockPrisma } from '../../test-utils/prisma'
 
-const { holder, mockLogger, mockNotifyLoadedUser } = vi.hoisted(() => ({
+const { holder, mockLogger, mockNotifyLoadedUser, mockIssueLoginToken } = vi.hoisted(() => ({
   holder: { prisma: null as any },
   mockLogger: { info: vi.fn(), error: vi.fn() },
   mockNotifyLoadedUser: vi.fn(),
+  mockIssueLoginToken: vi.fn(),
 }))
 
 vi.mock('@/lib/prisma', () => ({
@@ -16,11 +17,15 @@ vi.mock('@/lib/logger', () => ({ logger: mockLogger }))
 vi.mock('@/services/notifier.service', () => ({
   notifierService: { notifyLoadedUser: mockNotifyLoadedUser },
 }))
+vi.mock('@/services/user.service', () => ({
+  UserService: { getInstance: () => ({ issueLoginToken: mockIssueLoginToken }) },
+}))
 vi.mock('@/services/interaction.service', () => ({
   receivedLikesWhere: (toId: string) => ({ toId, from: { likesReceived: 'not returned' } }),
 }))
 vi.mock('@/services/profileMatch.service', () => ({ statusFlags: { isActive: true } }))
 
+import { LOGIN_LINK_TTL_MS } from '@/services/nearbyDigest.service'
 import { sendSmileDigests } from '@/services/smileDigest.service'
 
 const NOW = new Date('2026-12-30T09:00:05Z')
@@ -33,11 +38,16 @@ const smile = (id: string, overrides = {}) => ({
   ...overrides,
 })
 
+/** The emailed link: signs the recipient in, then opens `redirect`. */
+const loginLink = (redirect: string) =>
+  `/magic-link?${new URLSearchParams({ token: 'TOKEN1', redirect })}`
+
 let prisma: any
 
 beforeEach(() => {
   vi.clearAllMocks()
   mockNotifyLoadedUser.mockReset().mockResolvedValue(undefined)
+  mockIssueLoginToken.mockReset().mockResolvedValue('TOKEN1')
   prisma = holder.prisma = createMockPrisma()
   prisma.profile.findMany.mockResolvedValue([candidate('p1')])
 })
@@ -59,7 +69,7 @@ describe('sendSmileDigests', () => {
     expect(mockNotifyLoadedUser).toHaveBeenCalledExactlyOnceWith(
       { id: 'user-p1' },
       'new_like',
-      { path: '/inbox', count: 2 },
+      { path: loginLink('/inbox'), count: 2 },
       { dedupSuffix: '2026-12-30' }
     )
     expect(prisma.likedProfile.updateMany).toHaveBeenCalledExactlyOnceWith({
@@ -70,8 +80,8 @@ describe('sendSmileDigests', () => {
   })
 
   it.each([
-    [false, { path: '/inbox', count: 1, name: 'Alice' }],
-    [true, { path: '/matches', count: 1 }],
+    [false, { path: loginLink('/inbox'), count: 1, name: 'Alice' }],
+    [true, { path: loginLink('/matches'), count: 1 }],
   ])('for a single smile with isAnonymous %s, sends %o', async (isAnonymous, args) => {
     prisma.likedProfile.findMany.mockResolvedValue([smile('l1', { isAnonymous })])
 
@@ -85,7 +95,16 @@ describe('sendSmileDigests', () => {
 
     await sendSmileDigests(NOW)
 
-    expect(mockNotifyLoadedUser.mock.calls[0][2]).toEqual({ path: '/matches', count: 2 })
+    expect(mockNotifyLoadedUser.mock.calls[0][2]).toEqual({ path: loginLink('/matches'), count: 2 })
+  })
+
+  it('signs the recipient in from the email, with a token issued before dispatch', async () => {
+    prisma.likedProfile.findMany.mockResolvedValue([smile('l1')])
+    mockNotifyLoadedUser.mockImplementation(async () => {
+      expect(mockIssueLoginToken).toHaveBeenCalledExactlyOnceWith('user-p1', LOGIN_LINK_TTL_MS)
+    })
+
+    expect(await sendSmileDigests(NOW)).toBe(1)
   })
 
   // The recipient's activity must play no part: a background tab keeps it recent,
@@ -110,6 +129,7 @@ describe('sendSmileDigests', () => {
     expect(where).not.toHaveProperty('createdAt')
     expect(prisma.profile.findMany.mock.calls[0][0].include).not.toHaveProperty('activitySummary')
     expect(mockNotifyLoadedUser).not.toHaveBeenCalled()
+    expect(mockIssueLoginToken).not.toHaveBeenCalled()
   })
 
   it('leaves out people already emailed today or without notification emails', async () => {
