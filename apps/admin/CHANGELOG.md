@@ -1,5 +1,11 @@
 # @opencupid/admin
 
+## 0.112.0
+
+### Patch Changes
+
+- bfc91fb: Dashboard detail charts now open on the last 7 days instead of the last 72 hours.
+
 ## 0.111.0
 
 ### Minor Changes

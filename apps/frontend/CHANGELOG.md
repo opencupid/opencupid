@@ -1,5 +1,18 @@
 # frontend
 
+## 0.112.0
+
+### Minor Changes
+
+- 5db5917: The send button in conversations is a split button: its menu holds the send mode setting, and its icon shows the chosen mode
+- 5db5917: Show every named smile in the messages drawer, and a single card for anonymous smiles that opens the match queue
+
+  Links that lead out of the inbox and profile drawers no longer end up on the map, and the match queue buttons have tooltips
+
+### Patch Changes
+
+- da9f110: Anonymous smiles no longer keep the notification dot on after they have been seen in the messages drawer
+
 ## 0.111.0
 
 ### Minor Changes
