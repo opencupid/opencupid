@@ -74,7 +74,7 @@ const handleSubmitted = () => {
         </template>
         <!-- The only way out, unless the pop-up is about to close itself. -->
         <BButton
-          variant="secondary"
+          variant="outline-secondary"
           size="sm"
           @click="emit('close')"
           v-if="!isMessageSent || !context?.canMessage"
