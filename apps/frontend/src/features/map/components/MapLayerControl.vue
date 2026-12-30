@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BFormCheckbox, BPopover } from 'bootstrap-vue-next'
+import { BButton, BFormCheckbox, BPopover } from 'bootstrap-vue-next'
 import { useI18n } from '@/lib/i18n'
 import { USER_CONTENT_KINDS, type UserContentKind } from '@shared/maps'
 
@@ -33,8 +33,19 @@ function isLocked(kind: UserContentKind) {
       close-on-hide
       :boundary-padding="20"
       body-class="p-1"
-      :title="t('map.layer_control.aria_label')"
     >
+      <template #title="{ hide }">
+        <div class="d-flex align-items-center justify-content-between">
+          <span>{{ t('map.layer_control.aria_label') }}</span>
+          <BButton
+            :variant="null"
+            size="sm"
+            class="btn-close"
+            :aria-label="t('uicomponents.close_button_title')"
+            @click="hide()"
+          />
+        </div>
+      </template>
       <template #target="{ visible }">
         <button
           type="button"

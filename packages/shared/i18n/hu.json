@@ -241,8 +241,8 @@
     "title": "Fészer"
   },
   "matches": {
-    "anonymous_like_hint": "Egyelőre névtelenül mosolygott rád. De a Komakeresőben rátalálhatsz - ha Te is rámosolyogsz, ki fog derülni, ki küldte. Ha valakit ilyen jelöléssel látsz, könnyen lehet, hogy egymást keresitek:",
-    "anonymous_like_hint_cta": "A Komakeresőhöz",
+    "anonymous_like_hint": "Névtelenül mosolygott rád. De a Fészerben rátalálhatsz - ha Te is rámosolyogsz, ki fog derülni, ki küldte. Ha valakit ilyen jelöléssel látsz, könnyen lehet, hogy egymást keresitek:",
+    "anonymous_like_hint_cta": "A Fészerbe",
     "hide_like": "Elrejtés",
     "notifications": {
       "you_have_likes": "{count, plural, one {Valaki rád mosolygott} other {Többen rád mosolyogtak}}"

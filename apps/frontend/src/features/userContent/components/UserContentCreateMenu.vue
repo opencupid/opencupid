@@ -35,8 +35,19 @@ defineEmits<{
       close-on-hide
       :boundary-padding="20"
       body-class="p-1"
-      :title="$t('posts.actions.create_cta_title')"
     >
+      <template #title="{ hide }">
+        <div class="d-flex align-items-center justify-content-between">
+          <span>{{ $t('posts.actions.create_cta_title') }}</span>
+          <BButton
+            :variant="null"
+            size="sm"
+            class="btn-close"
+            :aria-label="$t('uicomponents.close_button_title')"
+            @click="hide()"
+          />
+        </div>
+      </template>
       <template #target="{ visible }">
         <BButton
           :class="triggerClass"

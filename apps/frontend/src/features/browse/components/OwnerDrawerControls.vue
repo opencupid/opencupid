@@ -39,58 +39,99 @@ function openCreateCommunity() {
 
 <template>
   <div class="owner-drawer-controls tool-panel d-flex flex-column flex-md-row">
-    <button
-      type="button"
-      class="owner-avatar tool-panel-cell order-md-2"
-      :aria-label="$t('nav.profile')"
-      @click="$emit('open:profile')"
+    <BTooltip
+      hover
+      noninteractive
+      placement="bottom"
+      teleport-to="body"
     >
-      <span
-        v-if="ownerProfileStore.profile?.profileImages?.length"
-        class="owner-avatar__photo overflow-hidden"
-      >
-        <ProfileImage
-          :profile="ownerProfileStore.profile"
-          variant="thumb"
-          class="img-fluid w-100 h-100"
-        />
-      </span>
-      <IconUser
-        v-else
-        class="svg-icon"
-      />
-    </button>
+      <template #target="{ hide }">
+        <button
+          type="button"
+          class="owner-avatar tool-panel-cell order-md-2"
+          :aria-label="$t('nav.profile')"
+          @click="(hide(), $emit('open:profile'))"
+        >
+          <span
+            v-if="ownerProfileStore.profile?.profileImages?.length"
+            class="owner-avatar__photo overflow-hidden"
+          >
+            <ProfileImage
+              :profile="ownerProfileStore.profile"
+              variant="thumb"
+              class="img-fluid w-100 h-100"
+            />
+          </span>
+          <IconUser
+            v-else
+            class="svg-icon"
+          />
+        </button>
+      </template>
+      {{ $t('nav.profile') }}
+    </BTooltip>
 
-    <button
-      type="button"
-      class="tool-panel-cell order-md-1"
-      :aria-label="$t('nav.inbox')"
-      @click="$emit('open:inbox')"
+    <BTooltip
+      hover
+      noninteractive
+      placement="bottom"
+      teleport-to="body"
     >
-      <NotificationDot :show="hasUnreadMessages || hasMatchNotifications">
-        <IconMessage class="svg-icon" />
-      </NotificationDot>
-    </button>
+      <template #target="{ hide }">
+        <button
+          type="button"
+          class="tool-panel-cell order-md-1"
+          :aria-label="$t('nav.inbox')"
+          @click="(hide(), $emit('open:inbox'))"
+        >
+          <NotificationDot :show="hasUnreadMessages || hasMatchNotifications">
+            <IconMessage class="svg-icon" />
+          </NotificationDot>
+        </button>
+      </template>
+      {{ $t('nav.inbox') }}
+    </BTooltip>
 
-    <button
+    <BTooltip
       v-if="ownerProfileStore.profile?.isDatingActive"
-      type="button"
-      class="tool-panel-cell order-md-1"
-      :aria-label="$t('nav.matches')"
-      @click="$emit('open:matches')"
+      hover
+      noninteractive
+      placement="bottom"
+      teleport-to="body"
     >
-      <NotificationDot :show="matchQueueStore.hasNew">
-        <IconCards class="svg-icon" />
-      </NotificationDot>
-    </button>
+      <template #target="{ hide }">
+        <button
+          type="button"
+          class="tool-panel-cell order-md-1"
+          :aria-label="$t('nav.matches')"
+          @click="(hide(), $emit('open:matches'))"
+        >
+          <NotificationDot :show="matchQueueStore.hasNew">
+            <IconCards class="svg-icon" />
+          </NotificationDot>
+        </button>
+      </template>
+      {{ $t('nav.matches') }}
+    </BTooltip>
 
-    <UserContentCreateMenu
-      class="owner-create order-md-0"
-      trigger-class="tool-panel-cell"
-      @create:post="openCreatePost"
-      @create:event="openCreateEvent"
-      @create:community="openCreateCommunity"
-    />
+    <BTooltip
+      hover
+      noninteractive
+      placement="bottom"
+      teleport-to="body"
+    >
+      <template #target="{ hide }">
+        <UserContentCreateMenu
+          class="owner-create order-md-0"
+          trigger-class="tool-panel-cell"
+          @click="hide()"
+          @create:post="openCreatePost"
+          @create:event="openCreateEvent"
+          @create:community="openCreateCommunity"
+        />
+      </template>
+      {{ $t('posts.actions.create_cta_title') }}
+    </BTooltip>
   </div>
 </template>
 
@@ -114,6 +155,13 @@ function openCreateCommunity() {
 // The "+" is filled, so it needs no separator.
 .owner-drawer-controls > .owner-create {
   border: 0;
+}
+
+// BTooltip renders a placeholder span before its target, so the avatar is no
+// longer the panel's :first-child and would get a separator and lose its corner.
+.owner-drawer-controls > .owner-avatar {
+  border-top: 0;
+  border-top-left-radius: var(--tool-panel-radius);
 }
 
 // From md the panel is a row, shown as create, inbox, matches, avatar: the
