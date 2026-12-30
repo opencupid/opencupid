@@ -209,6 +209,7 @@ export class InteractionService {
         : mapProfileSummary(withVisibleImages(like.from, isEligible(profileId, like.fromId))),
       isMatch: false,
       isNew: like.isNew,
+      isSeen: like.seenAt !== null,
       isAnonymous: like.isAnonymous,
       createdAt: like.createdAt.toISOString(),
     }))

@@ -108,6 +108,7 @@ describe('useInteractionStore.sendLike', () => {
       profile: profile(OTHER_ID, 'Other'),
       isMatch: false,
       isNew: true,
+      isSeen: false,
       isAnonymous: false,
       createdAt: '2026-01-01T00:00:00.000Z',
     }
@@ -116,6 +117,7 @@ describe('useInteractionStore.sendLike', () => {
       profile: profile('someone-else', 'Stranger'),
       isMatch: false,
       isNew: true,
+      isSeen: false,
       isAnonymous: false,
       createdAt: '2026-01-01T00:00:00.000Z',
     }
@@ -135,6 +137,7 @@ describe('useInteractionStore.sendLike', () => {
       profile: profile(OTHER_ID, 'Other'),
       isMatch: false,
       isNew: true,
+      isSeen: false,
       isAnonymous: false,
       createdAt: '2026-01-01T00:00:00.000Z',
     }
@@ -148,19 +151,20 @@ describe('useInteractionStore.sendLike', () => {
   })
 })
 
+function received(id: string): ReceivedLike {
+  return {
+    id,
+    profile: null,
+    isMatch: false,
+    isNew: true,
+    isSeen: false,
+    isAnonymous: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  }
+}
+
 describe('useInteractionStore.hideReceivedLike', () => {
   beforeEach(() => vi.clearAllMocks())
-
-  function received(id: string): ReceivedLike {
-    return {
-      id,
-      profile: null,
-      isMatch: false,
-      isNew: true,
-      isAnonymous: true,
-      createdAt: '2026-01-01T00:00:00.000Z',
-    }
-  }
 
   it('hides the like on the server, then refetches the list', async () => {
     const kept = received('clike0000000000000000002')
@@ -235,10 +239,25 @@ describe('useInteractionStore.markReceivedLikesSeen', () => {
     expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/received/seen')
   })
 
+  it('marks the listed likes in place, so the list does not count as reloaded', async () => {
+    mockApi.post.mockResolvedValue({ data: { success: true } })
+    const store = useInteractionStore()
+    store.receivedLikes = [received('clike0000000000000000001')]
+    const list = store.receivedLikes
+
+    await store.markReceivedLikesSeen()
+
+    expect(store.receivedLikes).toBe(list)
+    expect(store.receivedLikes[0]?.isSeen).toBe(true)
+  })
+
   it('returns an error when the call fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockApi.post.mockRejectedValue(new Error('offline'))
+    const store = useInteractionStore()
+    store.receivedLikes = [received('clike0000000000000000001')]
 
-    expect((await useInteractionStore().markReceivedLikesSeen()).success).toBe(false)
+    expect((await store.markReceivedLikesSeen()).success).toBe(false)
+    expect(store.receivedLikes[0]?.isSeen).toBe(false)
   })
 })

@@ -167,8 +167,12 @@ export const useInteractionStore = defineStore('interaction', {
     },
 
     async markReceivedLikesSeen(): Promise<StoreResponse<void>> {
+      const shown = this.receivedLikes
       try {
         await safeApiCall(() => api.post('/interactions/received/seen'))
+        // Updated in place: a new list would count as freshly loaded, and the
+        // teaser would mark it again.
+        for (const like of shown) like.isSeen = true
         return storeSuccess()
       } catch (error) {
         console.error('Failed to mark received likes as seen:', error)

@@ -150,6 +150,7 @@ describe('InteractionService.getLikesReceived', () => {
         from: { id: 'p2', publicName: 'Alice', profileImages: [] },
         isAnonymous: true,
         isNew: true,
+        seenAt: null,
         createdAt: new Date('2025-01-01'),
       },
     ])
@@ -161,6 +162,21 @@ describe('InteractionService.getLikesReceived', () => {
     )
     expect(result[0].id).toBe('like1')
     expect(result[0].profile).toBeNull()
+  })
+
+  it('tells which likes the recipient has seen', async () => {
+    const like = {
+      from: { id: 'p2', publicName: 'Alice', profileImages: [] },
+      isAnonymous: true,
+      isNew: true,
+      createdAt: new Date('2025-01-01'),
+    }
+    mockPrisma.likedProfile.findMany.mockResolvedValue([
+      { ...like, id: 'like1', seenAt: null },
+      { ...like, id: 'like2', seenAt: new Date('2025-01-02') },
+    ])
+    const result = await service.getLikesReceived('p1')
+    expect(result).toMatchObject([{ isSeen: false }, { isSeen: true }])
   })
 })
 

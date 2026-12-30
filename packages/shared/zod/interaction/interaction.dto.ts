@@ -24,6 +24,8 @@ export const ReceivedLikeSchema = InteractionEdgeSchema.extend({
   // about the (possibly anonymous) sender.
   id: z.string().cuid(),
   profile: ProfileSummarySchema.nullable(),
+  // Whether the recipient has opened the inbox since receiving the like.
+  isSeen: z.boolean(),
 })
 
 export type ReceivedLike = z.infer<typeof ReceivedLikeSchema>
