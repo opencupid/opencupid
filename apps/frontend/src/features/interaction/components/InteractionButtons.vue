@@ -78,7 +78,6 @@ const handleConfirmClick = () => {
 const handleMessageClick = () => {
   const context = props.context
   if (context.canMessage) {
-    tracker.track('interaction-message')
     emit('message')
     return
   }
