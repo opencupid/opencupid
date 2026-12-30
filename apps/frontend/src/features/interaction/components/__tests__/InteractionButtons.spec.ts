@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 
 vi.mock('@/assets/icons/emojis/smiling-emoji.svg', () => ({
   default: { template: '<span />' },
@@ -28,6 +28,9 @@ vi.mock('../AnonymousToggle.vue', () => ({
   },
 }))
 
+const track = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/umami', () => ({ tracker: { track } }))
+
 import InteractionButtons from '../InteractionButtons.vue'
 import type { InteractionContext } from '@zod/interaction/interactionContext.dto'
 
@@ -52,6 +55,10 @@ const mountOpts = (context: InteractionContext) => ({
 })
 
 describe('InteractionButtons', () => {
+  beforeEach(() => {
+    track.mockClear()
+  })
+
   it('emits like(true) when the anonymous toggle is clicked in the create-like popover', async () => {
     const wrapper = mount(InteractionButtons, mountOpts({ ...baseContext }))
 
@@ -120,6 +127,8 @@ describe('InteractionButtons', () => {
     await msgBtn.trigger('click')
 
     expect(wrapper.emitted('message')).toHaveLength(1)
+    // Only the send itself is tracked (SendMessageForm), not the click.
+    expect(track).not.toHaveBeenCalled()
   })
 
   it('shows confirmation popover when pass is clicked after already liking', async () => {
