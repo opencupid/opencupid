@@ -21,6 +21,7 @@ let service: UserService
 
 beforeEach(() => {
   Object.assign(mockPrisma, createMockPrisma())
+  mockPrisma.user.updateMany.mockResolvedValue({ count: 1 })
   service = UserService.getInstance()
 })
 
@@ -97,7 +98,7 @@ describe('UserService.issueLoginToken', () => {
     pending(null, null)
     await service.issueLoginToken('u1', 3 * DAY_MS)
     expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
-      where: { id: 'u1' },
+      where: { id: 'u1', isBlocked: false, isActive: true },
       select: { loginToken: true, loginTokenExp: true },
     })
   })
@@ -108,7 +109,14 @@ describe('UserService.issueLoginToken', () => {
     const token = await service.issueLoginToken('u1', 3 * DAY_MS)
     expect(token).toHaveLength(6)
     const { where, data } = mockPrisma.user.updateMany.mock.calls[0][0]
-    expect(where).toEqual({ id: 'u1', isBlocked: false, isActive: true })
+    // Writes only over what it read.
+    expect(where).toEqual({
+      id: 'u1',
+      isBlocked: false,
+      isActive: true,
+      loginToken: null,
+      loginTokenExp: null,
+    })
     expect(data.loginToken).toBe(token)
     expect(data.loginTokenExp.getTime() - before).toBeGreaterThanOrEqual(3 * DAY_MS - 1000)
     expect(data.loginTokenExp.getTime() - before).toBeLessThanOrEqual(3 * DAY_MS + 1000)
@@ -143,6 +151,39 @@ describe('UserService.issueLoginToken', () => {
     const token = await service.issueLoginToken('u1', 3 * DAY_MS)
     expect(token).not.toBe('SPENT1')
   })
+
+  it('gives concurrent callers the same token, keeping the longer validity', async () => {
+    // A row that, like the database, updates only when every filter still matches.
+    const row: Record<string, unknown> = {
+      id: 'u1',
+      isBlocked: false,
+      isActive: true,
+      loginToken: null,
+      loginTokenExp: null,
+    }
+    mockPrisma.user.findUnique.mockImplementation(async () => ({ ...row }))
+    mockPrisma.user.updateMany.mockImplementation(async ({ where, data }: any) => {
+      const matches = Object.entries(where).every(([k, v]) => String(row[k]) === String(v))
+      if (matches) Object.assign(row, data)
+      return { count: matches ? 1 : 0 }
+    })
+    const before = Date.now()
+
+    const [first, second] = await Promise.all([
+      service.issueLoginToken('u1', 3 * DAY_MS),
+      service.issueLoginToken('u1', DAY_MS),
+    ])
+
+    expect(second).toBe(first)
+    expect(row.loginToken).toBe(first)
+    expect((row.loginTokenExp as Date).getTime()).toBeGreaterThanOrEqual(before + 3 * DAY_MS)
+  })
+
+  it('stores nothing for a blocked or deactivated user', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(null)
+    await service.issueLoginToken('u1', DAY_MS)
+    expect(mockPrisma.user.updateMany).not.toHaveBeenCalled()
+  })
 })
 
 describe('UserService.setLoginToken', () => {
@@ -154,7 +195,7 @@ describe('UserService.setLoginToken', () => {
     expect(res.isNewUser).toBe(false)
     expect(res.token).toHaveLength(6)
     expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
-      where: { id: 'u1', isBlocked: false, isActive: true },
+      where: expect.objectContaining({ id: 'u1', isBlocked: false, isActive: true }),
       data: { loginToken: res.token, loginTokenExp: expect.any(Date) },
     })
   })
@@ -198,16 +239,19 @@ describe('UserService.setLoginToken', () => {
   })
 
   it('refuses to issue a login token to a blocked user', async () => {
-    // Contract: setLoginToken passes isBlocked=false in the updateMany filter so
-    // no new login token is persisted for a blocked user. This is the
+    // Contract: the token is read and written only for a user that is not
+    // blocked, so no new login token is persisted for a blocked user. This is the
     // server-side gate preventing magic links from being sent to blocked
     // accounts — see apps/backend/src/api/routes/auth.route.ts.
     const blockedUser = { id: 'u-blocked', isRegistrationConfirmed: true, isBlocked: true }
-    mockPrisma.user.findUnique.mockResolvedValue(blockedUser)
+    // Found by email, then filtered out of the token read.
+    mockPrisma.user.findUnique.mockResolvedValueOnce(blockedUser).mockResolvedValue(null)
     await service.setLoginToken({ email: 'blocked@example.com' }, 'en', 'test.local')
-    expect(mockPrisma.user.updateMany).toHaveBeenCalledTimes(1)
-    const call = mockPrisma.user.updateMany.mock.calls[0][0]
-    expect(call.where).toEqual({ id: 'u-blocked', isBlocked: false, isActive: true })
+    expect(mockPrisma.user.findUnique).toHaveBeenLastCalledWith({
+      where: { id: 'u-blocked', isBlocked: false, isActive: true },
+      select: { loginToken: true, loginTokenExp: true },
+    })
+    expect(mockPrisma.user.updateMany).not.toHaveBeenCalled()
   })
 
   it('creates new user when missing', async () => {

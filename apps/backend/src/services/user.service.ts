@@ -107,28 +107,33 @@ export class UserService {
    * Reads the user's current token itself: a caller's copy of the row can be
    * stale (a digest run loads every recipient up front), and acting on it would
    * revive a token spent since or overwrite one emailed since.
+   *
+   * Writes only if the token is still the one read, else starts over: two
+   * digests can run at once, and both emails must carry a token that works.
    */
   async issueLoginToken(userId: string, ttlMs: number): Promise<string> {
+    // No login token is stored for blocked or deactivated users.
+    const eligible = { id: userId, isBlocked: false, isActive: true }
     const user = await prisma.user.findUnique({
-      where: { id: userId },
+      where: eligible,
       select: { loginToken: true, loginTokenExp: true },
     })
+    if (!user) return this.generateLoginToken()
+
     const now = Date.now()
     const current =
-      user?.loginToken && user.loginTokenExp && user.loginTokenExp.getTime() > now
+      user.loginToken && user.loginTokenExp && user.loginTokenExp.getTime() > now
         ? { token: user.loginToken, exp: user.loginTokenExp.getTime() }
         : null
     const token = current?.token ?? this.generateLoginToken()
-    // Skip issuing a new login token for blocked or deactivated users. updateMany
-    // (vs update) treats a no-match filter as a no-op instead of throwing P2025.
-    await prisma.user.updateMany({
-      where: { id: userId, isBlocked: false, isActive: true },
+    const { count } = await prisma.user.updateMany({
+      where: { ...eligible, loginToken: user.loginToken, loginTokenExp: user.loginTokenExp },
       data: {
         loginToken: token,
         loginTokenExp: new Date(Math.max(now + ttlMs, current?.exp ?? 0)),
       },
     })
-    return token
+    return count ? token : this.issueLoginToken(userId, ttlMs)
   }
 
   async getUserById(userId: string): Promise<User | null> {
