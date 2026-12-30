@@ -1,5 +1,5 @@
--- One-off data migration for 20261230120000_liked_profile_emailed_at and
--- 20261230130000_liked_profile_seen_at (daily smile email).
+-- One-off data migration for 20261230130000_liked_profile_emailed_at_seen_at
+-- (daily smile email).
 --
 -- Run AFTER `prisma migrate deploy` and BEFORE the first smile digest run, on any
 -- database that has users. Otherwise the first digest counts every old smile.
@@ -9,7 +9,7 @@
 -- Later ones are left alone.
 --
 --   psql "$DATABASE_URL" -v cutoff='YYYY-MM-DD HH:MM:SS' \
---     -f apps/backend/prisma/data-migrations/20261230130000_liked_profile_seen_at.sql
+--     -f apps/backend/prisma/data-migrations/20261230130000_liked_profile_emailed_at_seen_at.sql
 
 \set ON_ERROR_STOP on
 
