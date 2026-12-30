@@ -9,27 +9,29 @@ vi.mock('pinia', async (importOriginal) => ({
 vi.mock('@/features/myprofile/stores/ownerProfileStore', () => ({
   useOwnerProfileStore: () => ({ datingPrefs: ref({ prefGender: [] }) }),
 }))
-vi.mock('@/features/publicprofile/components/ProfileMarker.vue', () => ({
-  default: { template: '<i />' },
-}))
-vi.mock('@/assets/icons/interface/cards-heart.svg', () => ({ default: { template: '<i />' } }))
 
 import AnonymousLikeCard from '../AnonymousLikeCard.vue'
 
 describe('AnonymousLikeCard', () => {
-  it('links its call to action to the match queue', () => {
+  it('links straight to the match queue, with a tooltip', () => {
     const wrapper = mount(AnonymousLikeCard, {
       global: {
         mocks: { $t: (key: string) => key },
         stubs: {
-          BPopover: { template: '<div><slot /></div>' },
+          AnonymousProfileChip: true,
+          BTooltip: {
+            setup: () => ({ hideTooltip: () => {} }),
+            template:
+              '<div><slot name="target" :hide="hideTooltip" /><span class="tip"><slot /></span></div>',
+          },
           RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
         },
       },
     })
 
-    expect(wrapper.findComponent({ name: 'RouterLink' }).props('to')).toEqual({
-      name: 'MatchQueue',
-    })
+    const link = wrapper.findComponent({ name: 'RouterLink' })
+    expect(link.props('to')).toEqual({ name: 'MatchQueue' })
+    expect(link.attributes('aria-label')).toBe('matches.anonymous_like_hint_cta')
+    expect(wrapper.find('.tip').text()).toBe('matches.anonymous_like_hint_cta')
   })
 })

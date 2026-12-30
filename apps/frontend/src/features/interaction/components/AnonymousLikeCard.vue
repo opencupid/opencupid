@@ -1,14 +1,9 @@
 <script setup lang="ts">
-import { computed, inject, type Ref } from 'vue'
+import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
-import ProfileMarker from '@/features/publicprofile/components/ProfileMarker.vue'
-import type { OwnerProfile } from '@zod/profile/profile.dto'
 import type { GenderType } from '@zod/generated/inputTypeSchemas/GenderSchema'
-import IconCards from '@/assets/icons/interface/cards-heart.svg'
 import AnonymousProfileChip from './AnonymousProfileChip.vue'
 import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
-
-const viewerProfile = inject<Ref<OwnerProfile | null>>('viewerProfile')
 
 const { datingPrefs } = storeToRefs(useOwnerProfileStore())
 
@@ -21,46 +16,22 @@ const likerGender = computed<GenderType | undefined>(() => {
 </script>
 
 <template>
-  <BPopover
+  <BTooltip
+    hover
+    noninteractive
     placement="bottom"
-    click
-    title-class="d-none"
-    body-class="popover-hint"
-    style="min-width: 16rem"
+    teleport-to="body"
   >
-    <template #target>
-      <AnonymousProfileChip
-        class="clickable"
-        :gender="likerGender"
-      />
-    </template>
-    <p class="mb-2">
-      {{ $t('matches.anonymous_like_hint') }}
-    </p>
-    <div class="d-flex flex-column align-items-center justify-content-center gap-1 mb-2">
-      <ProfileMarker
-        v-if="viewerProfile"
-        :profile="viewerProfile"
-        highlighted
-        class="mb-2"
-      />
+    <template #target="{ hide }">
       <RouterLink
         :to="{ name: 'MatchQueue' }"
-        class="btn btn-sm btn-primary"
+        class="d-block h-100 text-decoration-none"
+        :aria-label="$t('matches.anonymous_like_hint_cta')"
+        @click="hide()"
       >
-        <IconCards class="svg-icon me-1" />
-        {{ $t('matches.anonymous_like_hint_cta') }}
+        <AnonymousProfileChip :gender="likerGender" />
       </RouterLink>
-    </div>
-  </BPopover>
+    </template>
+    {{ $t('matches.anonymous_like_hint_cta') }}
+  </BTooltip>
 </template>
-
-<style scoped>
-.clickable {
-  cursor: pointer;
-}
-
-:deep(.popover-hint) {
-  min-width: 12rem;
-}
-</style>

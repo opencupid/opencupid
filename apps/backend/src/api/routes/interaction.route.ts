@@ -74,7 +74,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
 
   /**
    * GET /
-   * Returns a dashboard summary: sent likes, matches, received likes (up to 4), and new match count.
+   * Returns a dashboard summary: sent likes, matches, received likes, and new match count.
    * @returns {InteractionStatsResponse}
    */
   fastify.get(
@@ -90,7 +90,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
         const [sent, matches, receivedLikes, newMatchesCount] = await Promise.all([
           service.getLikesSent(myId),
           service.getMatches(myId),
-          service.getLikesReceived(myId, 4),
+          service.getLikesReceived(myId),
           service.getNewMatchesCount(myId),
         ])
         const response: InteractionStatsResponse = {

@@ -65,27 +65,39 @@ describe('ReceivedLikesTeaser', () => {
     receivedLikes.value = []
   })
 
-  it('shows a hide button on every card, anonymous or revealed', () => {
+  const named = (id: string, publicName: string) => like(id, { id: `p-${id}`, publicName } as any)
+
+  it('shows every named like, and one card for all anonymous ones', () => {
     receivedLikes.value = [
-      like('clike0000000000000000001', null),
-      like('clike0000000000000000002', { id: 'p2', publicName: 'Anna' } as any),
+      ...['l1', 'l2', 'l3', 'l4', 'l5'].map((id) => named(id, id)),
+      like('l6', null),
+      like('l7', null),
     ]
     const wrapper = mountTeaser()
-    const buttons = wrapper.findAll('[data-testid="hide-received-like"]')
-    expect(buttons).toHaveLength(2)
+
+    expect(wrapper.findAll('.revealed')).toHaveLength(5)
+    expect(wrapper.findAll('.anonymous')).toHaveLength(1)
+  })
+
+  it('shows no anonymous card when every like is named', () => {
+    receivedLikes.value = [named('l1', 'Anna')]
+    expect(mountTeaser().find('.anonymous').exists()).toBe(false)
+  })
+
+  it('shows a hide button on named cards only', () => {
+    receivedLikes.value = [named('l1', 'Anna'), like('l2', null)]
+    const buttons = mountTeaser().findAll('[data-testid="hide-received-like"]')
+    expect(buttons).toHaveLength(1)
     expect(buttons[0]!.attributes('aria-label')).toBe('matches.hide_like')
   })
 
   it('hides the clicked like by its id without selecting the card', async () => {
-    receivedLikes.value = [
-      like('clike0000000000000000001', null),
-      like('clike0000000000000000002', { id: 'p2', publicName: 'Anna' } as any),
-    ]
+    receivedLikes.value = [named('l1', 'Anna'), named('l2', 'Bea')]
     const wrapper = mountTeaser()
 
     await wrapper.findAll('[data-testid="hide-received-like"]')[1]!.trigger('click')
 
-    expect(hideReceivedLike).toHaveBeenCalledWith('clike0000000000000000002')
+    expect(hideReceivedLike).toHaveBeenCalledWith('l2')
     expect(wrapper.emitted('interaction:selected')).toBeUndefined()
   })
 
@@ -98,7 +110,7 @@ describe('ReceivedLikesTeaser', () => {
     expect(markReceivedLikesSeen).toHaveBeenCalledOnce()
   })
 
-  // The list holds the first four, so a new smile can leave it looking the same.
+  // Anonymous smiles share one card, so a new one can leave the list looking the same.
   it('reports after every refresh of the list, not for the list from before', async () => {
     const four = ['l1', 'l2', 'l3', 'l4'].map((id) => like(id, null))
     receivedLikes.value = four

@@ -162,7 +162,7 @@ describe('useInteractionStore.hideReceivedLike', () => {
     }
   }
 
-  it('hides the like on the server, then refetches the capped list', async () => {
+  it('hides the like on the server, then refetches the list', async () => {
     const kept = received('clike0000000000000000002')
     const next = received('clike0000000000000000003')
     mockApi.patch.mockResolvedValueOnce({ data: { success: true } })
