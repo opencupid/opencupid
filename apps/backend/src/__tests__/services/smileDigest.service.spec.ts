@@ -29,7 +29,6 @@ const candidate = (id: string) => ({ id, user: { id: `user-${id}` } })
 const smile = (id: string, overrides = {}) => ({
   id,
   isAnonymous: true,
-  emailedAt: null,
   from: { publicName: 'Alice' },
   ...overrides,
 })
@@ -91,7 +90,7 @@ describe('sendSmileDigests', () => {
 
   // The recipient's activity must play no part: a background tab keeps it recent,
   // and an active visit need not have shown the inbox.
-  it('counts the smiles the inbox has not displayed, whatever the recipient last did', async () => {
+  it('counts only smiles neither emailed nor seen in the inbox, whatever the recipient last did', async () => {
     prisma.likedProfile.findMany.mockResolvedValue([])
 
     expect(await sendSmileDigests(NOW)).toBe(0)
@@ -99,6 +98,7 @@ describe('sendSmileDigests', () => {
     const { where } = prisma.likedProfile.findMany.mock.calls[0][0]
     expect(where).toMatchObject({
       toId: 'p1',
+      emailedAt: null,
       seenAt: null,
       from: {
         likesReceived: 'not returned',
@@ -110,17 +110,6 @@ describe('sendSmileDigests', () => {
     expect(where).not.toHaveProperty('createdAt')
     expect(prisma.profile.findMany.mock.calls[0][0].include).not.toHaveProperty('activitySummary')
     expect(mockNotifyLoadedUser).not.toHaveBeenCalled()
-  })
-
-  it('does not repeat an email until another smile arrives, then counts all unseen ones', async () => {
-    const emailed = smile('l1', { emailedAt: new Date('2026-12-29T09:00:00Z') })
-    prisma.likedProfile.findMany.mockResolvedValue([emailed])
-    expect(await sendSmileDigests(NOW)).toBe(0)
-    expect(mockNotifyLoadedUser).not.toHaveBeenCalled()
-
-    prisma.likedProfile.findMany.mockResolvedValue([emailed, smile('l2')])
-    expect(await sendSmileDigests(NOW)).toBe(1)
-    expect(mockNotifyLoadedUser.mock.calls[0][2]).toMatchObject({ count: 2 })
   })
 
   it('leaves out people already emailed today or without notification emails', async () => {

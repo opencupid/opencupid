@@ -365,7 +365,7 @@ model LikedProfile {
   hiddenByRecipientAt DateTime?
   // Set when a daily smile email to the recipient included the like.
   emailedAt           DateTime?
-  // Set when the recipient's inbox displayed the smile.
+  // Set when the recipient opened the inbox after receiving the like.
   seenAt              DateTime?
 
   @@unique([fromId, toId]) // Prevent double-like

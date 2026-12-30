@@ -87,11 +87,25 @@ describe('ReceivedLikesTeaser', () => {
     expect(wrapper.emitted('interaction:selected')).toBeUndefined()
   })
 
-  it('reports only the smiles it displays', () => {
-    receivedLikes.value = ['l1', 'l2', 'l3', 'l4', 'l5'].map((id) => like(id, null))
+  it('reports nothing without smiles, then reports when one appears', async () => {
     mountTeaser()
+    expect(markReceivedLikesSeen).not.toHaveBeenCalled()
 
-    expect(markReceivedLikesSeen).toHaveBeenCalledExactlyOnceWith(['l1', 'l2', 'l3', 'l4'])
+    receivedLikes.value = [like('l1', null)]
+    await nextTick()
+    expect(markReceivedLikesSeen).toHaveBeenCalledOnce()
+  })
+
+  // The list holds the first four, so a new smile can leave it looking the same.
+  it('reports again after every refresh of the list', async () => {
+    const four = ['l1', 'l2', 'l3', 'l4'].map((id) => like(id, null))
+    receivedLikes.value = four
+    mountTeaser()
+    expect(markReceivedLikesSeen).toHaveBeenCalledOnce()
+
+    receivedLikes.value = [...four]
+    await nextTick()
+    expect(markReceivedLikesSeen).toHaveBeenCalledTimes(2)
   })
 
   it('reports nothing in a hidden tab until it becomes visible', async () => {
@@ -106,15 +120,6 @@ describe('ReceivedLikesTeaser', () => {
 
     setVisibility('visible')
     await nextTick()
-    expect(markReceivedLikesSeen).toHaveBeenCalledExactlyOnceWith(['l2', 'l1'])
-  })
-
-  it('reports smiles that appear in the list', async () => {
-    mountTeaser()
-
-    receivedLikes.value = [like('l1', null)]
-    await nextTick()
-
-    expect(markReceivedLikesSeen).toHaveBeenLastCalledWith(['l1'])
+    expect(markReceivedLikesSeen).toHaveBeenCalledOnce()
   })
 })

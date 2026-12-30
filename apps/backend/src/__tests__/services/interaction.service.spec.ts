@@ -219,14 +219,14 @@ describe('InteractionService.like and the match queue', () => {
 })
 
 describe('InteractionService.markReceivedLikesSeen', () => {
-  // Another profile's ids match nothing, and a second report keeps the first time.
-  it('marks only unseen likes that the profile received', async () => {
-    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 0 })
+  // All of them, not only the few the inbox shows. A later call keeps the first time.
+  it('marks every unseen like that the profile received', async () => {
+    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 5 })
 
-    await service.markReceivedLikesSeen('me', ['l1', 'someone-elses'])
+    await service.markReceivedLikesSeen('me')
 
     expect(mockPrisma.likedProfile.updateMany).toHaveBeenCalledExactlyOnceWith({
-      where: { id: { in: ['l1', 'someone-elses'] }, toId: 'me', seenAt: null },
+      where: { toId: 'me', seenAt: null },
       data: { seenAt: expect.any(Date) },
     })
   })

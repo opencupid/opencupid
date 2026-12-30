@@ -31,12 +31,13 @@ function findCandidates(today: Date) {
 
 type Candidate = Awaited<ReturnType<typeof findCandidates>>[number]
 
-/** Smiles on the received list that the recipient's inbox has not displayed. */
+/** Received smiles that no email has included and the recipient has not seen in the inbox. */
 function findNewSmiles({ id }: Candidate) {
   const received = receivedLikesWhere(id)
   return prisma.likedProfile.findMany({
     where: {
       ...received,
+      emailedAt: null,
       seenAt: null,
       // The sender may have been blocked or deactivated since smiling.
       from: { ...received.from, ...statusFlags, ...blocklistWhereClause(id) },
@@ -44,16 +45,14 @@ function findNewSmiles({ id }: Candidate) {
     select: {
       id: true,
       isAnonymous: true,
-      emailedAt: true,
       from: { select: { publicName: true } },
     },
   })
 }
 
 /**
- * Sends each recipient one email with the number of their unseen smiles. Someone
- * who leaves them unseen is emailed again only once another smile has arrived;
- * the count then covers all of them.
+ * Sends each recipient one email with the number of their new smiles: unseen, and
+ * not in an earlier email.
  *
  * Order per recipient: dispatch first, then mark the smiles. If the marking
  * fails, the retry selects the recipient again; the email is dropped by its
@@ -92,7 +91,7 @@ export async function sendSmileDigests(
 /** @returns the number of smiles in the email, 0 if none was due */
 async function sendDigest(candidate: Candidate, runDate: string, now: Date): Promise<number> {
   const smiles = await findNewSmiles(candidate)
-  if (!smiles.some((s) => s.emailedAt === null)) return 0
+  if (!smiles.length) return 0
 
   // Only a single, non-anonymous smile names its sender.
   const name = smiles.length === 1 && !smiles[0].isAnonymous ? smiles[0].from.publicName : undefined

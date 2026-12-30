@@ -25,13 +25,12 @@ const emit = defineEmits<{
 
 const displayedLikes = computed(() => receivedLikes.value.slice(0, 4))
 
-// A smile counts as seen once it is on screen, which a hidden tab's is not.
+// Smiles count as seen once the list is on screen, which it is not in a hidden tab.
 const visibility = useDocumentVisibility()
 watch(
-  [displayedLikes, visibility],
+  [receivedLikes, visibility],
   () => {
-    if (visibility.value !== 'visible') return
-    markReceivedLikesSeen(displayedLikes.value.map((like) => like.id))
+    if (visibility.value === 'visible' && haveReceivedLikes.value) markReceivedLikesSeen()
   },
   { immediate: true }
 )

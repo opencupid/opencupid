@@ -227,32 +227,18 @@ describe('useInteractionStore.hideReceivedLike', () => {
 })
 
 describe('useInteractionStore.markReceivedLikesSeen', () => {
-  const url = '/interactions/received/seen'
-
-  it('sends each id once, also while the first report is in flight', async () => {
+  it('reports the received likes as seen', async () => {
     mockApi.post.mockResolvedValue({ data: { success: true } })
-    const store = useInteractionStore()
 
-    await Promise.all([
-      store.markReceivedLikesSeen(['l1', 'l2']),
-      store.markReceivedLikesSeen(['l1', 'l2']),
-    ])
-    await store.markReceivedLikesSeen(['l2', 'l3'])
+    expect((await useInteractionStore().markReceivedLikesSeen()).success).toBe(true)
 
-    expect(mockApi.post.mock.calls).toEqual([
-      [url, { ids: ['l1', 'l2'] }],
-      [url, { ids: ['l3'] }],
-    ])
+    expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/received/seen')
   })
 
-  it('sends the ids again after a failure', async () => {
+  it('returns an error when the call fails', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    mockApi.post.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({})
-    const store = useInteractionStore()
+    mockApi.post.mockRejectedValue(new Error('offline'))
 
-    expect((await store.markReceivedLikesSeen(['l1'])).success).toBe(false)
-    expect((await store.markReceivedLikesSeen(['l1'])).success).toBe(true)
-
-    expect(mockApi.post).toHaveBeenCalledTimes(2)
+    expect((await useInteractionStore().markReceivedLikesSeen()).success).toBe(false)
   })
 })
