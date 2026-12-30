@@ -74,6 +74,19 @@ const hydratedContentInclude = {
   ...userContentTagsInclude,
 } as const
 
+/** The active admin block, limited to what the author may read. Not for public reads. */
+export const activeModerationInclude = {
+  moderationFlags: {
+    where: { clearedAt: null },
+    select: { reason: true, flaggedAt: true },
+  },
+} as const satisfies Prisma.UserContentInclude
+
+const ownerContentInclude = {
+  ...hydratedContentInclude,
+  ...activeModerationInclude,
+} as const
+
 export type UserContentMetadataRow = Prisma.UserContentGetPayload<{
   include: typeof profileSummaryInclude
 }>
@@ -84,6 +97,10 @@ export type ContentSummaryRow = Prisma.UserContentGetPayload<{
 
 export type HydratedContentRow = Prisma.UserContentGetPayload<{
   include: typeof hydratedContentInclude
+}>
+
+export type OwnerContentRow = Prisma.UserContentGetPayload<{
+  include: typeof ownerContentInclude
 }>
 
 export class UserContentService {
@@ -182,14 +199,14 @@ export class UserContentService {
   async findByProfileIdOwner(
     profileId: string,
     opts: Omit<ListOptions, 'includeInvisible'>
-  ): Promise<HydratedContentRow[]> {
+  ): Promise<OwnerContentRow[]> {
     return prisma.userContent.findMany({
       where: {
         postedById: profileId,
         isDeleted: false,
         kind: opts.kind,
       },
-      include: hydratedContentInclude,
+      include: ownerContentInclude,
       orderBy: { createdAt: 'desc' },
       take: opts.limit,
       skip: opts.offset,

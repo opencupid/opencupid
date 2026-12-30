@@ -47,8 +47,13 @@ describe('the author keeps their moderated content', () => {
   it('findByProfileIdOwner', async () => {
     await content.findByProfileIdOwner('p1', page)
 
-    const { where } = mockPrisma.userContent.findMany.mock.calls[0][0]
+    const { where, include } = mockPrisma.userContent.findMany.mock.calls[0][0]
     expect(where).not.toHaveProperty('isModerated')
+    // Only the active flag, and only what the author may read of it.
+    expect(include.moderationFlags).toEqual({
+      where: { clearedAt: null },
+      select: { reason: true, flaggedAt: true },
+    })
   })
 })
 

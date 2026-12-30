@@ -64,6 +64,7 @@ const baseDbEvent: any = {
   content: 'Test event content',
   isDeleted: false,
   isVisible: true,
+  isModerated: false,
   createdAt: new Date('2026-01-01'),
   updatedAt: new Date('2026-01-01'),
   postedById: 'clprofile000000000001',

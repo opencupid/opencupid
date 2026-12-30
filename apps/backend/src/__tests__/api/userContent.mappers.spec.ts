@@ -9,6 +9,8 @@ vi.mock('../../api/mappers/profile.mappers', () => ({
   }),
 }))
 
+vi.mock('../../api/mappers/interaction.mappers', () => ({ mapConversationContext: () => ({}) }))
+
 vi.mock('../../api/mappers/image.mappers', () => ({
   toPublicImage: (img: any) => ({
     mimeType: img.mimeType,
@@ -27,8 +29,19 @@ vi.mock('../../api/mappers/image.mappers', () => ({
   }),
 }))
 
-import { mapPublicUserContent, mapUserContentMetadata } from '../../api/mappers/userContent.mappers'
-import type { HydratedContentRow, UserContentMetadataRow } from '@/services/userContent.service'
+import {
+  mapOwnerUserContent,
+  mapPublicUserContent,
+  mapUserContentMetadata,
+} from '../../api/mappers/userContent.mappers'
+import { mapDbPostToDetail } from '../../api/mappers/post.mappers'
+import { mapDbEventToDetail } from '../../api/mappers/event.mappers'
+import { mapDbCommunityToDetail } from '../../api/mappers/community.mappers'
+import type {
+  HydratedContentRow,
+  OwnerContentRow,
+  UserContentMetadataRow,
+} from '@/services/userContent.service'
 
 /**
  * Mappers take a MapperContext rather than a bare viewer id — two adjacent
@@ -193,5 +206,55 @@ describe('mapPublicUserContent', () => {
       ctx('clprofile000000000001')
     )
     expect(dto.isOwn).toBe(true)
+  })
+})
+
+describe.each([
+  ['post', { post: { type: 'OFFER' } }, mapDbPostToDetail],
+  [
+    'event',
+    { event: { startsAt: new Date('2026-12-01'), venue: null, externalUrl: null } },
+    mapDbEventToDetail,
+  ],
+  [
+    'community',
+    {
+      community: { yearFounded: null, description: null, contactUrl: null, contactEmail: null },
+    },
+    mapDbCommunityToDetail,
+  ],
+])('moderation of a %s', (kind, kindContent, mapDetail) => {
+  const flaggedAt = new Date('2026-12-30')
+  const row = (isModerated: boolean) =>
+    ({
+      ...baseRow,
+      postedBy: { ...baseRow.postedBy, conversationParticipants: [], likesReceived: [] },
+      kind,
+      ...kindContent,
+      isModerated,
+      moderationFlags: isModerated ? [{ reason: 'spam', flaggedAt }] : [],
+    }) as unknown as OwnerContentRow
+
+  it('tells the author the reason and date', () => {
+    const dto = mapOwnerUserContent(row(true), ctx('clprofile000000000001'))
+    expect(dto.isModerated).toBe(true)
+    expect(dto.moderation).toEqual({ reason: 'spam', flaggedAt })
+  })
+
+  it('has no notice when nothing is blocked', () => {
+    const dto = mapOwnerUserContent(row(false), ctx('clprofile000000000001'))
+    expect(dto.isModerated).toBe(false)
+    expect(dto).not.toHaveProperty('moderation')
+  })
+
+  it('never reaches public or detail DTOs', () => {
+    for (const dto of [
+      mapPublicUserContent(row(true), ctx('viewer')),
+      mapDetail(row(true) as any, ctx('viewer')),
+    ]) {
+      expect(dto).not.toHaveProperty('isModerated')
+      expect(dto).not.toHaveProperty('moderation')
+      expect(dto).not.toHaveProperty('moderationFlags')
+    }
   })
 })

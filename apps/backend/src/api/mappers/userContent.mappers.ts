@@ -1,4 +1,8 @@
-import type { HydratedContentRow, UserContentMetadataRow } from '@/services/userContent.service'
+import type {
+  HydratedContentRow,
+  OwnerContentRow,
+  UserContentMetadataRow,
+} from '@/services/userContent.service'
 import { mapProfileSummary } from './profile.mappers'
 import { extractLocation } from './location.mappers'
 import { toPublicImage } from './image.mappers'
@@ -30,9 +34,16 @@ export function mapUserContentMetadata(
 /**
  * Maps a hydrated row (UserContent + all kind-specific content rows
  * + profile summary loaded eagerly) to the discriminated OwnerUserContent
- * union. Dispatches by `row.kind` and delegates to the per-kind owner mapper.
+ * union, with the reason for an active admin block.
  */
-export function mapOwnerUserContent(row: HydratedContentRow, ctx: MapperContext): OwnerUserContent {
+export function mapOwnerUserContent(row: OwnerContentRow, ctx: MapperContext): OwnerUserContent {
+  const item = mapOwnerByKind(row, ctx)
+  const [moderation] = row.moderationFlags
+  return moderation ? { ...item, moderation } : item
+}
+
+/** Dispatches by `row.kind` and delegates to the per-kind owner mapper. */
+function mapOwnerByKind(row: OwnerContentRow, ctx: MapperContext): OwnerUserContent {
   switch (row.kind) {
     case 'post':
       return mapDbPostToOwner(row, ctx)

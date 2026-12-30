@@ -48,6 +48,7 @@ function makeOwnerPost(id: string, overrides: Record<string, unknown> = {}) {
     postedBy: profileSummary,
     isDeleted: false,
     isVisible: true,
+    isModerated: false,
     isOwn: true,
     ...overrides,
   }
@@ -64,6 +65,7 @@ function makeOwnerEvent(id: string, overrides: Record<string, unknown> = {}) {
     postedBy: profileSummary,
     isDeleted: false,
     isVisible: true,
+    isModerated: false,
     isOwn: true,
     ...overrides,
   }
@@ -81,6 +83,7 @@ function makeOwnerCommunity(id: string, overrides: Record<string, unknown> = {})
     postedBy: profileSummary,
     isDeleted: false,
     isVisible: true,
+    isModerated: false,
     isOwn: true,
     ...overrides,
   }
