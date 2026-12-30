@@ -9,6 +9,7 @@ import { hashEmail, signUnsubscribeToken } from './email/unsubscribeToken'
 import { emailPreferencesSelect, isGranted } from './emailPreference.service'
 import type { EmailScope } from '@zod/user/emailPreference.dto'
 import { withUtm } from './email/utm'
+import { issueLoginLink } from './loginLink'
 import { cleanMessageForNotification } from '@/utils/notificationText'
 
 type NotificationType =
@@ -50,6 +51,10 @@ const BULK_TYPES: ReadonlySet<NotificationType> = new Set([
 // Call-to-action buttons of every other type carry UTM tags (campaign = type).
 // The login and account deletion links are not engagement, so they are left untagged.
 const UNTAGGED_TYPES: ReadonlySet<NotificationType> = new Set(['login_link', 'account_deletion'])
+
+// Types whose link the notifier itself turns into a login link. Done here, once the
+// email preference is known, so no token is issued for an email that is not sent.
+const LOGIN_LINK_TYPES: ReadonlySet<NotificationType> = new Set(['new_message'])
 
 // The footer link says what it turns off.
 const UNSUBSCRIBE_LABEL_KEYS: Record<EmailScope, string> = {
@@ -319,7 +324,10 @@ export class NotifierService {
     const scope = EMAIL_TYPE_SCOPE[emailType]
     if (scope && !isGranted(user.emailPreferences, scope)) return
 
-    const emailPayload = this.createEmailPayload(emailType, args, user)
+    const path = LOGIN_LINK_TYPES.has(emailType)
+      ? await issueLoginLink(user.id, args.path)
+      : args.path
+    const emailPayload = this.createEmailPayload(emailType, { ...args, path }, user)
     await this.disp.dispatchEmail(
       emailPayload,
       this.constructDispatchKey(emailType, args, user, dedupSuffix),
