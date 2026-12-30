@@ -158,6 +158,14 @@ describe('blocking', () => {
     expect(confirm.attributes('disabled')).toBeUndefined()
   })
 
+  it('shows the whole text in the dialog, not the clamped preview', async () => {
+    const wrapper = await openDialog()
+    const text = wrapper.get('.modal [data-testid="dialog-content"]')
+
+    expect(text.text()).toBe('Herb walk')
+    expect(text.classes()).not.toContain('content-text')
+  })
+
   it('sends the trimmed reason, closes and reloads from page 1', async () => {
     const wrapper = await openDialog()
     await wrapper.get('textarea').setValue('  spam ')

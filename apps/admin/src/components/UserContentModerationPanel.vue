@@ -250,7 +250,12 @@ onUnmounted(() => observer?.disconnect())
               </h5>
             </div>
             <div class="modal-body">
-              <p class="content-text">{{ pending.item.content }}</p>
+              <p
+                class="dialog-text"
+                data-testid="dialog-content"
+              >
+                {{ pending.item.content }}
+              </p>
               <template v-if="pending.action === 'block'">
                 <label
                   for="block-reason"
@@ -320,6 +325,13 @@ onUnmounted(() => observer?.disconnect())
   -webkit-line-clamp: 5;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.dialog-text {
+  max-height: 40vh;
+  overflow-y: auto;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }

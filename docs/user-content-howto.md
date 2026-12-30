@@ -314,10 +314,15 @@ export class EventService extends UserContentService {
   scalar slice of `UserContent` with all nullable location fields
   `?? null`-coerced. Always spread it; don't re-coerce yourself.
 - **`updateBaseScalars(tx, id, profileId, kind, scalars)`** atomically
-  updates the parent row gated on `postedById`, `kind`, and `isDeleted`.
+  updates the parent row gated on `kind` and `editableContentWhere(profileId)`:
+  the author's own row, not deleted and not blocked by an admin.
   Always run it **inside a `$transaction`** alongside the child-table
   update so partial writes are impossible. If it returns `false`,
   abort the tx by returning `null` from the outer callback.
+- **Never write visibility conditions by hand.** Spread `publicContentWhere` or
+  `viewableContentWhere(viewerProfileId)` from
+  [userContentWhere.ts](../apps/backend/src/db/includes/userContentWhere.ts)
+  into every read, so deleted, hidden and admin-blocked items stay out.
 - **`softDelete`** and **`setVisibility`** come from the parent class —
   do not reimplement on the child service.
 - Hydrate the per-kind child via a typed `include` object captured in a
@@ -369,6 +374,7 @@ export function mapDbEventToOwner(row: EventWithMetadata): OwnerEvent {
     /* … */
     isDeleted: row.isDeleted,
     isVisible: row.isVisible,
+    isModerated: row.isModerated,
     isOwn: true,
   })
 }
@@ -562,6 +568,7 @@ Verify each:
 - [ ] **Backend**
   - [ ] `<Kind>Service extends UserContentService` with `create`, `update`, `findByIdHydrated`, `findByProfileIdHydrated`
   - [ ] `ownerHydratedInclude` in [userContent.service.ts](../apps/backend/src/services/userContent.service.ts) hydrates the new kind so the unified `/content/me` loads it
+  - [ ] Every read spreads a fragment from [userContentWhere.ts](../apps/backend/src/db/includes/userContentWhere.ts), and the new kind is added to [userContentVisibility.spec.ts](../apps/backend/src/__tests__/services/userContentVisibility.spec.ts)
   - [ ] `<kind>.mappers.ts` exports `mapDbXToPublic`, `mapDbXToDetail`, `mapDbXToOwner`
   - [ ] `mapOwnerUserContent` in [userContent.mappers.ts](../apps/backend/src/api/mappers/userContent.mappers.ts) dispatches the new kind (prefer `switch` over ternary for exhaustiveness)
   - [ ] Route plugin registered under `/content/<kinds>` in [api/index.ts](../apps/backend/src/api/index.ts)
