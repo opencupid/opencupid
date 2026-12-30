@@ -229,12 +229,13 @@ export class InteractionService {
   }
 
   /**
-   * Records when the recipient first opened the inbox after receiving each like.
-   * Covers all of them, because the inbox shows only the first few.
+   * Records when the inbox first showed the recipient each of these likes. A like
+   * that arrived too late for the shown list is not among them and stays unseen.
+   * Scoped to toId so a profile can only mark likes it received.
    */
-  async markReceivedLikesSeen(profileId: string): Promise<void> {
+  async markReceivedLikesSeen(profileId: string, likeIds: string[]): Promise<void> {
     await prisma.likedProfile.updateMany({
-      where: { toId: profileId, seenAt: null },
+      where: { id: { in: likeIds }, toId: profileId, seenAt: null },
       data: { seenAt: new Date() },
     })
   }

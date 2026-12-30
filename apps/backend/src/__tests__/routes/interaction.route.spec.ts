@@ -476,24 +476,30 @@ describe('PATCH /received/:likeId/hide', () => {
 })
 
 describe('POST /received/seen', () => {
+  const likeIds = ['clike0000000000000000001', 'clike0000000000000000002']
   const seen = (body?: unknown) =>
     fastify.routes['POST /received/seen'](
       makeReq({ session: { profileId: 'p1' }, body }),
       reply as any
     )
 
-  it('marks the likes of the session profile only, whatever the body says', async () => {
-    await seen({ toId: 'p2', profileId: 'p2' })
+  it('marks the given likes for the session profile only, whatever the body says', async () => {
+    await seen({ likeIds, toId: 'p2', profileId: 'p2' })
 
-    expect(mockService.markReceivedLikesSeen).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(mockService.markReceivedLikesSeen).toHaveBeenCalledExactlyOnceWith('p1', likeIds)
     expect(reply.statusCode).toBe(200)
     expect(reply.payload).toEqual({ success: true })
+  })
+
+  it('rejects a call that does not say which likes were shown', async () => {
+    await expect(seen()).rejects.toThrow()
+    expect(mockService.markReceivedLikesSeen).not.toHaveBeenCalled()
   })
 
   it('returns 500 when the service throws', async () => {
     mockService.markReceivedLikesSeen.mockRejectedValue(new Error('db'))
 
-    await seen()
+    await seen({ likeIds })
 
     expect(reply.statusCode).toBe(500)
   })
