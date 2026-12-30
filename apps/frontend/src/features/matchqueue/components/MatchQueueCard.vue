@@ -93,24 +93,42 @@ defineExpose({
     </div>
 
     <div class="card-actions flex-shrink-0 d-flex justify-content-center gap-5 py-3">
-      <BButton
-        class="btn-icon-lg btn-shadow bg-secondary-subtle"
-        variant="secondary"
-        :title="t('interactions.pass_button_title')"
-        :aria-label="t('interactions.pass_button_title')"
-        @click="answer('pass')"
+      <BTooltip
+        hover
+        noninteractive
+        placement="top"
+        teleport-to="body"
       >
-        <IconPass class="svg-icon-lg text-secondary" />
-      </BButton>
-      <BButton
-        class="btn-icon-lg btn-shadow"
-        variant="dating"
-        :title="t('interactions.send_a_like')"
-        :aria-label="t('interactions.send_a_like')"
-        @click="answer('smile')"
+        <template #target="{ hide }">
+          <BButton
+            class="btn-icon-lg btn-shadow bg-secondary-subtle"
+            variant="secondary"
+            :aria-label="t('interactions.pass_button_title')"
+            @click="(hide(), answer('pass'))"
+          >
+            <IconPass class="svg-icon-lg text-secondary" />
+          </BButton>
+        </template>
+        {{ t('interactions.pass_button_title') }}
+      </BTooltip>
+      <BTooltip
+        hover
+        noninteractive
+        placement="top"
+        teleport-to="body"
       >
-        <IconSmile class="svg-icon-lg" />
-      </BButton>
+        <template #target="{ hide }">
+          <BButton
+            class="btn-icon-lg btn-shadow"
+            variant="dating"
+            :aria-label="t('interactions.send_a_like')"
+            @click="(hide(), answer('smile'))"
+          >
+            <IconSmile class="svg-icon-lg" />
+          </BButton>
+        </template>
+        {{ t('interactions.send_a_like') }}
+      </BTooltip>
     </div>
   </article>
 </template>
