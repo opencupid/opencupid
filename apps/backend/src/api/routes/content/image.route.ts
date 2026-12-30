@@ -71,6 +71,7 @@ const contentImageRoutes: FastifyPluginAsync = async (fastify) => {
         if (err instanceof ImageServiceError) {
           if (err.code === 'NOT_FOUND') return sendError(reply, 404, 'Image not found')
           if (err.code === 'OWNER_MISMATCH') return sendError(reply, 403, 'Forbidden')
+          if (err.code === 'CONTENT_BLOCKED') return sendError(reply, 403, 'CONTENT_BLOCKED')
           if (err.code === 'ALREADY_ATTACHED') return sendError(reply, 409, 'ALREADY_ATTACHED')
         }
         return sendError(reply, 500, 'Failed to attach image')
@@ -106,6 +107,7 @@ const contentImageRoutes: FastifyPluginAsync = async (fastify) => {
         if (err instanceof ImageServiceError) {
           if (err.code === 'NOT_FOUND') return sendError(reply, 404, 'Image not found')
           if (err.code === 'OWNER_MISMATCH') return sendError(reply, 403, 'Forbidden')
+          if (err.code === 'CONTENT_BLOCKED') return sendError(reply, 403, 'CONTENT_BLOCKED')
         }
         return sendError(reply, 500, 'Failed to detach image')
       }
@@ -136,8 +138,9 @@ const contentImageRoutes: FastifyPluginAsync = async (fastify) => {
         return reply.code(200).send(response)
       } catch (err) {
         fastify.log.error(err)
-        if (err instanceof ImageServiceError && err.code === 'INVALID_REORDER') {
-          return sendError(reply, 400, 'INVALID_REORDER')
+        if (err instanceof ImageServiceError) {
+          if (err.code === 'INVALID_REORDER') return sendError(reply, 400, 'INVALID_REORDER')
+          if (err.code === 'CONTENT_BLOCKED') return sendError(reply, 403, 'CONTENT_BLOCKED')
         }
         return reply.code(500).send({ success: false })
       }

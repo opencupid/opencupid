@@ -102,3 +102,33 @@ describe.each([
     expect(where).toEqual({ postedById: 'p1', kind, isDeleted: false })
   })
 })
+
+describe('the author cannot change moderated content', () => {
+  const EDITABLE = { id: 'c1', postedById: 'p1', isDeleted: false, isModerated: false }
+
+  beforeEach(() => {
+    mockPrisma.userContent.updateMany.mockResolvedValue({ count: 0 })
+    // The shared mock's $transaction closes over its own client.
+    mockPrisma.$transaction = vi.fn((fn: (tx: unknown) => unknown) => fn(mockPrisma))
+  })
+
+  it.each([
+    ['softDelete', () => content.softDelete('c1', 'p1')],
+    ['setVisibility', () => content.setVisibility('c1', 'p1', true)],
+    ['post update', () => PostService.getInstance().update('c1', 'p1', { isVisible: true })],
+    ['event update', () => EventService.getInstance().update('c1', 'p1', { isVisible: true })],
+    [
+      'community update',
+      () => CommunityService.getInstance().update('c1', 'p1', { isVisible: true }),
+    ],
+  ])('%s', async (_name, write) => {
+    expect(await write()).toBeNull()
+
+    const { where } = mockPrisma.userContent.updateMany.mock.calls[0][0]
+    expect(where).toMatchObject(EDITABLE)
+    expect(mockPrisma.userContent.update).not.toHaveBeenCalled()
+    expect(mockPrisma.postContent.update).not.toHaveBeenCalled()
+    expect(mockPrisma.eventContent.update).not.toHaveBeenCalled()
+    expect(mockPrisma.communityContent.update).not.toHaveBeenCalled()
+  })
+})

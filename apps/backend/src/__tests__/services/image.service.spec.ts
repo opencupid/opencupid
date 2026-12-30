@@ -657,3 +657,38 @@ describe('match queue sync after a profile gallery change', () => {
     expect(mockEnqueueSync).not.toHaveBeenCalled()
   })
 })
+
+describe('photos of moderated content', () => {
+  const BLOCKED = { code: 'CONTENT_BLOCKED' }
+  const byContent = { where: { id: 'c1', isModerated: true }, select: { id: true } }
+  const byImage = {
+    where: { images: { some: { imageId: 'a' } }, isModerated: true },
+    select: { id: true },
+  }
+
+  beforeEach(() => {
+    mockPrisma.image.findUnique.mockResolvedValue(img('a'))
+    mockPrisma.userContent.findUnique.mockResolvedValue({ id: 'c1', postedById: ME })
+    mockPrisma.userContent.findFirst.mockResolvedValue({ id: 'c1' })
+    given(img('a'))
+  })
+
+  it.each([
+    ['attachToUserContent', byContent, () => service.attachToUserContent('a', 'c1')],
+    ['detachFromUserContent', byContent, () => service.detachFromUserContent('a', ME, 'c1')],
+    [
+      'reorderUserContentGallery',
+      byContent,
+      () => service.reorderUserContentGallery('c1', [{ id: 'a', position: 0 }]),
+    ],
+    ['deleteImage', byImage, () => service.deleteImage('a', ME)],
+    ['updateImage', byImage, () => service.updateImage('a', ME, { altText: 'x' })],
+  ])('%s is refused and changes nothing', async (_name, lookup, call) => {
+    await expect(call()).rejects.toMatchObject(BLOCKED)
+
+    expect(mockPrisma.userContent.findFirst).toHaveBeenCalledWith(lookup)
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
+    expect(mockPrisma.image.update).not.toHaveBeenCalled()
+    expect(mockUnlink).not.toHaveBeenCalled()
+  })
+})

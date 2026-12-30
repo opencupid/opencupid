@@ -181,8 +181,9 @@ const imageRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(200).send(response)
     } catch (err) {
       fastify.log.error(err)
-      if (err instanceof ImageServiceError && err.code === 'OWNER_MISMATCH') {
-        return sendError(reply, 403, 'Forbidden')
+      if (err instanceof ImageServiceError) {
+        if (err.code === 'OWNER_MISMATCH') return sendError(reply, 403, 'Forbidden')
+        if (err.code === 'CONTENT_BLOCKED') return sendError(reply, 403, 'CONTENT_BLOCKED')
       }
       return sendError(reply, 500, 'Failed to delete image')
     }
@@ -205,8 +206,9 @@ const imageRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.code(200).send(response)
     } catch (err) {
       fastify.log.error(err)
-      if (err instanceof ImageServiceError && err.code === 'OWNER_MISMATCH') {
-        return sendError(reply, 403, 'Forbidden')
+      if (err instanceof ImageServiceError) {
+        if (err.code === 'OWNER_MISMATCH') return sendError(reply, 403, 'Forbidden')
+        if (err.code === 'CONTENT_BLOCKED') return sendError(reply, 403, 'CONTENT_BLOCKED')
       }
       return sendError(reply, 500, 'Failed to update image')
     }

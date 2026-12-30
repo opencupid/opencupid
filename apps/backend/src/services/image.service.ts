@@ -37,6 +37,7 @@ export type ImageServiceErrorCode =
   | 'OWNER_MISMATCH'
   | 'ALREADY_ATTACHED'
   | 'INVALID_REORDER'
+  | 'CONTENT_BLOCKED'
 
 export class ImageServiceError extends Error {
   constructor(
@@ -260,6 +261,7 @@ export class ImageService {
   async attachToUserContent(imageId: string, userContentId: string): Promise<void> {
     const content = await prisma.userContent.findUnique({ where: { id: userContentId } })
     if (!content) throw new ImageServiceError('NOT_FOUND', 'UserContent not found')
+    await this.assertContentNotBlocked({ id: userContentId })
 
     await prisma.$transaction(async (tx) => {
       const [image] = await lockImages(tx, [imageId])
@@ -342,6 +344,7 @@ export class ImageService {
     userContentId: string
   ): Promise<void> {
     await this.assertOwner(imageId, requesterProfileId)
+    await this.assertContentNotBlocked({ id: userContentId })
 
     await prisma.$transaction(async (tx) => {
       await lockImages(tx, [imageId])
@@ -360,6 +363,15 @@ export class ImageService {
       throw new ImageServiceError('OWNER_MISMATCH', 'Image owner mismatch')
     }
     return image
+  }
+
+  /** Photos of content an admin has blocked are frozen along with it. */
+  private async assertContentNotBlocked(where: Prisma.UserContentWhereInput): Promise<void> {
+    const blocked = await prisma.userContent.findFirst({
+      where: { ...where, isModerated: true },
+      select: { id: true },
+    })
+    if (blocked) throw new ImageServiceError('CONTENT_BLOCKED', 'Content is blocked')
   }
 
   async processImage(filePath: string, outputDir: string, baseName: string) {
@@ -443,11 +455,8 @@ export class ImageService {
     requesterProfileId: string,
     patch: { altText?: string }
   ): Promise<Image> {
-    const image = await prisma.image.findUnique({ where: { id: imageId } })
-    if (!image) throw new ImageServiceError('NOT_FOUND', 'Image not found')
-    if (image.ownerProfileId !== requesterProfileId) {
-      throw new ImageServiceError('OWNER_MISMATCH', 'Image owner mismatch')
-    }
+    const image = await this.assertOwner(imageId, requesterProfileId)
+    await this.assertContentNotBlocked({ images: { some: { imageId } } })
     return prisma.image.update({
       where: { id: imageId },
       data: { altText: patch.altText ?? image.altText },
@@ -461,6 +470,7 @@ export class ImageService {
    */
   async deleteImage(imageId: string, requesterProfileId: string): Promise<void> {
     const image = await this.assertOwner(imageId, requesterProfileId)
+    await this.assertContentNotBlocked({ images: { some: { imageId } } })
 
     await prisma.$transaction(async (tx) => {
       await lockProfileGallery(tx, image.ownerProfileId)
@@ -529,6 +539,7 @@ export class ImageService {
    * Reorder a UserContent gallery to the order of `items` (array order wins).
    */
   async reorderUserContentGallery(userContentId: string, items: ImagePosition[]): Promise<Image[]> {
+    await this.assertContentNotBlocked({ id: userContentId })
     await prisma.$transaction(async (tx) => {
       await reorderGallery(tx, { userContentId }, items)
     })

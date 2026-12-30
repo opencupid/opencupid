@@ -1,6 +1,10 @@
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { publicContentWhere, viewableContentWhere } from '@/db/includes/userContentWhere'
+import {
+  editableContentWhere,
+  publicContentWhere,
+  viewableContentWhere,
+} from '@/db/includes/userContentWhere'
 import { blocklistWhereClause } from '@/db/includes/blocklistWhereClause'
 import { notBlockedUserWhere } from '@/db/includes/notBlockedUserWhere'
 import { notPastEventWhere } from '@/db/includes/notPastEventWhere'
@@ -204,7 +208,7 @@ export class UserContentService {
 
   async softDelete(id: string, profileId: string): Promise<{ id: string } | null> {
     const result = await prisma.userContent.updateMany({
-      where: { id, postedById: profileId, isDeleted: false },
+      where: { id, ...editableContentWhere(profileId) },
       data: { isDeleted: true },
     })
     return result.count === 1 ? { id } : null
@@ -216,7 +220,7 @@ export class UserContentService {
     isVisible: boolean
   ): Promise<{ id: string } | null> {
     const result = await prisma.userContent.updateMany({
-      where: { id, postedById: profileId, isDeleted: false },
+      where: { id, ...editableContentWhere(profileId) },
       data: { isVisible },
     })
     return result.count === 1 ? { id } : null
@@ -280,7 +284,7 @@ export class UserContentService {
   }
 
   /**
-   * Atomically gates a UserContent scalar update on ownership and kind.
+   * Atomically gates a UserContent scalar update on ownership, kind and moderation.
    * Used by per-kind services (PostService, EventService) inside a tx that
    * also writes to the kind-specific content table. Always bumps
    * updatedAt so content-only edits still register on the base row.
@@ -294,7 +298,7 @@ export class UserContentService {
     scalars: Omit<Prisma.UserContentUpdateInput, 'updatedAt'>
   ): Promise<boolean> {
     const result = await tx.userContent.updateMany({
-      where: { id, postedById: profileId, kind, isDeleted: false },
+      where: { id, kind, ...editableContentWhere(profileId) },
       data: { ...scalars, updatedAt: new Date() },
     })
     return result.count === 1
