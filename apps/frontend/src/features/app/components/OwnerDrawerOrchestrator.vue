@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { useRouter } from 'vue-router'
 
 import { useAppShellState } from '@/features/app/composables/useAppShellState'
 
@@ -24,7 +24,6 @@ defineOptions({ name: 'OwnerDrawerOrchestrator' })
 
 const { drawerType } = useAppShellState()
 const router = useRouter()
-const route = useRoute()
 
 const isOpen = ref(false)
 // Lags `drawerType`. Cleared only after BOffcanvas finishes its slide-out,
@@ -47,9 +46,10 @@ watch(
   { immediate: true }
 )
 
-// Bootstrap close gesture (ESC / backdrop / swipe) → navigate back to Browse
+// Bootstrap close gesture (ESC / backdrop / swipe) → navigate back to Browse.
+// When a navigation closed the drawer, drawerType is already null: stay there.
 watch(isOpen, (open) => {
-  if (!open && route.name !== 'Browse') {
+  if (!open && drawerType.value) {
     router.replace({ name: 'Browse' })
   }
 })

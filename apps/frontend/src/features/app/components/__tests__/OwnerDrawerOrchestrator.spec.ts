@@ -3,15 +3,9 @@ import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 
 const mockReplace = vi.fn()
-let mockRouteName = 'Browse'
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ replace: mockReplace }),
-  useRoute: () => ({
-    get name() {
-      return mockRouteName
-    },
-  }),
 }))
 
 const mockDrawerType = ref<'profile' | 'inbox' | null>(null)
@@ -51,7 +45,6 @@ describe('OwnerDrawerOrchestrator', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockDrawerType.value = null
-    mockRouteName = 'Browse'
   })
 
   describe('content dispatch', () => {
@@ -115,7 +108,6 @@ describe('OwnerDrawerOrchestrator', () => {
 
   describe('dismiss navigation', () => {
     it('calls router.replace({ name: "Browse" }) when closed on a panel route', async () => {
-      mockRouteName = 'Me'
       mockDrawerType.value = 'profile'
       const wrapper = mountIt()
       await nextTick()
@@ -125,13 +117,13 @@ describe('OwnerDrawerOrchestrator', () => {
       expect(mockReplace).toHaveBeenCalledWith({ name: 'Browse' })
     })
 
-    it('does not call router.replace when already on Browse', async () => {
-      mockRouteName = 'Browse'
-      mockDrawerType.value = 'profile'
+    it('does not redirect when navigating to another page closed the drawer', async () => {
+      mockDrawerType.value = 'inbox'
       const wrapper = mountIt()
       await nextTick()
-      wrapper.findComponent(BOffcanvasStub).vm.$emit('update:modelValue', false)
+      mockDrawerType.value = null
       await nextTick()
+      expect(wrapper.findComponent(BOffcanvasStub).props('modelValue')).toBe(false)
       expect(mockReplace).not.toHaveBeenCalled()
     })
   })
