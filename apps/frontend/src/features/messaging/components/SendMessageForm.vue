@@ -12,10 +12,9 @@ import { type MessageRecipient } from '@zod/profile/profile.dto'
 
 // Video call button temporarily hidden, see template.
 // import IconCall from '@/assets/icons/interface/call.svg'
-import IconSend from '@/assets/icons/interface/send.svg'
 import IconPhoto from '@/assets/icons/interface/photo.svg'
 import IconCross from '@/assets/icons/interface/cross.svg'
-import SendModeSelector from './SendModeSelector.vue'
+import SendButton from './SendButton.vue'
 import { useToast } from 'vue-toastification'
 import VoiceRecorder from './VoiceRecorder.vue'
 import type { RecordingError } from '@/features/shared/composables/useVoiceRecorder'
@@ -401,34 +400,16 @@ function handleVoiceRecordingError(error: RecordingError) {
             </ImageUpload>
           </div>
 
-          <div
+          <SendButton
             v-if="!isVoiceActive"
             data-testid="send-controls"
-            class="d-flex align-items-center gap-2 ms-auto"
-          >
-            <BButton
-              v-if="sendMode === 'click'"
-              variant="primary"
-              size="md"
-              @click="handleSendMessage"
-              :disabled="!canSend || isVoiceActive || isSending"
-              :title="
-                isEditing ? $t('messaging.save_edit_button') : $t('messaging.send_message_button')
-              "
-            >
-              <IconSend class="svg-icon" />
-              {{
-                isEditing ? $t('messaging.save_edit_button') : $t('messaging.send_message_button')
-              }}
-            </BButton>
-            <small
-              v-else
-              class="text-muted"
-            >
-              {{ $t('messaging.send_mode_press_enter') }}
-            </small>
-            <SendModeSelector />
-          </div>
+            class="ms-auto"
+            :aria-label="
+              isEditing ? $t('messaging.save_edit_button') : $t('messaging.send_message_button')
+            "
+            :disabled="!canSend || isSending"
+            @send="handleSendMessage"
+          />
         </div>
       </div>
     </div>

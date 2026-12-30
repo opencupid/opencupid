@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faArrowTurnDown } from '@fortawesome/free-solid-svg-icons'
 import { useLocalStore, type SendMode } from '@/store/localStore'
-import IconMenuDotsVert from '@/assets/icons/interface/menu-dots-vert.svg'
+import IconSend from '@/assets/icons/interface/send.svg'
+
+/** Split button: sends the message, its menu picks how the Enter key behaves. */
+defineProps<{
+  label?: string
+  /** Disables sending only; the menu stays available. */
+  disabled: boolean
+}>()
+
+const emit = defineEmits<{ send: [] }>()
 
 const localStore = useLocalStore()
 const sendMode = computed(() => localStore.getSendMode)
@@ -13,15 +24,25 @@ function setSendMode(mode: SendMode) {
 
 <template>
   <BDropdown
-    variant="link"
-    no-caret
-    toggle-class="text-decoration-none p-0 text-muted"
-    size="sm"
-    menu-class="send-mode-menu"
-    end
+    split
+    variant="primary"
+    placement="bottom-end"
+    :split-disabled="disabled"
+    :toggle-text="$t('profiles.more_options_button_title')"
+    @split-click="emit('send')"
   >
     <template #button-content>
-      <IconMenuDotsVert class="svg-icon-lg fs-4" />
+      <!-- Turned a quarter, the arrow is the Enter key's symbol. -->
+      <FontAwesomeIcon
+        v-if="sendMode === 'enter'"
+        :icon="faArrowTurnDown"
+        :rotation="90"
+      />
+      <IconSend
+        v-else
+        class="svg-icon"
+      />
+      <span v-if="label">{{ label }}</span>
     </template>
     <BDropdownItem
       @click="setSendMode('enter')"
@@ -49,9 +70,3 @@ function setSendMode(mode: SendMode) {
     </BDropdownItem>
   </BDropdown>
 </template>
-
-<style scoped>
-.send-mode-menu {
-  min-width: 200px;
-}
-</style>
