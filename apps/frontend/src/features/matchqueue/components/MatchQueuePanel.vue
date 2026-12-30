@@ -29,11 +29,11 @@ const authStore = useAuthStore()
 
 const introSeen = useLocalStorage('match-queue-intro-seen', false)
 
-/** The person on the card; nobody while the intro is up. */
-const front = computed(() => (introSeen.value ? store.items[0] : undefined))
+/** The person on the card. */
+const front = computed(() => store.items[0])
 const frontId = computed(() => front.value?.profile.id)
 /** Who comes after them, waiting behind the card until it is dragged away. */
-const next = computed(() => (introSeen.value ? store.items[1] : undefined))
+const next = computed(() => store.items[1])
 
 void store.load()
 
@@ -111,7 +111,7 @@ useEventListener(
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     // Alt+Left is the browser's back; a held key would run through the queue.
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat) return
-    if (!front.value || isMatchOpen.value) return
+    if (!introSeen.value || !front.value || isMatchOpen.value) return
     event.preventDefault()
     event.stopPropagation()
     card.value?.answer(event.key === 'ArrowRight' ? 'smile' : 'pass')
@@ -126,7 +126,7 @@ const card = ref<InstanceType<typeof MatchQueueCard> | null>(null)
 // Acting removes the focused button along with its card. Focus elsewhere, e.g.
 // in the match pop-up, is left alone.
 watch(
-  frontId,
+  [frontId, introSeen],
   () => {
     const focused = document.activeElement
     if (isMatchOpen.value || (focused !== document.body && !panel.value?.contains(focused))) return
@@ -139,8 +139,9 @@ watch(
 // reload brings back after a smile or pass is.
 const shownIds = new Set<string>()
 let shownSaved: Promise<unknown> = Promise.resolve()
+// Behind the intro nobody has been seen yet.
 watch(
-  frontId,
+  () => (introSeen.value ? frontId.value : undefined),
   (id) => {
     if (!id || shownIds.has(id)) return
     shownIds.add(id)
@@ -175,17 +176,12 @@ onUnmounted(async () => {
       />
     </header>
 
-    <div
-      class="stage-area flex-grow-1 overflow-hidden"
-      :inert="isMatchOpen || undefined"
-    >
-      <div class="stage position-relative h-100 mx-auto p-2 pb-0">
-        <MatchQueueIntro
-          v-if="!introSeen"
-          @dismiss="introSeen = true"
-        />
-
-        <template v-else>
+    <div class="stage-wrapper position-relative flex-grow-1">
+      <div
+        class="stage-area h-100 overflow-hidden"
+        :inert="!introSeen || isMatchOpen || undefined"
+      >
+        <div class="stage position-relative h-100 mx-auto p-2 pb-0">
           <Transition
             :name="`card-${leaving}`"
             :css="flyOff"
@@ -245,8 +241,13 @@ onUnmounted(async () => {
               </BButton>
             </div>
           </div>
-        </template>
+        </div>
       </div>
+
+      <MatchQueueIntro
+        v-if="!introSeen"
+        @dismiss="introSeen = true"
+      />
     </div>
 
     <MatchPopup
@@ -261,7 +262,7 @@ onUnmounted(async () => {
 </template>
 
 <style scoped lang="scss">
-.stage-area {
+.stage-wrapper {
   min-height: 0;
 }
 .stage {

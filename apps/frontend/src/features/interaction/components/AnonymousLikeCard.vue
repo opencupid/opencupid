@@ -4,7 +4,7 @@ import { storeToRefs } from 'pinia'
 import ProfileMarker from '@/features/publicprofile/components/ProfileMarker.vue'
 import type { OwnerProfile } from '@zod/profile/profile.dto'
 import type { GenderType } from '@zod/generated/inputTypeSchemas/GenderSchema'
-import IconSearch from '@/assets/icons/interface/search.svg'
+import IconCards from '@/assets/icons/interface/cards-heart.svg'
 import AnonymousProfileChip from './AnonymousProfileChip.vue'
 import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
 
@@ -45,10 +45,10 @@ const likerGender = computed<GenderType | undefined>(() => {
         class="mb-2"
       />
       <RouterLink
-        to="/browse"
+        :to="{ name: 'MatchQueue' }"
         class="btn btn-sm btn-primary"
       >
-        <IconSearch class="svg-icon me-1" />
+        <IconCards class="svg-icon me-1" />
         {{ $t('matches.anonymous_like_hint_cta') }}
       </RouterLink>
     </div>

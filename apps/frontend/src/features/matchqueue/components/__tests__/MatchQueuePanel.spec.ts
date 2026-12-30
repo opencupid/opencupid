@@ -24,7 +24,7 @@ vi.mock('@/lib/api', () => ({
 }))
 const authStore = vi.hoisted(() => ({ isLoggedIn: true }))
 vi.mock('@/features/auth/stores/authStore', () => ({ useAuthStore: () => authStore }))
-vi.mock('@/assets/icons/emojis/smiling-emoji.svg', () => ({ default: { template: '<svg />' } }))
+vi.mock('@/assets/icons/interface/cards-heart.svg', () => ({ default: { template: '<svg />' } }))
 vi.mock('../MatchQueueCard.vue', () => ({
   default: {
     name: 'MatchQueueCard',
@@ -237,20 +237,21 @@ describe('showing people', () => {
 })
 
 describe('intro', () => {
-  it('comes first, once per device', async () => {
+  it('lies over the queue, once per device', async () => {
     localStorage.clear()
     await open(['a'])
     expect(wrapper.text()).toContain('match_queue.intro_title')
-    // The part that turns inert behind a match pop-up.
-    expect(wrapper.find('.stage-area .match-queue-intro').exists()).toBe(true)
-    expect(wrapper.find('.card-stub').exists()).toBe(false)
+    // The cards are there to see, but not to use.
+    expect(wrapper.find('.card-stub').element.closest('[inert]')).not.toBeNull()
+    expect(wrapper.find('.match-queue-intro').element.closest('[inert]')).toBeNull()
     expect(shownPosts()).toEqual([])
 
     await press('ArrowRight')
     expect(saves).toHaveLength(0)
 
     await wrapper.find('.match-queue-intro button').trigger('click')
-    expect(front()).toBe('a')
+    expect(wrapper.find('[data-name="a"]').element.closest('[inert]')).toBeNull()
+    expect(document.activeElement).toBe(wrapper.find('[data-name="a"]').element)
     expect(shownPosts()).toHaveLength(1)
     expect(localStorage.getItem(INTRO_KEY)).toBe('true')
 

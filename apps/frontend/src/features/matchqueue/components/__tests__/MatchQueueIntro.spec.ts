@@ -9,7 +9,7 @@ vi.mock('vue-i18n', () => ({
     t: (key: string) => key.split('.').reduce((texts, part) => texts[part], i18n.texts),
   }),
 }))
-vi.mock('@/assets/icons/emojis/smiling-emoji.svg', () => ({ default: { template: '<svg />' } }))
+vi.mock('@/assets/icons/interface/cards-heart.svg', () => ({ default: { template: '<svg />' } }))
 
 import MatchQueueIntro from '../MatchQueueIntro.vue'
 
