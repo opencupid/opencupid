@@ -1,5 +1,6 @@
 import { randomUUID } from 'crypto'
 import { FastifyPluginAsync } from 'fastify'
+import { magicLinkPath } from '@/services/loginLink'
 import { notifierService } from '@/services/notifier.service'
 import { UserService } from '@/services/user.service'
 import { RefreshTokenService } from '@/services/refresh-token.service'
@@ -270,9 +271,8 @@ const authRoutes: FastifyPluginAsync = async (fastify) => {
 
       // `redirect` rides along in the emailed link so the deep link survives
       // the link being opened in another tab, browser or device.
-      const query = new URLSearchParams({ token, ...(redirect && { redirect }) })
       await notifierService.notifyUser(user.id, 'login_link', {
-        path: `/magic-link?${query}`,
+        path: magicLinkPath(token, redirect),
       })
 
       const response: SendMagicLinkResponse = {
