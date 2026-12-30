@@ -408,6 +408,25 @@ describe('NotifierService', () => {
     expect(payload.templateProps.unsubscribeLabel).toBeUndefined()
   })
 
+  it('account_deletion: always sends, untagged and without an unsubscribe link', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue({
+      id: 'user-5',
+      email: 'user5@example.com',
+      originDomain: 'frontend.test',
+      language: 'en',
+      emailPreferences: [],
+    })
+
+    const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
+    await service.notifyUser('user-5', 'account_deletion', { path: '/magic-link?token=abc' })
+
+    const [payload, , options] = mockDispatchEmail.mock.calls[0]
+    expect(payload.headers).toBeUndefined()
+    expect(payload.templateProps.unsubscribeUrl).toBeUndefined()
+    expect(payload.templateProps.callToActionUrl).toBe('https://frontend.test/magic-link?token=abc')
+    expect(options).toEqual({ bulk: false })
+  })
+
   it("brands the email by the recipient's originDomain, not the sending process", async () => {
     mockPrisma.profile.findUnique.mockResolvedValue({
       id: 'profile-other',

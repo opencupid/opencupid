@@ -238,10 +238,11 @@ export class UserService {
   /**
    * First step of account closure: mark the user inactive, void any pending
    * login token and bump tokenVersion so refreshes fail, so the account can no
-   * longer sign in even if the subsequent hard delete fails.
+   * longer sign in even if the subsequent hard delete fails. Returns false when
+   * the user no longer exists.
    */
-  async deactivate(userId: string): Promise<void> {
-    await prisma.user.update({
+  async deactivate(userId: string): Promise<boolean> {
+    const { count } = await prisma.user.updateMany({
       where: { id: userId },
       data: {
         isActive: false,
@@ -250,6 +251,7 @@ export class UserService {
         tokenVersion: { increment: 1 },
       },
     })
+    return count > 0
   }
 
   async saveAccountDeletionFeedback(feedback: AccountDeletionFeedbackPayload): Promise<string> {

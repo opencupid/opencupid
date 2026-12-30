@@ -455,6 +455,11 @@ describe('umami', () => {
         `${origin}/unsubscribe/eyJhbGciOi.payload.sig?lang=hu`,
         `${origin}/unsubscribe/:token?lang=hu`,
       ],
+      [
+        'the account deletion token inside the redirect',
+        `${origin}/magic-link?token=abc123&redirect=%2Fconfirm-account-deletion%3Ftoken%3Da.b.c`,
+        `${origin}/magic-link?redirect=%2Fconfirm-account-deletion`,
+      ],
       ['a relative URL', '/magic-link?token=abc&redirect=%2Fme', '/magic-link?redirect=%2Fme'],
     ])('removes %s', async (_label, input, expected) => {
       const { redactUrl } = await import('../umami')

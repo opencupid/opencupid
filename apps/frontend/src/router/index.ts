@@ -27,6 +27,8 @@ const AppShellLayout = () => import('@/features/app/views/AppShellLayout.vue')
 const AppShell = () => import('@/features/browse/views/BrowseProfiles.vue')
 const OnboardingView = () => import('@/features/onboarding/views/Onboarding.vue')
 const UnsubscribeView = () => import('@/features/unsubscribe/views/UnsubscribeView.vue')
+const ConfirmAccountDeletionView = () =>
+  import('@/features/settings/views/ConfirmAccountDeletionView.vue')
 const AccountDeletedView = () => import('@/features/settings/views/AccountDeletedView.vue')
 
 // All browse-area routes render AppShell. KeepAlive (include: ['AppShell'])
@@ -77,6 +79,15 @@ const routes: Array<RouteRecordRaw> = [
     component: OnboardingLayout,
     meta: { requiresAuth: true },
     children: [{ path: '', name: 'Onboarding', component: OnboardingView }],
+  },
+
+  // Target of the account deletion email, reached through its login link.
+  // Outside the app shell: the account is gone moments after it opens.
+  {
+    path: '/confirm-account-deletion',
+    name: 'ConfirmAccountDeletion',
+    component: ConfirmAccountDeletionView,
+    meta: { requiresAuth: true },
   },
 
   // ── Authenticated shell ───────────────────────────────────────────────

@@ -8,6 +8,7 @@ const { mockApi, mockSafeApiCall, mockBus } = vi.hoisted(() => {
       get: vi.fn(),
       patch: vi.fn(),
       post: vi.fn(),
+      delete: vi.fn(),
       defaults: { headers: { common: {} as Record<string, string> } },
     },
     mockSafeApiCall: vi.fn((fn: () => Promise<unknown>) => fn()),
@@ -54,6 +55,22 @@ describe('userStore', () => {
     }
   }
   captureBusHandlers()
+
+  describe('account deletion', () => {
+    it('requests the confirmation email', async () => {
+      mockApi.post.mockResolvedValue({ data: { success: true } })
+      const result = await useUserStore().requestAccountDeletion()
+      expect(mockApi.post).toHaveBeenCalledWith('/users/me/deletion-request')
+      expect(result.success).toBe(true)
+    })
+
+    it('deletes the account with the emailed token', async () => {
+      mockApi.delete.mockResolvedValue({ data: { success: true } })
+      const result = await useUserStore().deleteAccount('signed.token')
+      expect(mockApi.delete).toHaveBeenCalledWith('/users/me', { data: { token: 'signed.token' } })
+      expect(result.success).toBe(true)
+    })
+  })
 
   beforeEach(() => {
     setActivePinia(createPinia())

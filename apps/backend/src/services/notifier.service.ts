@@ -13,6 +13,7 @@ import { cleanMessageForNotification } from '@/utils/notificationText'
 
 type NotificationType =
   | 'login_link'
+  | 'account_deletion'
   | 'welcome'
   | 'new_message'
   | 'new_like'
@@ -27,6 +28,7 @@ type NotificationType =
 // under the general notifications scope its own unsubscribe link turns off.
 const EMAIL_TYPE_SCOPE: Record<NotificationType, EmailScope | null> = {
   login_link: null,
+  account_deletion: null,
   welcome: 'notifications',
   new_message: 'notifications',
   new_like: 'notifications',
@@ -46,8 +48,8 @@ const BULK_TYPES: ReadonlySet<NotificationType> = new Set([
 ])
 
 // Call-to-action buttons of every other type carry UTM tags (campaign = type).
-// The login link is auth, not engagement, so it is left untagged.
-const UNTAGGED_TYPES: ReadonlySet<NotificationType> = new Set(['login_link'])
+// The login and account deletion links are not engagement, so they are left untagged.
+const UNTAGGED_TYPES: ReadonlySet<NotificationType> = new Set(['login_link', 'account_deletion'])
 
 // The footer link says what it turns off.
 const UNSUBSCRIBE_LABEL_KEYS: Record<EmailScope, string> = {
@@ -73,6 +75,7 @@ interface NotifyOptions {
  */
 interface NotificationParams {
   login_link: { path: string }
+  account_deletion: { path: string }
   welcome: { path: string }
   /**
    * senderId is used by constructDispatchKey to scope dedup per sender→recipient pair.

@@ -316,11 +316,11 @@ describe('UserService.deleteAccount', () => {
 
 describe('UserService.deactivate', () => {
   it('marks the user inactive, voids any pending login token and revokes refreshes', async () => {
-    mockPrisma.user.update.mockResolvedValue({})
+    mockPrisma.user.updateMany.mockResolvedValue({ count: 1 })
 
-    await service.deactivate('user1')
+    await expect(service.deactivate('user1')).resolves.toBe(true)
 
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({
+    expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
       where: { id: 'user1' },
       data: {
         isActive: false,
@@ -329,6 +329,12 @@ describe('UserService.deactivate', () => {
         tokenVersion: { increment: 1 },
       },
     })
+  })
+
+  it('returns false when the user no longer exists', async () => {
+    mockPrisma.user.updateMany.mockResolvedValue({ count: 0 })
+
+    await expect(service.deactivate('user1')).resolves.toBe(false)
   })
 })
 

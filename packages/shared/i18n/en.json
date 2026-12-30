@@ -2,6 +2,7 @@
   "account_deleted": {
     "comment_label": "Tell us more",
     "comment_technical_issue": "What went wrong? We are grateful if you leave your feedback, so that we can improve.",
+    "confirm_link_invalid": "This link is invalid or has expired. Your account has not been deleted.",
     "message": "Your account has been deleted. Would you mind telling us why you decided to leave this community?",
     "reason_bad_experience": "I had a bad experience here",
     "reason_not_a_good_fit": "This community isn't a good fit for me",
@@ -81,6 +82,12 @@
     }
   },
   "emails": {
+    "account_deletion": {
+      "callToActionLabel": "Delete my account",
+      "contentBody": "Click the button below to permanently delete your account and all of your data. This cannot be undone. The link is valid for 2 days.",
+      "footer": "If you didn't request this, you can ignore this email.",
+      "subject": "Confirm account deletion"
+    },
     "fallback_hint": "If the button doesn't work, copy and paste this URL:",
     "login_link": {
       "callToActionLabel": "Login",
@@ -546,8 +553,8 @@
   "settings": {
     "calls_opt_in_hint": "You can disable this on a per-member basis as well. Uncheck this if you're not interested in using this at all.",
     "close_account_button": "Close account",
-    "close_account_confirm_label": "Type your email address to confirm:",
-    "close_account_dialog_message": "This will permanently delete your account and all of your data. This action cannot be undone.",
+    "close_account_check_email": "Please check your email and click the link to confirm.",
+    "close_account_dialog_message": "Are you sure you want to delete your account?",
     "close_account_dialog_title": "Close account",
     "close_account_ok_button": "Delete my account",
     "color_mode_dark": "Switch to dark mode",
