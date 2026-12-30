@@ -18,7 +18,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 
 /**
  * Offered candidates the viewer has not heard of. One brought back by a smile
- * is left out, because the smile sent its own email.
+ * is left out: the smile was seen in the inbox or is covered by the smile digest.
  */
 const newCandidateWhere = {
   isEligible: true,

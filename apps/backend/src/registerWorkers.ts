@@ -17,6 +17,7 @@ import {
   processMatchQueueDigestJob,
   type MatchQueueDigestJobData,
 } from '@/workers/matchQueueDigestWorker'
+import { processSmileDigestJob } from '@/workers/smileDigestWorker'
 import type { ProfileTrustJobData } from '@/queues/profileTrustQueue'
 import type { MatchQueueJobData } from '@/queues/matchQueueQueue'
 
@@ -81,6 +82,14 @@ export function registerWorkers(): Worker[] {
       'match-queue-digest',
       async (job: Job<MatchQueueDigestJobData>) => {
         await processMatchQueueDigestJob(job)
+      },
+      { connection }
+    ),
+
+    new Worker(
+      'smile-digest',
+      async (job: Job) => {
+        await processSmileDigestJob(job)
       },
       { connection }
     ),

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faXmark } from '@fortawesome/free-solid-svg-icons'
 import { useInteractionsViewModel } from '../composables/useInteractionsViewModel'
@@ -13,6 +14,7 @@ const {
   haveReceivedLikes,
   refreshInteractions,
   hideReceivedLike,
+  markReceivedLikesSeen,
 } = useInteractionsViewModel()
 
 onMounted(() => refreshInteractions())
@@ -22,6 +24,17 @@ const emit = defineEmits<{
 }>()
 
 const displayedLikes = computed(() => receivedLikes.value.slice(0, 4))
+
+// No live updates reach a hidden tab, so the list is refreshed on return to it.
+const visibility = useDocumentVisibility()
+watch(visibility, () => {
+  if (visibility.value === 'visible') refreshInteractions()
+})
+
+// Every smile received so far is marked, so only a list just loaded may do it.
+watch(receivedLikes, () => {
+  if (visibility.value === 'visible' && haveReceivedLikes.value) markReceivedLikesSeen()
+})
 </script>
 
 <template>

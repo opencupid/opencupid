@@ -52,6 +52,14 @@ async function maySmileAt(
   return ProfileMatchService.getInstance().areProfilesMutuallyCompatible(fromId, toId, tx)
 }
 
+/** Smiles on the recipient's received list: not hidden, and not returned (a match). */
+export const receivedLikesWhere = (profileId: string) =>
+  ({
+    toId: profileId,
+    hiddenByRecipientAt: null,
+    from: { likesReceived: { none: { fromId: profileId } } },
+  }) satisfies Prisma.LikedProfileWhereInput
+
 export class InteractionService {
   private static instance: InteractionService
 
@@ -178,33 +186,13 @@ export class InteractionService {
 
   async getLikesReceivedCount(profileId: string): Promise<number> {
     return prisma.likedProfile.count({
-      where: {
-        toId: profileId,
-        hiddenByRecipientAt: null,
-        from: {
-          likesReceived: {
-            none: {
-              fromId: profileId, // exclude mutual likes
-            },
-          },
-        },
-      },
+      where: receivedLikesWhere(profileId),
     })
   }
 
   async getLikesReceived(profileId: string, limit?: number): Promise<ReceivedLike[]> {
     const likes = await prisma.likedProfile.findMany({
-      where: {
-        toId: profileId,
-        hiddenByRecipientAt: null,
-        from: {
-          likesReceived: {
-            none: {
-              fromId: profileId, // exclude mutual likes (same filter as count)
-            },
-          },
-        },
-      },
+      where: receivedLikesWhere(profileId),
       orderBy: [{ isAnonymous: 'asc' }, { createdAt: 'desc' }],
       ...(limit ? { take: limit } : {}),
       include: {
@@ -238,6 +226,17 @@ export class InteractionService {
       data: { hiddenByRecipientAt: new Date() },
     })
     return count > 0
+  }
+
+  /**
+   * Records when the recipient first opened the inbox after receiving each like.
+   * Covers all of them, because the inbox shows only the first few.
+   */
+  async markReceivedLikesSeen(profileId: string): Promise<void> {
+    await prisma.likedProfile.updateMany({
+      where: { toId: profileId, seenAt: null },
+      data: { seenAt: new Date() },
+    })
   }
 
   async getLikesSent(profileId: string): Promise<InteractionEdge[]> {

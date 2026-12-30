@@ -22,6 +22,7 @@ vi.mock('../../queues/matchQueueQueue', () => ({ matchQueueQueue: { name: 'match
 vi.mock('../../queues/matchQueueDigestQueue', () => ({
   matchQueueDigestQueue: { name: 'match-queue-digest' },
 }))
+vi.mock('../../queues/smileDigestQueue', () => ({ smileDigestQueue: { name: 'smile-digest' } }))
 
 import { BullMQAdapter } from '@bull-board/api/bullMQAdapter'
 import bullBoardPlugin from '../../plugins/bull-board'

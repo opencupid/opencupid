@@ -100,9 +100,9 @@
     },
     "new_like": {
       "callToActionLabel": "Find out who",
-      "contentBody": "Hey there, someone smiled at you.",
+      "contentBody": "Hey there, {count, plural, one {someone smiled at you} other {you received # new smiles}}.",
       "contentBodyNamed": "Hey there, {name} smiled at you.",
-      "subject": "Someone smiled at you"
+      "subject": "{count, plural, one {Someone smiled at you} other {You received # new smiles}}"
     },
     "new_match": {
       "callToActionLabel": "Open matches",

@@ -91,6 +91,7 @@ describe('NotifierService', () => {
     const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
     await service.notifyProfile('missing-profile', 'new_like', {
       path: '/browse',
+      count: 1,
     })
 
     expect(mockPrisma.profile.findUnique).toHaveBeenCalledWith({
@@ -115,7 +116,7 @@ describe('NotifierService', () => {
     mockPrisma.profile.findUnique.mockResolvedValue({ id: 'profile-1', user: null })
 
     const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
-    await service.notifyProfile('profile-1', 'new_like', { path: '/browse' })
+    await service.notifyProfile('profile-1', 'new_like', { path: '/browse', count: 1 })
 
     expect(mockDispatchEmail).not.toHaveBeenCalled()
   })
@@ -134,12 +135,12 @@ describe('NotifierService', () => {
     })
 
     const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
-    await service.notifyProfile('profile-1', 'new_like', { path: '/browse' })
+    await service.notifyProfile('profile-1', 'new_like', { path: '/browse', count: 1 })
 
     expect(mockGetFixedT).toHaveBeenCalledWith('de')
     expect(mockDispatchEmail).toHaveBeenCalledTimes(1)
     const [payload, jobId] = mockDispatchEmail.mock.calls[0]
-    expect(jobId).toMatch(/^new_like-user-1-\d+$/)
+    expect(jobId).toBe('new_like-user-1')
     expect(payload).toMatchObject({
       to: 'user@example.com',
       subject: 'emails.new_like.subject-translated',
@@ -201,7 +202,7 @@ describe('NotifierService', () => {
   })
 
   describe('new_like content body', () => {
-    async function contentBodyCall(args: { path: string; name?: string }) {
+    async function contentBodyCall(args: { path: string; count: number; name?: string }) {
       const t = vi.fn((key: string, _vars?: unknown) => `${key}-translated`)
       mockGetFixedT.mockReturnValue(t)
       mockPrisma.profile.findUnique.mockResolvedValue({
@@ -223,15 +224,49 @@ describe('NotifierService', () => {
     }
 
     it('names the sender of a non-anonymous like, keeping the subject', async () => {
-      const { payload, key, vars } = await contentBodyCall({ path: '/browse', name: 'Alice' })
+      const { payload, key, vars } = await contentBodyCall({
+        path: '/browse',
+        count: 1,
+        name: 'Alice',
+      })
       expect(key).toBe('emails.new_like.contentBodyNamed')
       expect(vars).toMatchObject({ name: 'Alice' })
       expect(payload.subject).toBe('emails.new_like.subject-translated')
     })
 
     it('keeps the anonymous body when no name is given', async () => {
-      const { key } = await contentBodyCall({ path: '/browse' })
+      const { key } = await contentBodyCall({ path: '/browse', count: 1 })
       expect(key).toBe('emails.new_like.contentBody')
+    })
+
+    it.each([
+      ['en', 1, 'Someone smiled at you', 'Hey there, someone smiled at you.'],
+      ['en', 3, 'You received 3 new smiles', 'Hey there, you received 3 new smiles.'],
+      ['hu', 1, 'Valaki rád mosolygott', 'Szia, valaki Rád mosolygott!'],
+      ['hu', 3, '3 új mosolyt kaptál', 'Szia, 3 új mosolyt kaptál!'],
+    ])('in %s, for %i smile(s), is "%s"', async (language, count, subject, body) => {
+      const { tFor } = await vi.importActual<typeof import('../../lib/i18n')>('@/lib/i18n')
+      mockGetFixedT.mockReturnValue(tFor(defaultBrand, language))
+      const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
+      await service.notifyLoadedUser(
+        {
+          id: 'u1',
+          email: 'u1@example.com',
+          originDomain: 'frontend.test',
+          language,
+          emailPreferences: ALL_GRANTED,
+          profile: null,
+        } as any,
+        'new_like',
+        { path: '/browse', count },
+        { dedupSuffix: '2026-12-30' }
+      )
+
+      const [payload, jobId, options] = mockDispatchEmail.mock.lastCall!
+      expect(payload.subject).toBe(subject)
+      expect(payload.templateProps.contentBody).toBe(body)
+      expect(jobId).toBe('new_like-u1-2026-12-30')
+      expect(options).toEqual({ bulk: true })
     })
   })
 
@@ -387,7 +422,7 @@ describe('NotifierService', () => {
     })
 
     const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
-    await service.notifyProfile('profile-other', 'new_like', { path: '/browse' })
+    await service.notifyProfile('profile-other', 'new_like', { path: '/browse', count: 1 })
 
     const [payload] = mockDispatchEmail.mock.calls[0]
     expect(mockTFor).toHaveBeenCalledWith(otherBrand, 'en')
@@ -571,7 +606,7 @@ describe('NotifierService', () => {
         profile: null,
       } as any,
       'new_like',
-      { path: '/browse' }
+      { path: '/browse', count: 1 }
     )
     expect(mockDispatchEmail).not.toHaveBeenCalled()
   })
@@ -588,7 +623,7 @@ describe('NotifierService', () => {
         profile: null,
       } as any,
       'new_like',
-      { path: '/browse' }
+      { path: '/browse', count: 1 }
     )
     expect(mockDispatchEmail).toHaveBeenCalledOnce()
   })
@@ -634,7 +669,7 @@ describe('NotifierService', () => {
     })
 
     it('does not tag unsubscribe links', async () => {
-      const payload = await payloadFor('new_like', { path: '/browse' })
+      const payload = await payloadFor('new_like', { path: '/browse', count: 1 })
       expect(payload.templateProps.unsubscribeUrl).not.toContain('utm_')
       expect(payload.headers['List-Unsubscribe']).not.toContain('utm_')
     })
@@ -650,7 +685,7 @@ describe('NotifierService', () => {
       profile: null,
     })
     const service = new NotifierService({ dispatchEmail: mockDispatchEmail } as any)
-    await service.notifyUser('user-like', 'new_like', { path: '/browse' })
+    await service.notifyUser('user-like', 'new_like', { path: '/browse', count: 1 })
 
     const [payload] = mockDispatchEmail.mock.calls[0]
     const { verifyUnsubscribeToken } = await import('../../services/email/unsubscribeToken')

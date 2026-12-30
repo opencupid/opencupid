@@ -166,6 +166,16 @@ export const useInteractionStore = defineStore('interaction', {
       }
     },
 
+    async markReceivedLikesSeen(): Promise<StoreResponse<void>> {
+      try {
+        await safeApiCall(() => api.post('/interactions/received/seen'))
+        return storeSuccess()
+      } catch (error) {
+        console.error('Failed to mark received likes as seen:', error)
+        return storeError(error)
+      }
+    },
+
     async hideReceivedLike(likeId: string): Promise<StoreResponse<void>> {
       try {
         await safeApiCall(() => api.patch(`/interactions/received/${likeId}/hide`))

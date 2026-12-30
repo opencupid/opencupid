@@ -225,3 +225,20 @@ describe('useInteractionStore.hideReceivedLike', () => {
     expect(store.loading).toBe(false)
   })
 })
+
+describe('useInteractionStore.markReceivedLikesSeen', () => {
+  it('reports the received likes as seen', async () => {
+    mockApi.post.mockResolvedValue({ data: { success: true } })
+
+    expect((await useInteractionStore().markReceivedLikesSeen()).success).toBe(true)
+
+    expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/received/seen')
+  })
+
+  it('returns an error when the call fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockApi.post.mockRejectedValue(new Error('offline'))
+
+    expect((await useInteractionStore().markReceivedLikesSeen()).success).toBe(false)
+  })
+})

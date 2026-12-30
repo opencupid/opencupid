@@ -108,8 +108,9 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
   /**
    * POST /like/:targetId
    * Likes a profile. Creates a new like or returns existing. If mutual, triggers a match.
-   * Notifies the target via WebSocket and email: of every match, but of at most one
-   * smile from the same sender in 24 hours. 404 for every smile that is refused, so
+   * Notifies the target of every match via WebSocket and email, and of a smile via
+   * WebSocket, at most once per sender in 24 hours. Smiles are emailed once a day,
+   * see smileDigest.service.ts. 404 for every smile that is refused, so
    * the answer doesn't tell a block from any other reason.
    * @param {string} targetId - Profile ID to like (CUID)
    * @body {boolean} [isAnonymous=true] - Whether the like is anonymous (hidden from recipient)
@@ -148,13 +149,6 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
           } else if (await claimSmileNotification(fastify.redis, myId, targetId)) {
             // No payload: it would identify an anonymous sender
             broadcastToProfile(fastify, targetId, { type: 'ws:new_like' })
-
-            // Only a non-anonymous like reveals the sender's name.
-            const { isAnonymous, profile } = likeResult.from
-            await notifierService.notifyProfile(targetId, 'new_like', {
-              path: '/browse',
-              ...(isAnonymous ? {} : { name: profile.publicName }),
-            })
           } else {
             // Already notified: only refetch, as after the pass that took the last one back
             broadcastToProfile(fastify, targetId, { type: 'ws:update_like' })
@@ -256,6 +250,31 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (err) {
         fastify.log.error(err)
         return sendError(reply, 500, 'Failed to fetch received likes')
+      }
+    }
+  )
+
+  /**
+   * POST /received/seen
+   * Records that the current profile's inbox displayed its received likes, so the
+   * daily smile email leaves out every one received so far.
+   * @returns {{ success: boolean }}
+   */
+  fastify.post(
+    '/received/seen',
+    {
+      onRequest: [fastify.authenticate],
+      config: rateLimitConfig(fastify, '1 minute', 30),
+    },
+    async (req, reply) => {
+      const myId = req.session.profileId
+
+      try {
+        await service.markReceivedLikesSeen(myId)
+        return reply.code(200).send({ success: true })
+      } catch (err) {
+        fastify.log.error(err)
+        return sendError(reply, 500, 'Failed to mark likes as seen')
       }
     }
   )

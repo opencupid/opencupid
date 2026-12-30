@@ -58,6 +58,7 @@ beforeEach(async () => {
     pass: vi.fn(),
     updateLike: vi.fn(),
     hideReceivedLike: vi.fn(),
+    markReceivedLikesSeen: vi.fn(),
   }
   mockProfileService = {
     getInteractionContextSourceById: vi.fn(),
@@ -131,57 +132,6 @@ describe('POST /like/:targetId', () => {
     const { isNewLike: _, ...expectedPair } = pair
     expect(reply.payload.pair).toStrictEqual(expectedPair)
   })
-
-  it('sends notifications when isNewLike is true', async () => {
-    const { notifierService } = await import('../../services/notifier.service')
-    const handler = fastify.routes['POST /like/:targetId']
-    const pair = {
-      isMatch: false,
-      isNewLike: true,
-      to: { profile: { id: 'p2' }, isMatch: false, createdAt: new Date().toISOString() },
-      from: {
-        profile: { id: 'p1', publicName: 'Alice' },
-        isMatch: false,
-        createdAt: new Date().toISOString(),
-      },
-    }
-    mockService.like.mockResolvedValue(pair)
-
-    const req = makeReq({ params: { targetId: 'cm000000000000000000000p2' } })
-    await handler(req, reply as any)
-    expect(reply.statusCode).toBe(200)
-    expect(notifierService.notifyProfile).toHaveBeenCalled()
-  })
-
-  it.each([
-    { isAnonymous: false, expected: { path: '/browse', name: 'Alice' } },
-    { isAnonymous: true, expected: { path: '/browse' } },
-  ])(
-    'passes the sender name to the like email only when isAnonymous is $isAnonymous',
-    async ({ isAnonymous, expected }) => {
-      const { notifierService } = await import('../../services/notifier.service')
-      vi.mocked(notifierService.notifyProfile).mockClear()
-      const handler = fastify.routes['POST /like/:targetId']
-      mockService.like.mockResolvedValue({
-        isMatch: false,
-        isNewLike: true,
-        to: { profile: { id: 'p2' }, isMatch: false, createdAt: new Date().toISOString() },
-        from: {
-          profile: { id: 'p1', publicName: 'Alice' },
-          isMatch: false,
-          isAnonymous,
-          createdAt: new Date().toISOString(),
-        },
-      })
-
-      await handler(makeReq({ params: { targetId: 'cm000000000000000000000p2' } }), reply as any)
-      expect(notifierService.notifyProfile).toHaveBeenCalledWith(
-        'cm000000000000000000000p2',
-        'new_like',
-        expected
-      )
-    }
-  )
 
   it('skips notifications when isNewLike is false', async () => {
     const { notifierService } = await import('../../services/notifier.service')
@@ -307,7 +257,7 @@ describe('POST /like/:targetId, repeated after a pass', () => {
     }
   }
 
-  it('notifies once; later smiles only refresh the received list', async () => {
+  it('notifies once, live only; later smiles only refresh the received list', async () => {
     await smile(ALICE, BOB)
     await smile(ALICE, BOB)
     await smile(ALICE, BOB, { isAnonymous: false })
@@ -318,7 +268,7 @@ describe('POST /like/:targetId, repeated after a pass', () => {
         [BOB, { type: 'ws:update_like' }],
         [BOB, { type: 'ws:update_like' }],
       ],
-      emails: [[BOB, 'new_like']],
+      emails: [],
     })
   })
 
@@ -328,11 +278,11 @@ describe('POST /like/:targetId, repeated after a pass', () => {
     await smile(ALICE, CAROL)
     await smile(BOB, ALICE)
 
-    expect((await sent()).emails).toEqual([
-      [BOB, 'new_like'],
-      [BOB, 'new_like'],
-      [CAROL, 'new_like'],
-      [ALICE, 'new_like'],
+    expect((await sent()).live).toEqual([
+      [BOB, { type: 'ws:new_like' }],
+      [BOB, { type: 'ws:new_like' }],
+      [CAROL, { type: 'ws:new_like' }],
+      [ALICE, { type: 'ws:new_like' }],
     ])
   })
 
@@ -342,7 +292,6 @@ describe('POST /like/:targetId, repeated after a pass', () => {
     await smile(ALICE, BOB, { isMatch: true })
 
     expect((await sent()).emails).toEqual([
-      [BOB, 'new_like'],
       [BOB, 'new_match'],
       [BOB, 'new_match'],
     ])
@@ -521,6 +470,30 @@ describe('PATCH /received/:likeId/hide', () => {
     mockService.hideReceivedLike.mockRejectedValue(new Error('db'))
 
     await handler(makeReq({ params: { likeId } }), reply as any)
+
+    expect(reply.statusCode).toBe(500)
+  })
+})
+
+describe('POST /received/seen', () => {
+  const seen = (body?: unknown) =>
+    fastify.routes['POST /received/seen'](
+      makeReq({ session: { profileId: 'p1' }, body }),
+      reply as any
+    )
+
+  it('marks the likes of the session profile only, whatever the body says', async () => {
+    await seen({ toId: 'p2', profileId: 'p2' })
+
+    expect(mockService.markReceivedLikesSeen).toHaveBeenCalledExactlyOnceWith('p1')
+    expect(reply.statusCode).toBe(200)
+    expect(reply.payload).toEqual({ success: true })
+  })
+
+  it('returns 500 when the service throws', async () => {
+    mockService.markReceivedLikesSeen.mockRejectedValue(new Error('db'))
+
+    await seen()
 
     expect(reply.statusCode).toBe(500)
   })
