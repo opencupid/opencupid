@@ -105,7 +105,8 @@ first reason is kept.
 - The importer's admin endpoint (`DELETE /admin/events/:id`) can still remove a
   blocked event and release its external reference. A later re-import would
   then create a new, unblocked event.
-- Image URLs handed out before the block keep working until they expire.
+- Blocking hides the item, not its image files. Image URLs are unsigned and
+  don't expire, so anyone who saved a direct URL can still open the photo.
 
 ## Rollout
 
@@ -113,9 +114,12 @@ This release needs a different order from the usual frontend-first deploy:
 
 1. **Migrate before the new backend starts,** because its content queries need
    the table. The running container doesn't have the new migration, so run it
-   from the new image: `docker compose -f docker-compose.production.yml run --rm
---no-deps backend npx prisma migrate deploy`. It only adds a table, so the old
-   version keeps working.
+   from the new image. It only adds a table, so the old version keeps working.
+
+   ```bash
+   docker compose -f docker-compose.production.yml run --rm --no-deps backend npx prisma migrate deploy
+   ```
+
 2. **Deploy the backend and worker.** The old frontend ignores the new field.
 3. **Deploy the frontend and admin.** The new frontend requires `moderation`, so
    My posts would fail to load against an old backend.
