@@ -49,7 +49,7 @@ const SERIES_COLORS: Record<string, string> = {
   active: '#198754',
 }
 
-const range = ref<Range>('72h')
+const range = ref<Range>('7d')
 const breakdown = ref<Breakdown | null>(null)
 const { call, loading, error } = useApi()
 
