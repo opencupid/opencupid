@@ -5,12 +5,13 @@ import { notBlockedUserWhere } from '@/db/includes/notBlockedUserWhere'
 import { prisma } from '@/lib/prisma'
 import { closeEntry, lockMatchQueue, reopenAfterSmile } from './matchQueue.service'
 import { MessageService } from './messaging.service'
-import { ProfileMatchService } from './profileMatch.service'
+import { ProfileMatchService, statusFlags } from './profileMatch.service'
 import { pairEligibility, withVisibleImages } from './restrictedPhotoGrant'
 
 import { Prisma } from '@prisma/client'
 import {
   InteractionEdgePair,
+  type InboxItem,
   type InteractionEdge,
   type ReceivedLike,
 } from '@zod/interaction/interaction.dto'
@@ -59,6 +60,15 @@ export const receivedLikesWhere = (profileId: string) =>
     hiddenByRecipientAt: null,
     from: { likesReceived: { none: { fromId: profileId } } },
   }) satisfies Prisma.LikedProfileWhereInput
+
+/** Returned smiles after which nobody has written yet, also when hidden before. */
+const listedMatchesWhere = (profileId: string) =>
+  ({
+    isNew: true,
+    from: { likesReceived: { some: { fromId: profileId } } },
+  }) satisfies Prisma.LikedProfileWhereInput
+
+const inboxRank = (item: InboxItem) => (item.kind === 'match' ? 0 : item.profile ? 1 : 2)
 
 export class InteractionService {
   private static instance: InteractionService
@@ -216,26 +226,71 @@ export class InteractionService {
   }
 
   /**
-   * Hides a received like from the recipient's list. Scoped to toId so a
-   * profile can only hide likes it received. Idempotent, so a retried request
-   * succeeds again. Returns false when the profile received no such like.
+   * What the profile's inbox lists: matches, then named smiles, then anonymous
+   * ones, newest first within each. Every item is a smile the profile received.
+   * An anonymous smile carries no profile until it is a match.
    */
-  async hideReceivedLike(profileId: string, likeId: string): Promise<boolean> {
+  async getInbox(profileId: string, includeSmiles: boolean): Promise<InboxItem[]> {
+    const smiles = await prisma.likedProfile.findMany({
+      where: {
+        toId: profileId,
+        from: { ...statusFlags, ...blocklistWhereClause(profileId) },
+        OR: [
+          ...(includeSmiles ? [receivedLikesWhere(profileId)] : []),
+          listedMatchesWhere(profileId),
+        ],
+      },
+      include: {
+        from: {
+          include: {
+            ...profileImageInclude({ includeRestricted: true }),
+            likesReceived: { where: { fromId: profileId }, select: { id: true } },
+          },
+        },
+      },
+    })
+    const isEligible = await pairEligibility(smiles.map((s) => [profileId, s.fromId] as const))
+
+    return smiles
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((smile): InboxItem => {
+        const isMatch = smile.from.likesReceived.length > 0
+        return {
+          id: smile.id,
+          kind: isMatch ? 'match' : 'smile',
+          profile:
+            smile.isAnonymous && !isMatch
+              ? null
+              : mapProfileSummary(
+                  withVisibleImages(smile.from, isEligible(profileId, smile.fromId))
+                ),
+          isSeen: smile.seenAt !== null,
+        }
+      })
+      .sort((a, b) => inboxRank(a) - inboxRank(b))
+  }
+
+  /**
+   * Hides a received smile from the recipient's inbox. Scoped to toId so a
+   * profile can only hide smiles it received. Idempotent, so a retried request
+   * succeeds again. Returns false when the profile received no such smile.
+   */
+  async hideInboxItem(profileId: string, id: string): Promise<boolean> {
     const { count } = await prisma.likedProfile.updateMany({
-      where: { id: likeId, toId: profileId },
+      where: { id, toId: profileId },
       data: { hiddenByRecipientAt: new Date() },
     })
     return count > 0
   }
 
   /**
-   * Records when the inbox first showed the recipient each of these likes. A like
+   * Records when the inbox first showed the recipient each of these items. One
    * that arrived too late for the shown list is not among them and stays unseen.
-   * Scoped to toId so a profile can only mark likes it received.
+   * Scoped to toId so a profile can only mark smiles it received.
    */
-  async markReceivedLikesSeen(profileId: string, likeIds: string[]): Promise<void> {
+  async markInboxSeen(profileId: string, ids: string[]): Promise<void> {
     await prisma.likedProfile.updateMany({
-      where: { id: { in: likeIds }, toId: profileId, seenAt: null },
+      where: { id: { in: ids }, toId: profileId, seenAt: null },
       data: { seenAt: new Date() },
     })
   }

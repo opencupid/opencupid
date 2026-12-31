@@ -2,6 +2,7 @@ import { FastifyPluginAsync } from 'fastify'
 import z from 'zod'
 import { rateLimitConfig, sendError } from '../helpers'
 import type {
+  InboxResponse,
   InteractionContextResponse,
   InteractionEdgeResponse,
   InteractionEdgesResponse,
@@ -68,6 +69,86 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (err) {
         fastify.log.error(err)
         return sendError(reply, 500, 'Failed to fetch interaction context')
+      }
+    }
+  )
+
+  /**
+   * GET /inbox
+   * Returns what the current profile's inbox lists: matches nobody has written
+   * after yet, and received smiles while the profile's dating is on. Anonymous
+   * smiles have no profile.
+   * @returns {InboxResponse}
+   */
+  fastify.get(
+    '/inbox',
+    {
+      onRequest: [fastify.authenticate],
+      config: rateLimitConfig(fastify, '1 minute', 25),
+    },
+    async (req, reply) => {
+      const { profileId, profile } = req.session
+
+      try {
+        const items = await service.getInbox(profileId, profile.isDatingActive)
+        const response: InboxResponse = { success: true, items }
+        return reply.code(200).send(response)
+      } catch (err) {
+        fastify.log.error(err)
+        return sendError(reply, 500, 'Failed to fetch inbox')
+      }
+    }
+  )
+
+  /**
+   * POST /inbox/seen
+   * Records that the current profile's inbox displayed these items, so they no
+   * longer light the notification dot and the daily smile email leaves them out.
+   * @body {string[]} ids - Ids of the displayed items (CUID)
+   * @returns {{ success: boolean }}
+   */
+  fastify.post(
+    '/inbox/seen',
+    {
+      onRequest: [fastify.authenticate],
+      config: rateLimitConfig(fastify, '1 minute', 30),
+    },
+    async (req, reply) => {
+      const { ids } = z.object({ ids: z.array(z.string().cuid()) }).parse(req.body)
+
+      try {
+        await service.markInboxSeen(req.session.profileId, ids)
+        return reply.code(200).send({ success: true })
+      } catch (err) {
+        fastify.log.error(err)
+        return sendError(reply, 500, 'Failed to mark inbox items as seen')
+      }
+    }
+  )
+
+  /**
+   * PATCH /inbox/:id/hide
+   * Hides a received smile from the current profile's inbox. The sender is not
+   * notified and their smile stays in place.
+   * @param {string} id - The inbox item's id (CUID)
+   * @returns {{ success: boolean }}
+   */
+  fastify.patch<{ Params: { id: string } }>(
+    '/inbox/:id/hide',
+    {
+      onRequest: [fastify.authenticate],
+      config: rateLimitConfig(fastify, '1 minute', 10),
+    },
+    async (req, reply) => {
+      const { id } = z.object({ id: z.string().cuid() }).parse(req.params)
+
+      try {
+        const hidden = await service.hideInboxItem(req.session.profileId, id)
+        if (!hidden) return sendError(reply, 404, 'Like not found')
+        return reply.code(200).send({ success: true })
+      } catch (err) {
+        fastify.log.error(err)
+        return sendError(reply, 500, 'Failed to hide like')
       }
     }
   )
@@ -272,7 +353,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       const myId = req.session.profileId
 
       try {
-        await service.markReceivedLikesSeen(myId, likeIds)
+        await service.markInboxSeen(myId, likeIds)
         return reply.code(200).send({ success: true })
       } catch (err) {
         fastify.log.error(err)
@@ -299,7 +380,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       const myId = req.session.profileId
 
       try {
-        const hidden = await service.hideReceivedLike(myId, likeId)
+        const hidden = await service.hideInboxItem(myId, likeId)
         if (!hidden) return sendError(reply, 404, 'Like not found')
         return reply.code(200).send({ success: true })
       } catch (err) {

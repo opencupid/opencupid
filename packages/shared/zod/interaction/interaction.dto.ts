@@ -38,3 +38,14 @@ export const InteractionStatsSchema = z.object({
 })
 
 export type InteractionStats = z.infer<typeof InteractionStatsSchema>
+
+/** One entry in the viewer's inbox: a smile they received, or the match it became. */
+export const InboxItemSchema = z.object({
+  // The smile's own id, which says nothing about an anonymous sender
+  id: z.string().cuid(),
+  kind: z.enum(['smile', 'match']),
+  profile: ProfileSummarySchema.nullable(), // null only for an anonymous smile
+  isSeen: z.boolean(),
+})
+
+export type InboxItem = z.infer<typeof InboxItemSchema>

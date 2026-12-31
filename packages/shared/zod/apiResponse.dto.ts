@@ -28,6 +28,7 @@ import type { VersionDTO } from '@zod/dto/version.dto'
 import type { DatingPreferencesFormType } from '@zod/match/filters.form'
 import { AuthErrorCodes } from '@zod/user/auth.dto'
 import {
+  type InboxItem,
   type InteractionEdgePair,
   type InteractionEdge,
   type InteractionStats,
@@ -104,6 +105,7 @@ export type EditMessageResponse = ApiSuccess<{
 
 export type InitiateConversationResponse = ApiSuccess<{}>
 
+export type InboxResponse = ApiSuccess<{ items: InboxItem[] }>
 export type InteractionEdgesResponse = ApiSuccess<{ edges: InteractionEdge[] }>
 export type ReceivedLikesResponse = ApiSuccess<{ edges: ReceivedLike[] }>
 export type InteractionEdgeResponse = ApiSuccess<{ pair: InteractionEdgePair }>

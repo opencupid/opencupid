@@ -180,23 +180,6 @@ describe('InteractionService.getLikesReceived', () => {
   })
 })
 
-describe('InteractionService.hideReceivedLike', () => {
-  it('stamps a like received by the caller, also when already hidden (retries)', async () => {
-    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 1 })
-    const hidden = await service.hideReceivedLike('p1', 'like1')
-    expect(hidden).toBe(true)
-    expect(mockPrisma.likedProfile.updateMany).toHaveBeenCalledWith({
-      where: { id: 'like1', toId: 'p1' },
-      data: { hiddenByRecipientAt: expect.any(Date) },
-    })
-  })
-
-  it('returns false when no such like belongs to the caller', async () => {
-    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 0 })
-    expect(await service.hideReceivedLike('p1', 'someone-elses-like')).toBe(false)
-  })
-})
-
 describe('InteractionService.getLikesSent', () => {
   it('returns mapped edges', async () => {
     mockPrisma.likedProfile.findMany.mockResolvedValue([

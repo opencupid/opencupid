@@ -50,6 +50,7 @@ beforeEach(async () => {
   fastify = new MockFastify()
   reply = new MockReply()
   mockService = {
+    getInbox: vi.fn(),
     getLikesSent: vi.fn().mockResolvedValue([]),
     getMatches: vi.fn().mockResolvedValue([]),
     getLikesReceived: vi.fn().mockResolvedValue([]),
@@ -57,8 +58,8 @@ beforeEach(async () => {
     like: vi.fn(),
     pass: vi.fn(),
     updateLike: vi.fn(),
-    hideReceivedLike: vi.fn(),
-    markReceivedLikesSeen: vi.fn(),
+    hideInboxItem: vi.fn(),
+    markInboxSeen: vi.fn(),
     markMatchesSeen: vi.fn(),
   }
   mockProfileService = {
@@ -110,6 +111,71 @@ describe('GET / (interaction stats)', () => {
     mockService.getLikesSent.mockRejectedValue(new Error('fail'))
 
     await handler(makeReq(), reply as any)
+    expect(reply.statusCode).toBe(500)
+  })
+})
+
+describe('GET /inbox', () => {
+  it.each([true, false])('passes on whether dating is on (%s)', async (isDatingActive) => {
+    mockService.getInbox.mockResolvedValue([])
+    const session = { profileId: 'p1', profile: { isDatingActive } }
+
+    await fastify.routes['GET /inbox'](makeReq({ session }), reply as any)
+
+    expect(mockService.getInbox).toHaveBeenCalledWith('p1', isDatingActive)
+    expect(reply.statusCode).toBe(200)
+    expect(reply.payload).toEqual({ success: true, items: [] })
+  })
+
+  it('returns 500 when the service throws', async () => {
+    mockService.getInbox.mockRejectedValue(new Error('db'))
+    await fastify.routes['GET /inbox'](makeReq(), reply as any)
+    expect(reply.statusCode).toBe(500)
+  })
+})
+
+describe('POST /inbox/seen', () => {
+  const ids = ['clike0000000000000000001', 'clike0000000000000000002']
+  const seen = (body?: unknown) =>
+    fastify.routes['POST /inbox/seen'](makeReq({ body }), reply as any)
+
+  it('marks the given items for the session profile only, whatever the body says', async () => {
+    await seen({ ids, toId: 'p2', profileId: 'p2' })
+    expect(mockService.markInboxSeen).toHaveBeenCalledExactlyOnceWith('p1', ids)
+    expect(reply.statusCode).toBe(200)
+    expect(reply.payload).toEqual({ success: true })
+  })
+
+  it('rejects a call that does not say which items were shown', async () => {
+    await expect(seen()).rejects.toThrow()
+    expect(mockService.markInboxSeen).not.toHaveBeenCalled()
+  })
+
+  it('returns 500 when the service throws', async () => {
+    mockService.markInboxSeen.mockRejectedValue(new Error('db'))
+    await seen({ ids })
+    expect(reply.statusCode).toBe(500)
+  })
+})
+
+describe('PATCH /inbox/:id/hide', () => {
+  const id = 'clike0000000000000000001'
+  const hide = () =>
+    fastify.routes['PATCH /inbox/:id/hide'](makeReq({ params: { id } }), reply as any)
+
+  it.each([
+    { found: true, status: 200 },
+    { found: false, status: 404 },
+  ])('answers $status when the smile was found: $found', async ({ found, status }) => {
+    mockService.hideInboxItem.mockResolvedValue(found)
+    await hide()
+    expect(mockService.hideInboxItem).toHaveBeenCalledWith('p1', id)
+    expect(reply.statusCode).toBe(status)
+  })
+
+  it('returns 500 when the service throws', async () => {
+    mockService.hideInboxItem.mockRejectedValue(new Error('db'))
+    await hide()
     expect(reply.statusCode).toBe(500)
   })
 })
@@ -448,18 +514,18 @@ describe('PATCH /received/:likeId/hide', () => {
 
   it('hides a like the caller received', async () => {
     const handler = fastify.routes['PATCH /received/:likeId/hide']
-    mockService.hideReceivedLike.mockResolvedValue(true)
+    mockService.hideInboxItem.mockResolvedValue(true)
 
     await handler(makeReq({ params: { likeId } }), reply as any)
 
-    expect(mockService.hideReceivedLike).toHaveBeenCalledWith('p1', likeId)
+    expect(mockService.hideInboxItem).toHaveBeenCalledWith('p1', likeId)
     expect(reply.statusCode).toBe(200)
     expect(reply.payload).toEqual({ success: true })
   })
 
   it('returns 404 when the caller did not receive that like', async () => {
     const handler = fastify.routes['PATCH /received/:likeId/hide']
-    mockService.hideReceivedLike.mockResolvedValue(false)
+    mockService.hideInboxItem.mockResolvedValue(false)
 
     await handler(makeReq({ params: { likeId } }), reply as any)
 
@@ -468,7 +534,7 @@ describe('PATCH /received/:likeId/hide', () => {
 
   it('returns 500 when the service throws', async () => {
     const handler = fastify.routes['PATCH /received/:likeId/hide']
-    mockService.hideReceivedLike.mockRejectedValue(new Error('db'))
+    mockService.hideInboxItem.mockRejectedValue(new Error('db'))
 
     await handler(makeReq({ params: { likeId } }), reply as any)
 
@@ -487,18 +553,18 @@ describe('POST /received/seen', () => {
   it('marks the given likes for the session profile only, whatever the body says', async () => {
     await seen({ likeIds, toId: 'p2', profileId: 'p2' })
 
-    expect(mockService.markReceivedLikesSeen).toHaveBeenCalledExactlyOnceWith('p1', likeIds)
+    expect(mockService.markInboxSeen).toHaveBeenCalledExactlyOnceWith('p1', likeIds)
     expect(reply.statusCode).toBe(200)
     expect(reply.payload).toEqual({ success: true })
   })
 
   it('rejects a call that does not say which likes were shown', async () => {
     await expect(seen()).rejects.toThrow()
-    expect(mockService.markReceivedLikesSeen).not.toHaveBeenCalled()
+    expect(mockService.markInboxSeen).not.toHaveBeenCalled()
   })
 
   it('returns 500 when the service throws', async () => {
-    mockService.markReceivedLikesSeen.mockRejectedValue(new Error('db'))
+    mockService.markInboxSeen.mockRejectedValue(new Error('db'))
 
     await seen({ likeIds })
 
