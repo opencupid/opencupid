@@ -7,6 +7,8 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (k: string) => k }) }))
 const toastInfo = vi.fn()
 vi.mock('vue-toastification', () => ({ useToast: () => ({ info: toastInfo }) }))
 
+const mockZoomTo = vi.hoisted(() => vi.fn())
+
 // stub child components
 vi.mock('@/features/map/components/OsmPoiMap.vue', () => ({
   default: {
@@ -25,6 +27,7 @@ vi.mock('@/features/map/components/OsmPoiMap.vue', () => ({
       'fetchPopupData',
     ],
     emits: ['map:ready', 'item:select', 'bounds:changed'],
+    methods: { zoomTo: mockZoomTo },
   },
 }))
 vi.mock('@/features/shared/components/MapPlaceholder.vue', () => ({
@@ -312,6 +315,7 @@ const InviteCtaShareDialog = {
 import BrowseProfiles from '../BrowseProfiles.vue'
 import { useMatchQueueStore } from '@/features/matchqueue/stores/matchQueueStore'
 import { BROWSE_GRID_MIN_ZOOM, MAP_DEFAULT_CENTER } from '@shared/maps'
+import { SEARCH_FOCUS_ZOOM } from '@/features/map/utils/mapUtils'
 
 // Views left mounted would react to the state the next test sets up.
 enableAutoUnmount(afterEach)
@@ -341,6 +345,7 @@ describe('BrowseProfiles view', () => {
     toastInfo.mockClear()
     mockPush.mockClear()
     mockReplace.mockClear()
+    mockZoomTo.mockClear()
   })
 
   const mountComponent = (component: Component = BrowseProfiles) => {
@@ -547,6 +552,96 @@ describe('BrowseProfiles view', () => {
     const map = wrapper.findComponent({ name: 'OsmPoiMap' })
     expect(map.props('highlightedLocation')).toEqual([51.5, -0.1])
   })
+
+  describe('restoring the zoom when the detail closes', () => {
+    const item = { id: 'p1', kind: 'post', location: { lat: 47.5, lon: 19.0 } }
+
+    function setup(zoom: number) {
+      const store = useFindProfileStore()
+      store.lastMapZoom = zoom
+      const wrapper = mountComponent()
+      return { store, wrapper }
+    }
+
+    function pickNearby(wrapper: ReturnType<typeof mountComponent>) {
+      wrapper.findComponent({ name: 'NearbyFeatures' }).vm.$emit('item:select', item)
+    }
+
+    async function setDetail(id: string | null) {
+      mockDetail.value = id ? { type: 'profile', id } : null
+      await nextTick()
+    }
+
+    it('restores the zoom from before a nearby item was picked, once', async () => {
+      const { store, wrapper } = setup(7)
+      pickNearby(wrapper)
+      await setDetail('p1')
+      store.lastMapZoom = SEARCH_FOCUS_ZOOM
+      expect(mockZoomTo).not.toHaveBeenCalled()
+
+      await setDetail(null)
+      expect(mockZoomTo).toHaveBeenCalledExactlyOnceWith(7)
+
+      await setDetail('p2')
+      await setDetail(null)
+      expect(mockZoomTo).toHaveBeenCalledOnce()
+    })
+
+    it.each(['profile', 'post', 'event', 'community'])(
+      'restores the zoom after a %s was picked in search',
+      async (kind) => {
+        const { store, wrapper } = setup(7)
+        const search = wrapper.findComponent({ name: 'SearchBar' })
+        search.vm.$emit('location:set', { lat: 47.5, lon: 19.0 })
+        search.vm.$emit(`${kind}:select`, { id: 'p1' })
+        await setDetail('p1')
+        store.lastMapZoom = SEARCH_FOCUS_ZOOM
+        await setDetail(null)
+        expect(mockZoomTo).toHaveBeenCalledExactlyOnceWith(7)
+      }
+    )
+
+    it('keeps the first zoom when another item is picked while the detail is open', async () => {
+      const { store, wrapper } = setup(7)
+      pickNearby(wrapper)
+      await setDetail('p1')
+      store.lastMapZoom = SEARCH_FOCUS_ZOOM
+      pickNearby(wrapper)
+      await setDetail('p2')
+      await setDetail(null)
+      expect(mockZoomTo).toHaveBeenCalledExactlyOnceWith(7)
+    })
+
+    it('restores when the detail closes before the map has arrived', async () => {
+      const { wrapper } = setup(7)
+      pickNearby(wrapper)
+      await setDetail('p1')
+      await setDetail(null)
+      expect(mockZoomTo).toHaveBeenCalledExactlyOnceWith(7)
+    })
+
+    it('leaves the zoom alone when the user changed it while the detail was open', async () => {
+      const { store, wrapper } = setup(7)
+      pickNearby(wrapper)
+      await setDetail('p1')
+      store.lastMapZoom = SEARCH_FOCUS_ZOOM + 1
+      await setDetail(null)
+      expect(mockZoomTo).not.toHaveBeenCalled()
+    })
+
+    it('does not restore after a marker click or a place search', async () => {
+      const { store, wrapper } = setup(7)
+      wrapper
+        .findComponent({ name: 'SearchBar' })
+        .vm.$emit('location:set', { lat: 47.5, lon: 19.0 })
+      store.lastMapZoom = SEARCH_FOCUS_ZOOM
+      wrapper.findComponent({ name: 'OsmPoiMap' }).vm.$emit('item:select', 'p1')
+      await setDetail('p1')
+      await setDetail(null)
+      expect(mockZoomTo).not.toHaveBeenCalled()
+    })
+  })
+
   describe('onboarding redirect', () => {
     beforeEach(() => {
       ownerProfileState.profile.isOnboarded = true

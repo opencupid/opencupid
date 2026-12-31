@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, provide, ref, toRef, watch } from 'vue'
+import { computed, onActivated, onMounted, provide, ref, toRef, useTemplateRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -10,7 +10,7 @@ import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileSt
 import { useBrowseViewModel } from '../composables/useBrowseViewModel'
 import { useSearchStore } from '@/features/browse/stores/searchStore'
 import { useFindProfileStore } from '@/features/browse/stores/findProfileStore'
-import { isValidLatLng, toLatLng } from '@/features/map/utils/mapUtils'
+import { isValidLatLng, SEARCH_FOCUS_ZOOM, toLatLng } from '@/features/map/utils/mapUtils'
 import { BROWSE_GRID_MIN_ZOOM, MAP_DEFAULT_CENTER } from '@shared/maps'
 import {
   useDetailRouteState,
@@ -253,6 +253,34 @@ function handleProfileSelect(profile: { id: string }) {
   router.push(detailRoute('profile', profile.id, gridQuery.value))
 }
 
+// ── Zoom restore ───────────────────────────────────────────────────
+// Picking an item in the nearby strip or in search flies the map to it;
+// closing its detail brings back the zoom the user had before. Marker clicks
+// don't move the map, so they store nothing.
+const mapRef = useTemplateRef('mapRef')
+const zoomBeforeDetail = ref<number | null>(null)
+
+function rememberZoom() {
+  // Picking another item while a detail is open keeps the original zoom.
+  zoomBeforeDetail.value ??= lastMapZoom.value
+}
+
+watch(detail, (d) => {
+  const zoom = zoomBeforeDetail.value
+  if (d || zoom === null) return
+  zoomBeforeDetail.value = null
+  // lastMapZoom is the last settled zoom: still the stored one while the map
+  // is flying to the item. Anything else means the user zoomed since.
+  if (lastMapZoom.value === SEARCH_FOCUS_ZOOM || lastMapZoom.value === zoom) {
+    mapRef.value?.zoomTo(zoom)
+  }
+})
+
+function onSearchSelect(select: (item: { id: string }) => void, item: { id: string }) {
+  rememberZoom()
+  select(item)
+}
+
 // ── Browse grid ────────────────────────────────────────────────────
 // The grid mirrors the map: it lists what is inside the map's current
 // bounds, with the same tag and layer filters (loaded below, once the URL
@@ -384,6 +412,7 @@ watch(
 // post:select don't need this — the marker click is already on-screen, and
 // SearchBar emits its own location:set alongside post:select.
 function onNearbyItemSelect(item: UserContentMetadata) {
+  rememberZoom()
   if (item.location) {
     const point = toGeoPoint(item.location)
     if (point) {
@@ -495,10 +524,10 @@ onMounted(async () => {
           :viewer-profile="viewerProfile"
           :available-tags="availableTags"
           @location:set="onLocationSet"
-          @profile:select="handleProfileSelect"
-          @post:select="handlePostSelect"
-          @event:select="handleEventSelect"
-          @community:select="handleCommunitySelect"
+          @profile:select="onSearchSelect(handleProfileSelect, $event)"
+          @post:select="onSearchSelect(handlePostSelect, $event)"
+          @event:select="onSearchSelect(handleEventSelect, $event)"
+          @community:select="onSearchSelect(handleCommunitySelect, $event)"
         />
       </div>
 
@@ -531,6 +560,7 @@ onMounted(async () => {
 
         <OsmPoiMap
           v-if="viewerProfile"
+          ref="mapRef"
           :items="allPois"
           :clusters="clusters"
           :icon-resolver="iconResolver"
