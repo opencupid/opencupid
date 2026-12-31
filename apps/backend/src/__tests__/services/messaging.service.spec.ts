@@ -564,7 +564,7 @@ describe('MessageService.resolveConversation', () => {
         findFirst: vi.fn().mockResolvedValue(existing),
         create: vi.fn(),
       },
-      likedProfile: { count: vi.fn() },
+      reaction: { count: vi.fn() },
     }
 
     const r1 = await service.resolveConversation(tx, 'alice', 'bob')
@@ -597,7 +597,7 @@ describe('MessageService.resolveConversation', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue(created),
       },
-      likedProfile: { count: vi.fn().mockResolvedValue(0) },
+      reaction: { count: vi.fn().mockResolvedValue(0) },
     }
 
     const result = await service.resolveConversation(tx, 'alice', 'bob')
@@ -624,7 +624,7 @@ describe('MessageService.resolveConversation', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue(created),
       },
-      likedProfile: { count: vi.fn().mockResolvedValue(2) },
+      reaction: { count: vi.fn().mockResolvedValue(2) },
     }
 
     const result = await service.resolveConversation(tx, 'alice', 'bob')
@@ -656,7 +656,7 @@ describe('MessageService.resolveConversation', () => {
         findFirst,
         create: vi.fn().mockRejectedValue(p2002),
       },
-      likedProfile: { count: vi.fn().mockResolvedValue(0) },
+      reaction: { count: vi.fn().mockResolvedValue(0) },
     }
 
     const result = await service.resolveConversation(tx, 'alice', 'bob')
@@ -672,7 +672,7 @@ describe('MessageService.resolveConversation', () => {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockRejectedValue(boom),
       },
-      likedProfile: { count: vi.fn().mockResolvedValue(0) },
+      reaction: { count: vi.fn().mockResolvedValue(0) },
     }
 
     await expect(service.resolveConversation(tx, 'alice', 'bob')).rejects.toBe(boom)
@@ -687,7 +687,7 @@ describe('MessageService.resolveConversation and the match queue', () => {
       findFirst: vi.fn().mockResolvedValue(existing),
       create: vi.fn().mockResolvedValue({ id: 'c-new' }),
     },
-    likedProfile: { count: vi.fn().mockResolvedValue(0) },
+    reaction: { count: vi.fn().mockResolvedValue(0) },
   })
 
   it.each([false, true])(
@@ -759,7 +759,7 @@ describe('MessageService.resolveConversation DISCARDED handling', () => {
     const create = vi.fn().mockResolvedValue({ id: 'c-new' })
     const tx: any = {
       conversation: { findFirst, create },
-      likedProfile: { count: vi.fn().mockResolvedValue(0) },
+      reaction: { count: vi.fn().mockResolvedValue(0) },
     }
     await service.resolveConversation(tx, 'alice', 'bob')
     expect(findFirst).toHaveBeenCalledWith(
@@ -776,7 +776,7 @@ describe('MessageService.resolveConversation DISCARDED handling', () => {
     const create = vi.fn().mockResolvedValue({ id: 'c-new' })
     const tx: any = {
       conversation: { findFirst, create },
-      likedProfile: { count: vi.fn().mockResolvedValue(0) },
+      reaction: { count: vi.fn().mockResolvedValue(0) },
     }
     await service.resolveConversation(tx, 'alice', 'bob', { createAsPending: true })
     expect(create).toHaveBeenCalledWith(
@@ -794,15 +794,15 @@ describe('MessageService.resolveConversation DISCARDED handling', () => {
     // contact, so the message is delivered as INITIATED instead of being held
     // PENDING. ACCEPTED would skip the recipient's reply requirement, so we
     // stop short of that.
-    const likedProfileCount = vi.fn().mockResolvedValue(2) // both directions present
+    const matchCount = vi.fn().mockResolvedValue(2) // both directions present
     const create = vi.fn().mockResolvedValue({ id: 'c-new' })
     const tx: any = {
       conversation: { findFirst: vi.fn().mockResolvedValue(null), create },
-      likedProfile: { count: likedProfileCount },
+      reaction: { count: matchCount },
     }
     await service.resolveConversation(tx, 'alice', 'bob', { createAsPending: true })
 
-    expect(likedProfileCount).toHaveBeenCalled()
+    expect(matchCount).toHaveBeenCalled()
     expect(create.mock.calls[0][0].data.status).toBe('INITIATED')
     expect(create.mock.calls[0][0].data.participants).toEqual({
       create: [{ profileId: 'alice' }, { profileId: 'bob' }],

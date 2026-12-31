@@ -185,7 +185,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
               name: likeResult.from.publicName,
               path: '/inbox',
             })
-          } else if (await claimSmileNotification(fastify.redis, myId, targetId)) {
+          } else if (await claimSmileNotification(myId, targetId)) {
             // No payload: it would identify an anonymous sender
             broadcastToProfile(fastify, targetId, { type: 'ws:new_like' })
           } else {

@@ -9,24 +9,24 @@ import { DbProfileWithContext } from '@zod/profile/profile.db'
 
 // Maps the viewer's dating interaction state with the target profile.
 //
-// ⚠️  Naming gotcha: likesReceived/likesSent are from the TARGET's perspective
+// ⚠️  Naming gotcha: reactionsReceived/reactionsSent are from the TARGET's perspective
 // but filtered by the VIEWER in interactionContextInclude, so:
-//   likesReceived = "likes I (viewer) sent TO this profile"  → mine
-//   likesSent     = "likes this profile sent TO me (viewer)" → theirs
+//   reactionsReceived = "likes I (viewer) sent TO this profile"  → mine
+//   reactionsSent     = "likes this profile sent TO me (viewer)" → theirs
 //
 // Privacy contract:
 //   isAnonymous — whether MY like is anonymous (my own data, safe to expose)
 //   stage       — an anonymous like from them reads as 'none', like no like at all
 function mapDatingContext(profile: DbProfileWithContext): DatingContext {
-  const mine = profile.likesReceived[0]
-  const theirs = profile.likesSent[0]
+  const mine = profile.reactionsReceived[0]
+  const theirs = profile.reactionsSent[0]
   return {
     stage: datingStage(mine, theirs),
     isAnonymous: mine ? mine.isAnonymous : true, // defaults to true when no like
   }
 }
 
-type Like = DbProfileWithContext['likesSent'][number]
+type Like = DbProfileWithContext['reactionsSent'][number]
 
 function datingStage(mine: Like | undefined, theirs: Like | undefined): DatingStage {
   if (mine) return theirs ? 'match' : 'smiled'

@@ -21,7 +21,7 @@ vi.mock('@/services/user.service', () => ({
   UserService: { getInstance: () => ({ issueLoginToken: mockIssueLoginToken }) },
 }))
 vi.mock('@/services/interaction.service', () => ({
-  receivedLikesWhere: (toId: string) => ({ toId, from: { likesReceived: 'not returned' } }),
+  openSmileWhere: { open: true },
 }))
 vi.mock('@/services/profileMatch.service', () => ({ statusFlags: { isActive: true } }))
 
@@ -54,12 +54,9 @@ beforeEach(() => {
 
 describe('sendSmileDigests', () => {
   it('sends one email with the count, then marks exactly those smiles', async () => {
-    prisma.likedProfile.findMany.mockResolvedValue([
-      smile('l1'),
-      smile('l2', { isAnonymous: false }),
-    ])
+    prisma.reaction.findMany.mockResolvedValue([smile('l1'), smile('l2', { isAnonymous: false })])
     mockNotifyLoadedUser.mockImplementation(async () => {
-      expect(prisma.likedProfile.updateMany).not.toHaveBeenCalled()
+      expect(prisma.reaction.updateMany).not.toHaveBeenCalled()
     })
     const onRecipient = vi.fn()
 
@@ -72,7 +69,7 @@ describe('sendSmileDigests', () => {
       { path: loginLink('/inbox'), count: 2 },
       { dedupSuffix: '2026-12-30' }
     )
-    expect(prisma.likedProfile.updateMany).toHaveBeenCalledExactlyOnceWith({
+    expect(prisma.reaction.updateMany).toHaveBeenCalledExactlyOnceWith({
       where: { id: { in: ['l1', 'l2'] } },
       data: { emailedAt: NOW },
     })
@@ -83,7 +80,7 @@ describe('sendSmileDigests', () => {
     [false, { path: loginLink('/inbox'), count: 1, name: 'Alice' }],
     [true, { path: loginLink('/matches'), count: 1 }],
   ])('for a single smile with isAnonymous %s, sends %o', async (isAnonymous, args) => {
-    prisma.likedProfile.findMany.mockResolvedValue([smile('l1', { isAnonymous })])
+    prisma.reaction.findMany.mockResolvedValue([smile('l1', { isAnonymous })])
 
     await sendSmileDigests(NOW)
 
@@ -91,7 +88,7 @@ describe('sendSmileDigests', () => {
   })
 
   it('links several smiles to the match queue when all are anonymous', async () => {
-    prisma.likedProfile.findMany.mockResolvedValue([smile('l1'), smile('l2')])
+    prisma.reaction.findMany.mockResolvedValue([smile('l1'), smile('l2')])
 
     await sendSmileDigests(NOW)
 
@@ -99,7 +96,7 @@ describe('sendSmileDigests', () => {
   })
 
   it('signs the recipient in from the email, with a token issued before dispatch', async () => {
-    prisma.likedProfile.findMany.mockResolvedValue([smile('l1')])
+    prisma.reaction.findMany.mockResolvedValue([smile('l1')])
     mockNotifyLoadedUser.mockImplementation(async () => {
       expect(mockIssueLoginToken).toHaveBeenCalledExactlyOnceWith('user-p1', LOGIN_LINK_TTL_MS)
     })
@@ -110,17 +107,16 @@ describe('sendSmileDigests', () => {
   // The recipient's activity must play no part: a background tab keeps it recent,
   // and an active visit need not have shown the inbox.
   it('counts only smiles neither emailed nor seen in the inbox, whatever the recipient last did', async () => {
-    prisma.likedProfile.findMany.mockResolvedValue([])
+    prisma.reaction.findMany.mockResolvedValue([])
 
     expect(await sendSmileDigests(NOW)).toBe(0)
 
-    const { where } = prisma.likedProfile.findMany.mock.calls[0][0]
+    const { where } = prisma.reaction.findMany.mock.calls[0][0]
     expect(where).toMatchObject({
       toId: 'p1',
       emailedAt: null,
       seenAt: null,
       from: {
-        likesReceived: 'not returned',
         isActive: true,
         blockedProfiles: { none: { id: 'p1' } },
         blockedByProfiles: { none: { id: 'p1' } },
@@ -146,14 +142,14 @@ describe('sendSmileDigests', () => {
           emailPreferences: { some: { scope: 'notifications', granted: true } },
         },
       },
-      { likesReceived: { some: { emailedAt: null, seenAt: null, hiddenByRecipientAt: null } } },
-      { likesReceived: { none: { emailedAt: { gte: new Date('2026-12-30T00:00:00Z') } } } },
+      { reactionsReceived: { some: { open: true, emailedAt: null, seenAt: null } } },
+      { reactionsReceived: { none: { emailedAt: { gte: new Date('2026-12-30T00:00:00Z') } } } },
     ])
   })
 
   it('emails the others when one recipient fails, then fails so that the job is retried', async () => {
     prisma.profile.findMany.mockResolvedValue(['p1', 'p2', 'p3'].map((id) => candidate(id)))
-    prisma.likedProfile.findMany.mockResolvedValue([smile('l1')])
+    prisma.reaction.findMany.mockResolvedValue([smile('l1')])
     mockNotifyLoadedUser.mockImplementation(async (user: { id: string }) => {
       if (user.id === 'user-p2') throw new Error('redis down')
     })
@@ -161,7 +157,7 @@ describe('sendSmileDigests', () => {
     await expect(sendSmileDigests(NOW)).rejects.toThrow('1 of 3 smile digests failed')
 
     expect(mockNotifyLoadedUser).toHaveBeenCalledTimes(3)
-    expect(prisma.likedProfile.updateMany).toHaveBeenCalledTimes(2)
+    expect(prisma.reaction.updateMany).toHaveBeenCalledTimes(2)
     expect(mockLogger.error).toHaveBeenCalledOnce()
   })
 })

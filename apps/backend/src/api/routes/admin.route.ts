@@ -140,8 +140,9 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
           SELECT DATE(first_at)::text AS date, COUNT(*)::bigint AS count
           FROM (
             SELECT LEAST("fromId","toId") AS a, GREATEST("fromId","toId") AS b,
-                   MIN("createdAt") AS first_at
-            FROM "LikedProfile"
+                   MIN("reactedAt") AS first_at
+            FROM "Reaction"
+            WHERE "kind" = 'SMILE'
             GROUP BY a, b
           ) pairs
           WHERE first_at >= ${since}::date
@@ -149,13 +150,10 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
           ORDER BY date
         `,
         prisma.$queryRaw<{ date: string; count: bigint }[]>`
-          SELECT DATE(GREATEST(a."createdAt", b."createdAt"))::text AS date,
-                 COUNT(*)::bigint AS count
-          FROM "LikedProfile" a
-          JOIN "LikedProfile" b ON a."fromId" = b."toId" AND a."toId" = b."fromId"
-          WHERE a."fromId" < a."toId"
-            AND GREATEST(a."createdAt", b."createdAt") >= ${since}::date
-          GROUP BY DATE(GREATEST(a."createdAt", b."createdAt"))
+          SELECT DATE("matchedAt")::text AS date, COUNT(*)::bigint AS count
+          FROM "Reaction"
+          WHERE "fromId" < "toId" AND "matchedAt" >= ${since}::date
+          GROUP BY DATE("matchedAt")
           ORDER BY date
         `,
         prisma.$queryRaw<{ date: string; count: bigint }[]>`
@@ -217,31 +215,26 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
       if (metric === 'interactions') {
         const [likeRows, anonRows, matchRows] = await Promise.all([
           prisma.$queryRaw<BucketRow[]>`
-            SELECT to_char(date_trunc(${unit}, "createdAt" AT TIME ZONE 'UTC'), ${fmt}) AS bucket,
+            SELECT to_char(date_trunc(${unit}, "reactedAt" AT TIME ZONE 'UTC'), ${fmt}) AS bucket,
                    COUNT(*)::bigint AS count
-            FROM "LikedProfile"
-            WHERE "createdAt" >= ${since}
+            FROM "Reaction"
+            WHERE "kind" = 'SMILE' AND "reactedAt" >= ${since}
             GROUP BY 1
             ORDER BY 1
           `,
           prisma.$queryRaw<BucketRow[]>`
-            SELECT to_char(date_trunc(${unit}, "createdAt" AT TIME ZONE 'UTC'), ${fmt}) AS bucket,
+            SELECT to_char(date_trunc(${unit}, "reactedAt" AT TIME ZONE 'UTC'), ${fmt}) AS bucket,
                    COUNT(*)::bigint AS count
-            FROM "LikedProfile"
-            WHERE "isAnonymous" = true AND "createdAt" >= ${since}
+            FROM "Reaction"
+            WHERE "kind" = 'SMILE' AND "isAnonymous" = true AND "reactedAt" >= ${since}
             GROUP BY 1
             ORDER BY 1
           `,
           prisma.$queryRaw<BucketRow[]>`
-            SELECT to_char(date_trunc(${unit}, match_at AT TIME ZONE 'UTC'), ${fmt}) AS bucket,
+            SELECT to_char(date_trunc(${unit}, "matchedAt" AT TIME ZONE 'UTC'), ${fmt}) AS bucket,
                    COUNT(*)::bigint AS count
-            FROM (
-              SELECT GREATEST(a."createdAt", b."createdAt") AS match_at
-              FROM "LikedProfile" a
-              JOIN "LikedProfile" b ON a."fromId" = b."toId" AND a."toId" = b."fromId"
-              WHERE a."fromId" < a."toId"
-                AND GREATEST(a."createdAt", b."createdAt") >= ${since}
-            ) m
+            FROM "Reaction"
+            WHERE "fromId" < "toId" AND "matchedAt" >= ${since}
             GROUP BY 1
             ORDER BY 1
           `,
@@ -1293,11 +1286,9 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
             conversation: { participants: { some: { profileId: id } } },
           },
         }),
-        prisma.likedProfile.count({ where: { fromId: id } }),
-        prisma.likedProfile.count({ where: { toId: id } }),
-        prisma.likedProfile.count({
-          where: { fromId: id, to: { likesSent: { some: { toId: id } } } },
-        }),
+        prisma.reaction.count({ where: { fromId: id, kind: 'SMILE' } }),
+        prisma.reaction.count({ where: { toId: id, kind: 'SMILE' } }),
+        prisma.reaction.count({ where: { fromId: id, matchedAt: { not: null } } }),
         prisma.$queryRaw<{ date: string; initiated: bigint; joined: bigint }[]>`
           SELECT DATE(c."createdAt")::text AS date,
                  COUNT(*) FILTER (WHERE c."initiatorProfileId" = ${id})::bigint AS initiated,
@@ -1318,21 +1309,19 @@ const adminRoutes: FastifyPluginAsync = async (fastify) => {
           GROUP BY DATE(m."createdAt")
         `,
         prisma.$queryRaw<{ date: string; sent: bigint; received: bigint }[]>`
-          SELECT DATE("createdAt")::text AS date,
+          SELECT DATE("reactedAt")::text AS date,
                  COUNT(*) FILTER (WHERE "fromId" = ${id})::bigint AS sent,
                  COUNT(*) FILTER (WHERE "toId" = ${id})::bigint AS received
-          FROM "LikedProfile"
-          WHERE ("fromId" = ${id} OR "toId" = ${id}) AND "createdAt" >= ${since}::date
-          GROUP BY DATE("createdAt")
+          FROM "Reaction"
+          WHERE ("fromId" = ${id} OR "toId" = ${id}) AND "kind" = 'SMILE'
+            AND "reactedAt" >= ${since}::date
+          GROUP BY DATE("reactedAt")
         `,
         prisma.$queryRaw<{ date: string; count: bigint }[]>`
-          SELECT DATE(GREATEST(a."createdAt", b."createdAt"))::text AS date,
-                 COUNT(*)::bigint AS count
-          FROM "LikedProfile" a
-          JOIN "LikedProfile" b ON b."fromId" = a."toId" AND b."toId" = a."fromId"
-          WHERE a."fromId" = ${id}
-            AND GREATEST(a."createdAt", b."createdAt") >= ${since}::date
-          GROUP BY DATE(GREATEST(a."createdAt", b."createdAt"))
+          SELECT DATE("matchedAt")::text AS date, COUNT(*)::bigint AS count
+          FROM "Reaction"
+          WHERE "fromId" = ${id} AND "matchedAt" >= ${since}::date
+          GROUP BY DATE("matchedAt")
         `,
       ])
 

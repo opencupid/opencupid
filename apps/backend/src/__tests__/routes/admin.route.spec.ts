@@ -44,7 +44,7 @@ const mockPrisma = vi.hoisted(() => {
     message: {
       count: vi.fn(),
     },
-    likedProfile: {
+    reaction: {
       count: vi.fn(),
     },
     tag: {
@@ -1138,7 +1138,7 @@ describe('GET /profiles/:id/activity', () => {
     mockPrisma.conversationParticipant.count.mockResolvedValue(5)
     mockPrisma.conversation.count.mockResolvedValue(2)
     mockPrisma.message.count.mockResolvedValueOnce(40).mockResolvedValueOnce(31)
-    mockPrisma.likedProfile.count
+    mockPrisma.reaction.count
       .mockResolvedValueOnce(12)
       .mockResolvedValueOnce(9)
       .mockResolvedValueOnce(3)
@@ -1220,10 +1220,10 @@ describe('GET /profiles/:id/activity', () => {
         },
       ],
     ])
-    expect(mockPrisma.likedProfile.count.mock.calls).toEqual([
-      [{ where: { fromId: 'p1' } }],
-      [{ where: { toId: 'p1' } }],
-      [{ where: { fromId: 'p1', to: { likesSent: { some: { toId: 'p1' } } } } }],
+    expect(mockPrisma.reaction.count.mock.calls).toEqual([
+      [{ where: { fromId: 'p1', kind: 'SMILE' } }],
+      [{ where: { toId: 'p1', kind: 'SMILE' } }],
+      [{ where: { fromId: 'p1', matchedAt: { not: null } } }],
     ])
   })
 
@@ -1237,7 +1237,7 @@ describe('GET /profiles/:id/activity', () => {
   })
 
   it('returns 500 when a count fails', async () => {
-    mockPrisma.likedProfile.count.mockReset().mockRejectedValue(new Error('DB error'))
+    mockPrisma.reaction.count.mockReset().mockRejectedValue(new Error('DB error'))
     const handler = fastify.routes['GET /profiles/:id/activity']
     await handler({ params: { id: 'p1' } }, reply)
 

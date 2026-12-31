@@ -283,8 +283,6 @@ describe('UserService.deleteAccount', () => {
   it('archives conversations by pair fields before deleting profile', async () => {
     const profileId = 'prof1'
     mockPrisma.profile.findUnique.mockResolvedValue({ id: profileId })
-    mockPrisma.likedProfile.deleteMany.mockResolvedValue({})
-    mockPrisma.hiddenProfile.deleteMany.mockResolvedValue({})
     mockPrisma.conversation.updateMany.mockResolvedValue({})
     mockPrisma.profile.delete.mockResolvedValue({})
     mockPrisma.user.delete.mockResolvedValue({})

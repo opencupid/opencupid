@@ -1,30 +1,36 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const { updateMany } = vi.hoisted(() => ({ updateMany: vi.fn() }))
+vi.mock('@/lib/prisma', () => ({ prisma: { reaction: { updateMany } } }))
+
 import { claimSmileNotification } from '@/services/smileNotification.service'
 
-const redisAnswering = (answer: 'OK' | null) => ({ set: vi.fn().mockResolvedValue(answer) }) as any
+const NOW = new Date('2027-01-02T12:00:00Z')
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW })
+  updateMany.mockReset()
+  return () => vi.useRealTimers()
+})
 
 describe('claimSmileNotification', () => {
-  it('claims the pair for 24 hours, sender first', async () => {
-    const redis = redisAnswering('OK')
+  it('claims in one statement, only without a claim from the last 24 hours', async () => {
+    updateMany.mockResolvedValue({ count: 1 })
 
-    expect(await claimSmileNotification(redis, 'alice', 'bob')).toBe(true)
+    expect(await claimSmileNotification('alice', 'bob')).toBe(true)
 
-    expect(redis.set).toHaveBeenCalledExactlyOnceWith(
-      'smile-notified:alice:bob',
-      '1',
-      'EX',
-      24 * 60 * 60,
-      'NX'
-    )
+    expect(updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: {
+        fromId: 'alice',
+        toId: 'bob',
+        OR: [{ notifiedAt: null }, { notifiedAt: { lt: new Date('2027-01-01T12:00:00Z') } }],
+      },
+      data: { notifiedAt: NOW },
+    })
   })
 
   it('is refused while an earlier claim lasts', async () => {
-    expect(await claimSmileNotification(redisAnswering(null), 'alice', 'bob')).toBe(false)
-  })
-
-  it('does not hide a Redis failure', async () => {
-    const redis = { set: vi.fn().mockRejectedValue(new Error('down')) } as any
-
-    await expect(claimSmileNotification(redis, 'alice', 'bob')).rejects.toThrow('down')
+    updateMany.mockResolvedValue({ count: 0 })
+    expect(await claimSmileNotification('alice', 'bob')).toBe(false)
   })
 })

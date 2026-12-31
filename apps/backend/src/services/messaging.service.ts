@@ -675,15 +675,10 @@ export class MessageService {
     profileBId: string,
     tx: Prisma.TransactionClient | typeof prisma = prisma
   ): Promise<boolean> {
-    const count = await tx.likedProfile.count({
-      where: {
-        OR: [
-          { fromId: profileAId, toId: profileBId },
-          { fromId: profileBId, toId: profileAId },
-        ],
-      },
+    const count = await tx.reaction.count({
+      where: { fromId: profileAId, toId: profileBId, matchedAt: { not: null } },
     })
-    return count === 2
+    return count > 0
   }
 
   /**

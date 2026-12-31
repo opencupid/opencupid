@@ -183,5 +183,5 @@ Changeset: `patch` for backend, frontend and shared.
 
 ## Left to the second PR
 
-A smile withdrawn and sent again can still be emailed twice, because a pass
-deletes the row that records the email. Keeping the row needs the new schema.
+A smile withdrawn and sent again can still be emailed twice, because a pass deletes
+the row that records the email. [The `Reaction` table](reaction-table-spec.md) keeps it.

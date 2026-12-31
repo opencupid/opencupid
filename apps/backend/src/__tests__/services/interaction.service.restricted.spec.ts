@@ -71,14 +71,9 @@ beforeEach(async () => {
         findFirst: vi.fn().mockResolvedValue({ id: 'target' }),
         findMany: vi.fn().mockResolvedValue([datingRow('liker', true), datingRow('target', true)]),
       },
-      hiddenProfile: { deleteMany: vi.fn() },
-      likedProfile: {
-        findUnique: vi.fn().mockResolvedValue(null),
-        upsert: vi.fn().mockResolvedValue({ createdAt: new Date(), isNew: true }),
-      },
+      reaction: { findMany: vi.fn().mockResolvedValue([]), upsert: vi.fn() },
     })
   )
-  mockPrisma.likedProfile.findUnique.mockResolvedValue(null)
   mockPrisma.profile.findUniqueOrThrow.mockImplementation(async ({ where }: any) =>
     withGallery(where.id)
   )
@@ -119,11 +114,11 @@ describe('InteractionService lists restricted photos', () => {
     const received = (fromId: string) => ({
       id: `like-${fromId}`,
       fromId,
-      from: { ...withGallery(fromId), likesReceived: [{ id: 'mine' }] },
-      createdAt: new Date(),
+      from: withGallery(fromId),
+      matchedAt: new Date(),
       seenAt: null,
     })
-    mockPrisma.likedProfile.findMany.mockResolvedValue([received('match'), received('other')])
+    mockPrisma.reaction.findMany.mockResolvedValue([received('match'), received('other')])
     const items = await service.getInbox('liker')
     expect(items.map((i: any) => urls(i.profile))).toEqual([['match/r', 'match/u'], ['other/u']])
   })

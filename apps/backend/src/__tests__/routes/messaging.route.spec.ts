@@ -117,7 +117,7 @@ vi.mock('@fastify/multipart', () => ({ default: vi.fn() }))
 vi.mock('../../services/interaction.service', () => ({
   InteractionService: {
     getInstance: () => ({
-      markMatchAsSeen: vi.fn().mockResolvedValue(undefined),
+      closeMatch: vi.fn().mockResolvedValue(undefined),
     }),
   },
 }))
@@ -853,7 +853,7 @@ describe('POST /message — outcomes', () => {
     expect(mockMessageService.sendMessage).not.toHaveBeenCalled()
   })
 
-  it('calls markMatchAsSeen on every non-blocked send outcome', async () => {
+  it('calls closeMatch on every non-blocked send outcome', async () => {
     // Engagement-clears-isNew contract: once the sender has acted on a match
     // (any outcome other than 'blocked', which throws upstream), the match is
     // no longer "new" from their inbox's perspective. Idempotent at the DB
@@ -861,7 +861,7 @@ describe('POST /message — outcomes', () => {
     const interactionModule = await import('../../services/interaction.service')
     const markSpy = vi.fn().mockResolvedValue(undefined)
     ;(interactionModule.InteractionService as any).getInstance = () => ({
-      markMatchAsSeen: markSpy,
+      closeMatch: markSpy,
     })
     // Re-register the route plugin so it picks up the new interactionService instance:
     fastify = new MockFastify()
@@ -1299,14 +1299,14 @@ describe('POST /voice — outcomes', () => {
     expect(mockMessageService.sendMessage).not.toHaveBeenCalled()
   })
 
-  it('calls markMatchAsSeen on every non-blocked send outcome', async () => {
+  it('calls closeMatch on every non-blocked send outcome', async () => {
     // Voice route shares sendAndBuildResponse with the text route, so the
     // engagement-clears-isNew contract holds identically. 'blocked' throws
     // upstream, so by here every outcome is engagement.
     const interactionModule = await import('../../services/interaction.service')
     const markSpy = vi.fn().mockResolvedValue(undefined)
     ;(interactionModule.InteractionService as any).getInstance = () => ({
-      markMatchAsSeen: markSpy,
+      closeMatch: markSpy,
     })
     // Re-register the route plugin so it picks up the new interactionService instance:
     fastify = new MockFastify()

@@ -30,45 +30,42 @@ beforeEach(async () => {
   service = module.InteractionService.getInstance()
 })
 
-const row = (
-  id: string,
-  o: { match?: boolean; anonymous?: boolean; day?: number; seen?: boolean } = {}
-) => ({
+const row = (id: string, o: { match?: boolean; anonymous?: boolean; seen?: boolean } = {}) => ({
   id,
   fromId: `p-${id}`,
   isAnonymous: o.anonymous ?? false,
   seenAt: o.seen ? new Date() : null,
-  createdAt: new Date(2026, 0, o.day ?? 1),
+  matchedAt: o.match ? new Date() : null,
   from: {
     id: `p-${id}`,
     publicName: id,
     profileImages: [],
-    likesReceived: o.match ? [{ id: 'mine' }] : [],
   },
 })
 
 describe('InteractionService.getInbox', () => {
   it('orders matches, named smiles, anonymous smiles, newest first within each', async () => {
-    mockPrisma.likedProfile.findMany.mockResolvedValue([
-      row('anon', { anonymous: true, day: 9 }),
-      row('namedOld', { day: 2 }),
-      row('namedNew', { day: 3 }),
-      row('match', { match: true, day: 1 }),
+    mockPrisma.reaction.findMany.mockResolvedValue([
+      row('anon', { anonymous: true }),
+      row('namedNew'),
+      row('namedOld'),
+      row('match', { match: true }),
     ])
     const items = await service.getInbox('me')
+    expect(mockPrisma.reaction.findMany.mock.calls[0][0].orderBy).toEqual({ reactedAt: 'desc' })
     expect(items.map((i: any) => i.id)).toEqual(['match', 'namedNew', 'namedOld', 'anon'])
     expect(items.map((i: any) => i.kind)).toEqual(['match', 'smile', 'smile', 'smile'])
   })
 
   it('gives an anonymous smile nothing that identifies the sender', async () => {
-    mockPrisma.likedProfile.findMany.mockResolvedValue([row('a', { anonymous: true })])
+    mockPrisma.reaction.findMany.mockResolvedValue([row('a', { anonymous: true })])
     expect(await service.getInbox('me')).toEqual([
       { id: 'a', kind: 'smile', profile: null, isSeen: false },
     ])
   })
 
   it('names the other person in a match, even if their smile was anonymous', async () => {
-    mockPrisma.likedProfile.findMany.mockResolvedValue([
+    mockPrisma.reaction.findMany.mockResolvedValue([
       row('a', { anonymous: true, match: true, seen: true }),
     ])
     expect(await service.getInbox('me')).toMatchObject([
@@ -76,31 +73,28 @@ describe('InteractionService.getInbox', () => {
     ])
   })
 
-  const received = {
-    toId: 'me',
-    hiddenByRecipientAt: null,
-    from: { likesReceived: { none: { fromId: 'me' } } },
-  }
   const notBlocked = {
-    blockedProfiles: { none: { id: 'me' } },
-    blockedByProfiles: { none: { id: 'me' } },
-  }
-  // A block, by either of the two, must not make an anonymous smile vanish: that
-  // would tell who sent it.
-  const smiles = { ...received, OR: [{ isAnonymous: true }, { from: notBlocked }] }
-  // No hiddenByRecipientAt here: a hidden smile that was returned is a listed match.
-  const matches = {
-    isNew: true,
-    from: { likesReceived: { some: { fromId: 'me' } }, ...notBlocked },
+    from: { blockedProfiles: { none: { id: 'me' } }, blockedByProfiles: { none: { id: 'me' } } },
   }
 
   it('selects matches, and smiles only while the dating of the viewer is on', async () => {
-    mockPrisma.likedProfile.findMany.mockResolvedValue([])
+    mockPrisma.reaction.findMany.mockResolvedValue([])
     await service.getInbox('me')
-    expect(mockPrisma.likedProfile.findMany.mock.calls[0][0].where).toEqual({
+    expect(mockPrisma.reaction.findMany.mock.calls[0][0].where).toEqual({
       toId: 'me',
+      kind: 'SMILE',
+      closedAt: null,
       from: statusFlags,
-      OR: [{ ...smiles, to: { isDatingActive: true } }, matches],
+      OR: [
+        { matchedAt: { not: null }, ...notBlocked },
+        {
+          matchedAt: null,
+          to: { isDatingActive: true },
+          // A block, by either of the two, must not make an anonymous smile vanish:
+          // that would tell who sent it.
+          OR: [{ isAnonymous: true }, notBlocked],
+        },
+      ],
     })
   })
 })
@@ -108,7 +102,7 @@ describe('InteractionService.getInbox', () => {
 describe('InteractionService.markInboxSeen', () => {
   it('marks the given smiles the caller received that are still unseen', async () => {
     await service.markInboxSeen('p1', ['like1', 'like2'])
-    expect(mockPrisma.likedProfile.updateMany).toHaveBeenCalledExactlyOnceWith({
+    expect(mockPrisma.reaction.updateMany).toHaveBeenCalledExactlyOnceWith({
       where: { id: { in: ['like1', 'like2'] }, toId: 'p1', seenAt: null },
       data: { seenAt: expect.any(Date) },
     })
@@ -117,16 +111,16 @@ describe('InteractionService.markInboxSeen', () => {
 
 describe('InteractionService.hideInboxItem', () => {
   it('stamps a smile received by the caller, also when already hidden (retries)', async () => {
-    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 1 })
+    mockPrisma.reaction.updateMany.mockResolvedValue({ count: 1 })
     expect(await service.hideInboxItem('p1', 'like1')).toBe(true)
-    expect(mockPrisma.likedProfile.updateMany).toHaveBeenCalledWith({
-      where: { id: 'like1', toId: 'p1' },
-      data: { hiddenByRecipientAt: expect.any(Date) },
+    expect(mockPrisma.reaction.updateMany).toHaveBeenCalledWith({
+      where: { id: 'like1', toId: 'p1', kind: 'SMILE' },
+      data: { closedAt: expect.any(Date) },
     })
   })
 
   it('returns false when no such smile belongs to the caller', async () => {
-    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 0 })
+    mockPrisma.reaction.updateMany.mockResolvedValue({ count: 0 })
     expect(await service.hideInboxItem('p1', 'someone-elses-like')).toBe(false)
   })
 })

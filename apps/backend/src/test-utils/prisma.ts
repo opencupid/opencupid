@@ -44,18 +44,13 @@ export function createMockPrisma() {
       create: vi.fn(),
       deleteMany: vi.fn(),
     },
-    likedProfile: {
-      findUnique: vi.fn(),
+    reaction: {
+      findFirst: vi.fn(),
       findMany: vi.fn(),
       upsert: vi.fn(),
-      deleteMany: vi.fn(),
       count: vi.fn(),
+      update: vi.fn(),
       updateMany: vi.fn(),
-    },
-    hiddenProfile: {
-      findMany: vi.fn(),
-      deleteMany: vi.fn(),
-      upsert: vi.fn(),
     },
     matchQueueEntry: {
       findFirst: vi.fn(),

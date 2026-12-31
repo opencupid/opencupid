@@ -10,6 +10,7 @@ import { SEGMENT_WITHOUT_SUMMARY } from './browseRanking.service'
 import { rankQueue } from './matchQueueRanking'
 import { ProfileService } from './profile.service'
 import { areMutuallyCompatible, statusFlags } from './profileMatch.service'
+import { setReaction } from './reaction.service'
 import { pairEligibility } from './restrictedPhotoGrant'
 
 type Tx = Prisma.TransactionClient
@@ -150,7 +151,7 @@ export async function disablePair(tx: Tx, aId: string, bId: string): Promise<voi
 
 /**
  * After a new smile, brings the sender back to the queue of a recipient who had
- * passed on them, and removes that pass. Happens once per entry, and not when
+ * passed on them, and undoes that pass. Happens once per entry, and not when
  * the two have a conversation in any status. The entry's eligibility isn't checked:
  * a smile sent while it is ineligible, e.g. because the sender is hidden from
  * results, uses up the single return, and the sender is back only once it is
@@ -175,8 +176,12 @@ export async function reopenAfterSmile(tx: Tx, fromId: string, toId: string): Pr
   })
   if (conversation) return false
 
-  const { count } = await tx.hiddenProfile.deleteMany({ where: { fromId: toId, toId: fromId } })
-  if (!count) return false
+  const pass = await tx.reaction.findFirst({
+    where: { fromId: toId, toId: fromId, kind: 'PASS' },
+    select: { id: true },
+  })
+  if (!pass) return false
+  await setReaction(tx, toId, fromId, { kind: 'NONE' })
 
   await tx.matchQueueEntry.updateMany({
     where: pair,
@@ -236,8 +241,8 @@ export async function getQueue(viewerId: string, locale: string): Promise<MatchQ
 
   const [profiles, namedSmiles] = await Promise.all([
     ProfileService.getInstance().getProfilesPublicByIds(ids, viewerId, { includeRestricted: true }),
-    prisma.likedProfile.findMany({
-      where: { toId: viewerId, fromId: { in: ids }, isAnonymous: false },
+    prisma.reaction.findMany({
+      where: { toId: viewerId, fromId: { in: ids }, kind: 'SMILE', isAnonymous: false },
       select: { fromId: true },
     }),
   ])
@@ -345,19 +350,17 @@ async function findEligiblePairs(tx: Tx, profileId: string): Promise<PairSet> {
  * the candidate, or the two have a conversation in any status.
  */
 async function findActedPairs(tx: Tx, profileId: string): Promise<PairSet> {
-  const sentOrReceived = {
-    where: { OR: [{ fromId: profileId }, { toId: profileId }] },
+  const reactions = await tx.reaction.findMany({
+    where: { kind: { not: 'NONE' }, OR: [{ fromId: profileId }, { toId: profileId }] },
     select: { fromId: true, toId: true },
-  }
-  const likes = await tx.likedProfile.findMany(sentOrReceived)
-  const passes = await tx.hiddenProfile.findMany(sentOrReceived)
+  })
   const conversations = await tx.conversation.findMany({
     where: { OR: [{ profileAId: profileId }, { profileBId: profileId }] },
     select: { profileAId: true, profileBId: true },
   })
 
   return new PairSet([
-    ...[...likes, ...passes].map(({ fromId, toId }) => ({ viewerId: fromId, candidateId: toId })),
+    ...reactions.map(({ fromId, toId }) => ({ viewerId: fromId, candidateId: toId })),
     // A side is null once that account has been deleted.
     ...conversations.flatMap(({ profileAId: a, profileBId: b }) =>
       a && b ? bothDirections(a, b) : []
