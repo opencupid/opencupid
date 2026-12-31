@@ -94,4 +94,19 @@ The copy also closes matches between people who already talk, so
 changes are released together.
 
 The old tables stay for one release, unused, so the previous version can be started
-again. It would not know about reactions made since. A later migration drops them.
+again. It would not know about reactions made since.
+
+### Dropping the old tables
+
+Migration `20270102120000_drop_liked_and_hidden_profile` must go out in a later
+release than the copy, once the copied data has been checked. After it, the version
+from before `Reaction` can't be started again.
+
+It stops without changing anything if a smile or pass in the old tables has no row in
+`Reaction`: the copy was skipped, or the previous version was started again and saved
+more. Copy the missing rows, then let Prisma retry:
+
+```bash
+npx prisma migrate resolve --rolled-back 20270102120000_drop_liked_and_hidden_profile
+npx prisma migrate deploy
+```

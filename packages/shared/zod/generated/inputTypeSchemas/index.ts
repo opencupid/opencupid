@@ -10,8 +10,6 @@ export { MessageImageScalarFieldEnumSchema } from './MessageImageScalarFieldEnum
 export { ConversationScalarFieldEnumSchema } from './ConversationScalarFieldEnumSchema';
 export { ConversationParticipantScalarFieldEnumSchema } from './ConversationParticipantScalarFieldEnumSchema';
 export { ReactionScalarFieldEnumSchema } from './ReactionScalarFieldEnumSchema';
-export { LikedProfileScalarFieldEnumSchema } from './LikedProfileScalarFieldEnumSchema';
-export { HiddenProfileScalarFieldEnumSchema } from './HiddenProfileScalarFieldEnumSchema';
 export { MatchQueueEntryScalarFieldEnumSchema } from './MatchQueueEntryScalarFieldEnumSchema';
 export { MessageScalarFieldEnumSchema } from './MessageScalarFieldEnumSchema';
 export { MessageAttachmentScalarFieldEnumSchema } from './MessageAttachmentScalarFieldEnumSchema';
