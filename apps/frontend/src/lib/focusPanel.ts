@@ -9,5 +9,9 @@ import type { BvTriggerableEvent } from 'bootstrap-vue-next'
  */
 export function focusPanel({ target }: BvTriggerableEvent) {
   const panel = target as HTMLElement | null
-  if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true })
+  const active = document.activeElement
+  // A modal can open on top while the panel is still sliding in. Match .modal,
+  // not role=dialog: the nearby strip has that role, and must lose the focus.
+  if (!panel || panel.contains(active) || active?.closest('.modal')) return
+  panel.focus({ preventScroll: true })
 }

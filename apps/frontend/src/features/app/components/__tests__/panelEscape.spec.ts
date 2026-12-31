@@ -94,6 +94,22 @@ describe('Escape closes an open panel', () => {
     expect(document.activeElement).toBe(button)
   })
 
+  it('leaves the focus in a dialog that opened while the drawer was opening', async () => {
+    const wrapper = mount(OwnerDrawerOrchestrator, mountOptions)
+    drawerType.value = 'profile'
+    await waitFor(() => expect(document.querySelector('.owner-drawer')).not.toBeNull())
+    const modal = document.body.appendChild(document.createElement('div'))
+    modal.className = 'modal'
+    const input = modal.appendChild(document.createElement('input'))
+    input.focus()
+    await waitFor(() =>
+      expect(wrapper.findComponent({ name: 'BOffcanvas' }).emitted('shown')).toBeTruthy()
+    )
+    const focused = document.activeElement
+    modal.remove()
+    expect(focused).toBe(input)
+  })
+
   it('closes the bottom sheet', async () => {
     const wrapper = mount(BottomSheet, {
       ...mountOptions,
