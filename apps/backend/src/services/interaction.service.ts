@@ -38,11 +38,24 @@ export const receivedLikesWhere = (profileId: string) =>
     from: { likesReceived: { none: { fromId: profileId } } },
   }) satisfies Prisma.LikedProfileWhereInput
 
+/**
+ * Received smiles the inbox lists. An anonymous one stays when the recipient
+ * blocks its sender: if it vanished, the block would tell who had sent it.
+ */
+const listedSmilesWhere = (profileId: string) =>
+  ({
+    ...receivedLikesWhere(profileId),
+    OR: [{ isAnonymous: true }, { from: { blockedByProfiles: { none: { id: profileId } } } }],
+  }) satisfies Prisma.LikedProfileWhereInput
+
 /** Returned smiles after which nobody has written yet, also when hidden before. */
 const listedMatchesWhere = (profileId: string) =>
   ({
     isNew: true,
-    from: { likesReceived: { some: { fromId: profileId } } },
+    from: {
+      likesReceived: { some: { fromId: profileId } },
+      blockedByProfiles: { none: { id: profileId } },
+    },
   }) satisfies Prisma.LikedProfileWhereInput
 
 const inboxRank = (item: InboxItem) => (item.kind === 'match' ? 0 : item.profile ? 1 : 2)
@@ -168,9 +181,10 @@ export class InteractionService {
     const smiles = await prisma.likedProfile.findMany({
       where: {
         toId: profileId,
-        from: { ...statusFlags, ...blocklistWhereClause(profileId) },
+        // Whom the profile itself has blocked is up to each kind below
+        from: { ...statusFlags, blockedProfiles: { none: { id: profileId } } },
         OR: [
-          ...(includeSmiles ? [receivedLikesWhere(profileId)] : []),
+          ...(includeSmiles ? [listedSmilesWhere(profileId)] : []),
           listedMatchesWhere(profileId),
         ],
       },

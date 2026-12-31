@@ -229,6 +229,16 @@ describe('useInteractionStore lifecycle', () => {
 
   const handler = (event: string) => mockBus.on.mock.calls.find(([name]) => name === event)![1]
 
+  it('refetches when the viewer blocks someone, who may be listed', async () => {
+    serve(inbox(item(A)), inbox())
+    const store = useInteractionStore()
+    await store.initialize()
+
+    handler('profile:blocked')({ profileId: OTHER_ID })
+
+    await vi.waitFor(() => expect(store.items).toEqual([]))
+  })
+
   it('refetches at once when a match is announced', async () => {
     serve(inbox(), inbox(item(A, { kind: 'match' })))
     const store = useInteractionStore()

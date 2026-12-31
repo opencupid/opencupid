@@ -40,6 +40,9 @@ export const useInteractionStore = defineStore('interaction', {
     onNewMatch() {
       this.fetchInbox()
     },
+    onProfileBlocked() {
+      this.fetchInbox()
+    },
 
     // Fetch the viewer's interaction context with a target profile.
     // Cached on the store keyed by profileId so consumers can read it
@@ -140,6 +143,7 @@ export const useInteractionStore = defineStore('interaction', {
       bus.on('ws:new_like', this.onNewLike)
       bus.on('ws:update_like', this.onNewLike)
       bus.on('ws:new_match', this.onNewMatch)
+      bus.on('profile:blocked', this.onProfileBlocked)
       if (!this.initialized) {
         await this.fetchInbox()
       }
@@ -149,6 +153,7 @@ export const useInteractionStore = defineStore('interaction', {
       bus.off('ws:new_like', this.onNewLike)
       bus.off('ws:update_like', this.onNewLike)
       bus.off('ws:new_match', this.onNewMatch)
+      bus.off('profile:blocked', this.onProfileBlocked)
       fetchSeq++ // drops an answer still on its way
       this.items = []
       this.contextByProfileId = {}

@@ -62,6 +62,9 @@ Left out in both cases: senders who are blocked in either direction, blocked by
 an admin, or inactive (`blocklistWhereClause` and `statusFlags`, as in the email
 digest). Smiles are also left out while the viewer's dating is off.
 
+One exception: an anonymous smile stays when the viewer blocks its sender. If it
+vanished, blocking someone would tell whether they had sent it.
+
 Order: matches, named smiles, anonymous smiles; newest first within each.
 Photos keep following the pair's eligibility (`withVisibleImages`).
 
@@ -120,6 +123,7 @@ edits `items`; they refetch it. The guard that drops out-of-order responses stay
 | `ws:new_like`, `ws:update_like` (debounced) |                         |
 | Inbox opened, or its tab visible again      |                         |
 | Viewer turns dating on or off               |                         |
+| Viewer blocks someone                       |                         |
 
 The right-hand actions don't change the viewer's inbox. Refetching after each one
 would also exceed the endpoint's limit of 25 requests a minute, since the match

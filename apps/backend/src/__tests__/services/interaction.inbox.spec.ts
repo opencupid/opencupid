@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { blocklistWhereClause } from '../../db/includes/blocklistWhereClause'
 import { statusFlags } from '../../services/profileMatch.service'
 import { createMockPrisma } from '../../test-utils/prisma'
 
@@ -77,13 +76,19 @@ describe('InteractionService.getInbox', () => {
     ])
   })
 
-  const smiles = {
+  const received = {
     toId: 'me',
     hiddenByRecipientAt: null,
     from: { likesReceived: { none: { fromId: 'me' } } },
   }
+  const notBlockedByMe = { from: { blockedByProfiles: { none: { id: 'me' } } } }
+  // A block must not make an anonymous smile vanish: that would tell who sent it.
+  const smiles = { ...received, OR: [{ isAnonymous: true }, notBlockedByMe] }
   // No hiddenByRecipientAt here: a hidden smile that was returned is a listed match.
-  const matches = { isNew: true, from: { likesReceived: { some: { fromId: 'me' } } } }
+  const matches = {
+    isNew: true,
+    from: { likesReceived: { some: { fromId: 'me' } }, ...notBlockedByMe.from },
+  }
 
   it.each([
     { includeSmiles: true, OR: [smiles, matches] },
@@ -93,7 +98,7 @@ describe('InteractionService.getInbox', () => {
     await service.getInbox('me', includeSmiles)
     expect(mockPrisma.likedProfile.findMany.mock.calls[0][0].where).toEqual({
       toId: 'me',
-      from: { ...statusFlags, ...blocklistWhereClause('me') },
+      from: { ...statusFlags, blockedProfiles: { none: { id: 'me' } } },
       OR,
     })
   })
