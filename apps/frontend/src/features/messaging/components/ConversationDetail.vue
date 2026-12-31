@@ -60,7 +60,7 @@ async function handleBlockProfile() {
         class="messaging-nav w-100"
         v-if="vm.partner.value"
         :recipient="vm.partner.value"
-        :highlighted="vm.partnerContext.value?.canDate"
+        :highlighted="!!vm.partnerContext.value && vm.partnerContext.value.stage !== null"
         :allowCalls="vm.myIsCallable.value"
         :callableDisabled="vm.isDraft.value"
         @deselect:convo="vm.deselect"

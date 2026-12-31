@@ -35,14 +35,8 @@ import InteractionButtons from '../InteractionButtons.vue'
 import type { InteractionContext } from '@zod/interaction/interactionContext.dto'
 
 const baseContext: InteractionContext = {
-  likedByMe: false,
+  stage: 'none',
   isAnonymous: true,
-  likedMeRevealed: false,
-  isMatch: false,
-  passedByMe: false,
-  canLike: true,
-  canPass: true,
-  canDate: true,
   haveConversation: false,
   canMessage: true,
   conversationId: null,
@@ -75,18 +69,24 @@ describe('InteractionButtons', () => {
     expect(wrapper.emitted('like')).toEqual([[false]])
   })
 
-  it('does not emit like when canLike is false', async () => {
-    const wrapper = mount(InteractionButtons, mountOpts({ ...baseContext, canLike: false }))
-
-    await wrapper.find('.toggle-anon').trigger('click')
-
-    expect(wrapper.emitted('like')).toBeUndefined()
+  it.each([
+    { stage: null, toggle: false, likeBack: false, pass: false },
+    { stage: 'none', toggle: true, likeBack: false, pass: false },
+    { stage: 'smiled', toggle: true, likeBack: false, pass: true },
+    { stage: 'smiledAtMe', toggle: false, likeBack: true, pass: false },
+    { stage: 'match', toggle: false, likeBack: false, pass: false },
+  ] as const)('offers the right buttons at stage $stage', ({ stage, toggle, likeBack, pass }) => {
+    const wrapper = mount(InteractionButtons, mountOpts({ ...baseContext, stage }))
+    expect(wrapper.find('.anonymous-toggle-stub').exists()).toBe(toggle)
+    expect(wrapper.text().includes('interactions.like_them_back')).toBe(likeBack)
+    expect(wrapper.find('[title="interactions.pass_button_title"]').exists()).toBe(pass)
+    expect(wrapper.find('.btn-info').exists()).toBe(true)
   })
 
   it('emits update:anonymous when toggling anonymity on an already-liked profile', async () => {
     const wrapper = mount(
       InteractionButtons,
-      mountOpts({ ...baseContext, likedByMe: true, isAnonymous: true, canLike: false })
+      mountOpts({ ...baseContext, stage: 'smiled', isAnonymous: true })
     )
 
     // already liked: toggling to revealed should emit update:anonymous(false)
@@ -100,7 +100,7 @@ describe('InteractionButtons', () => {
   it('does not emit update:anonymous when the chosen value matches current isAnonymous', async () => {
     const wrapper = mount(
       InteractionButtons,
-      mountOpts({ ...baseContext, likedByMe: true, isAnonymous: true, canLike: false })
+      mountOpts({ ...baseContext, stage: 'smiled', isAnonymous: true })
     )
 
     await wrapper.find('.toggle-anon').trigger('click')
@@ -111,7 +111,7 @@ describe('InteractionButtons', () => {
   it('emits like when "like back" button is clicked (they liked me, revealed)', async () => {
     const wrapper = mount(
       InteractionButtons,
-      mountOpts({ ...baseContext, likedMeRevealed: true, isAnonymous: false })
+      mountOpts({ ...baseContext, stage: 'smiledAtMe', isAnonymous: false })
     )
 
     const likeBackBtn = wrapper.find('.btn-dating')
@@ -132,12 +132,9 @@ describe('InteractionButtons', () => {
   })
 
   it('shows confirmation popover when pass is clicked after already liking', async () => {
-    // Pass button is only rendered when likedByMe=true; clicking it opens a
+    // Pass button is only rendered at stage 'smiled'; clicking it opens a
     // confirmation dialog instead of emitting 'pass' directly.
-    const wrapper = mount(
-      InteractionButtons,
-      mountOpts({ ...baseContext, likedByMe: true, canLike: false })
-    )
+    const wrapper = mount(InteractionButtons, mountOpts({ ...baseContext, stage: 'smiled' }))
 
     const passBtn = wrapper.find('[title="interactions.pass_button_title"]')
     await passBtn.trigger('click')

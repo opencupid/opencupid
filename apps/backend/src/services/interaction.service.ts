@@ -36,7 +36,7 @@ function toLikeEdge(
 
 /**
  * Whether a smile may be sent. The rule under which the interaction context
- * offers one (canLike: both dating, mutually compatible, not blocked by the
+ * offers one (a `stage`: both dating, mutually compatible, not blocked by the
  * target), plus no block by the sender or an admin. Reads through the
  * transaction, so it sees a block saved before the lock was taken.
  */

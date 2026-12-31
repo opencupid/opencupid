@@ -35,7 +35,7 @@ const showLanguages = computed(() => {
     class="conversation-starter h-100 overflow-auto d-flex flex-column align-items-center gap-5 px-3 py-5"
   >
     <div
-      v-if="context?.isMatch && viewer"
+      v-if="context?.stage === 'match' && viewer"
       data-testid="starter-match"
       class="d-flex flex-column align-items-center gap-3"
     >
@@ -48,7 +48,7 @@ const showLanguages = computed(() => {
       </div>
     </div>
     <div
-      v-else-if="context?.likedByMe || context?.likedMeRevealed"
+      v-else-if="context?.stage === 'smiled' || context?.stage === 'smiledAtMe'"
       data-testid="starter-like"
       class="d-flex flex-column align-items-center gap-2"
     >
@@ -57,7 +57,7 @@ const showLanguages = computed(() => {
       </div>
       <div class="text-dating text-center">
         {{
-          context.likedByMe
+          context.stage === 'smiled'
             ? $t('interactions.you_smiled_at', { name: partner.publicName })
             : $t('interactions.name_smiled_at_you', { name: partner.publicName })
         }}
@@ -91,7 +91,7 @@ const showLanguages = computed(() => {
     </div>
 
     <p
-      v-if="!context?.isMatch"
+      v-if="context?.stage !== 'match'"
       data-testid="starter-first-message"
       class="text-muted text-center small mb-0"
     >

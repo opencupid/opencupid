@@ -18,7 +18,7 @@ defineEmits<{
 <template>
   <div class="d-flex flex-column align-items-center justify-content-center p-3">
     <div
-      v-if="context.isMatch"
+      v-if="context.stage === 'match'"
       class="d-flex align-items-center flex-column justify-content-center mb-2"
     >
       <!-- interactions match pass confirmation  dialog -->

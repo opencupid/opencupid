@@ -52,7 +52,7 @@ vi.mock('@/features/publicprofile/stores/publicProfileStore', () => ({
 }))
 
 const mockInteractionStore = {
-  contextByProfileId: {} as Record<string, { canDate: boolean }>,
+  contextByProfileId: {} as Record<string, { stage: string }>,
   fetchContext: vi.fn(),
 }
 vi.mock('@/features/interaction/stores/useInteractionStore', () => ({
@@ -185,12 +185,12 @@ describe('useConversationDetailViewModel — detail mode', () => {
     mockRouteName.value = 'Conversation'
     mockRouteParams.value = { conversationId: 'c1' }
     mockMessageStore.activeConversation = makePersistedSummary('c1', 'p1')
-    mockInteractionStore.contextByProfileId = { p1: { canDate: true } }
+    mockInteractionStore.contextByProfileId = { p1: { stage: 'none' } }
 
     const vm = mountVm()
 
     await vi.waitFor(() => expect(mockInteractionStore.fetchContext).toHaveBeenCalledWith('p1'))
-    expect(vm.partnerContext.value).toEqual({ canDate: true })
+    expect(vm.partnerContext.value).toEqual({ stage: 'none' })
     expect(vm.viewer.value).toEqual({ id: 'me' })
   })
 
