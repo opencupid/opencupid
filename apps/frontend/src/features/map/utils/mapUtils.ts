@@ -13,6 +13,8 @@ export function toLatLng(loc?: LocationDTO): [number, number] | undefined {
 }
 
 export { MAP_MAX_ZOOM } from '@shared/maps'
+/** Zoom the map flies to when it focuses a single place or item. */
+export const SEARCH_FOCUS_ZOOM = 10
 export const CLUSTER_ICON_SIZE = 35
 export const POI_ICON_SIZE = 40
 

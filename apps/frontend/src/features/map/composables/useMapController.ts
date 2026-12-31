@@ -17,6 +17,7 @@ import {
   createServerClusterIcon,
   hydratePoiIcon,
   MAP_MAX_ZOOM,
+  SEARCH_FOCUS_ZOOM,
 } from '../utils/mapUtils'
 import { MAP_CLUSTER_RADIUS, MAP_DEFAULT_ZOOM } from '@shared/maps'
 import { useAppColorMode } from '@/features/app/composables/useAppColorMode'
@@ -77,12 +78,6 @@ function supportsHover(): boolean {
     window.matchMedia('(hover: hover)').matches
   )
 }
-
-// ---------------------------------------------------------------------------
-// Tuning constants
-// ---------------------------------------------------------------------------
-
-const SEARCH_FOCUS_ZOOM = 10
 
 // ---------------------------------------------------------------------------
 // Composable
@@ -565,6 +560,11 @@ export function useMapController(
     if (phase === 'ready') map.zoomOut()
   }
 
+  /** Animates to a zoom level, keeping the current centre. */
+  function zoomTo(zoom: number): void {
+    if (phase === 'ready') map.flyTo(map.getCenter(), zoom, { duration: 0.5 })
+  }
+
   // ── Helper ────────────────────────────────────────────────────────────
 
   function markerConfigFromProps(): MarkerConfig {
@@ -629,5 +629,5 @@ export function useMapController(
     { immediate: true }
   )
 
-  return { popupItem, popupFullData, popupTarget, zoomIn, zoomOut }
+  return { popupItem, popupFullData, popupTarget, zoomIn, zoomOut, zoomTo }
 }
