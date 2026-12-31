@@ -1,5 +1,16 @@
 # frontend
 
+## 0.113.0
+
+### Minor Changes
+
+- 656ec7f: Closing the details of an item picked from the nearby strip or search brings the map back to the previous zoom level
+
+### Patch Changes
+
+- 899f76c: Pressing Escape now closes the open profile, inbox or detail panel, and no longer hides the nearby strip on the map
+- e2d5718: The notification dot no longer stays on for matches and smiles that the inbox has already shown
+
 ## 0.112.0
 
 ### Minor Changes

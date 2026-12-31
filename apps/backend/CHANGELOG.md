@@ -1,5 +1,11 @@
 # backend
 
+## 0.113.0
+
+### Patch Changes
+
+- e2d5718: The notification dot no longer stays on for matches and smiles that the inbox has already shown
+
 ## 0.112.0
 
 ### Minor Changes
