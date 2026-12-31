@@ -47,145 +47,79 @@ beforeEach(async () => {
   service = module.InteractionService.getInstance()
 })
 
+const mine = { fromId: 'p1', toId: 'p2' }
+const theirs = { fromId: 'p2', toId: 'p1' }
+
+/** p1 smiles at p2. `existing` is p1's earlier smile, `returned` the one p2 sent. */
+function mockLikeTransaction(existing: object | null, returned: object | null = null) {
+  const tx = {
+    profile: { findFirst: vi.fn().mockResolvedValue({ id: 'p2' }) },
+    hiddenProfile: { deleteMany: vi.fn() },
+    likedProfile: {
+      findUnique: vi.fn(async ({ where }: any) =>
+        where.fromId_toId.fromId === 'p1' ? existing : returned
+      ),
+      upsert: vi.fn().mockResolvedValue({ ...mine, createdAt: new Date() }),
+      updateMany: vi.fn(),
+    },
+  }
+  mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => fn(tx))
+  mockPrisma.profile.findUniqueOrThrow.mockResolvedValue({ id: 'p', profileImages: [] })
+  return tx
+}
+
 describe('InteractionService.like', () => {
-  it('returns isNewLike: true on first like', async () => {
-    const fromId = 'user1'
-    const toId = 'user2'
-
-    mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => {
-      const result = await fn({
-        profile: { findFirst: vi.fn().mockResolvedValue({ id: toId }) },
-        hiddenProfile: { deleteMany: vi.fn() },
-        likedProfile: {
-          findUnique: vi.fn().mockResolvedValue(null), // no existing like
-          upsert: vi.fn().mockResolvedValue({ fromId, toId, createdAt: new Date() }),
-        },
-      })
-      return result
-    })
-
-    mockPrisma.profile.findUniqueOrThrow
-      .mockResolvedValueOnce({ id: toId, profileImages: [] })
-      .mockResolvedValueOnce({ id: fromId, profileImages: [] })
-    mockPrisma.likedProfile.findUnique.mockResolvedValue(null)
-
-    const result = await service.like(fromId, toId)
-    expect(result.isNewLike).toBe(true)
+  it.each([
+    { name: 'a first smile', existing: null, isNewLike: true },
+    { name: 'a repeated smile', existing: mine, isNewLike: false },
+  ])('returns isNewLike: $isNewLike for $name', async ({ existing, isNewLike }) => {
+    mockLikeTransaction(existing)
+    expect((await service.like('p1', 'p2')).isNewLike).toBe(isNewLike)
   })
 
-  it('returns isNewLike: false on replay like', async () => {
-    const fromId = 'user1'
-    const toId = 'user2'
-
-    mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => {
-      const result = await fn({
-        profile: { findFirst: vi.fn().mockResolvedValue({ id: toId }) },
-        hiddenProfile: { deleteMany: vi.fn() },
-        likedProfile: {
-          findUnique: vi.fn().mockResolvedValue({ fromId, toId, createdAt: new Date() }), // already exists
-          upsert: vi.fn().mockResolvedValue({ fromId, toId, createdAt: new Date() }),
-        },
-      })
-      return result
-    })
-
-    mockPrisma.profile.findUniqueOrThrow
-      .mockResolvedValueOnce({ id: toId, profileImages: [] })
-      .mockResolvedValueOnce({ id: fromId, profileImages: [] })
-    mockPrisma.likedProfile.findUnique.mockResolvedValue(null)
-
-    const result = await service.like(fromId, toId)
-    expect(result.isNewLike).toBe(false)
+  it('accepts a waiting conversation when a match occurs', async () => {
+    mockLikeTransaction(null, theirs)
+    await service.like('p1', 'p2')
+    expect(mockMessageService.acceptConversationOnMatch).toHaveBeenCalledWith('p1', 'p2')
   })
 
-  it('calls acceptConversationOnMatch when a match occurs', async () => {
-    const fromId = 'user1'
-    const toId = 'user2'
-
-    // Mock the transaction to return a like
-    mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => {
-      const result = await fn({
-        profile: { findFirst: vi.fn().mockResolvedValue({ id: toId }) },
-        hiddenProfile: { deleteMany: vi.fn() },
-        likedProfile: {
-          findUnique: vi.fn().mockResolvedValue(null),
-          upsert: vi.fn().mockResolvedValue({
-            fromId,
-            toId,
-            createdAt: new Date(),
-          }),
-        },
-      })
-      return result
-    })
-
-    // Mock profile fetches
-    mockPrisma.profile.findUniqueOrThrow
-      .mockResolvedValueOnce({ id: toId, profileImages: [] })
-      .mockResolvedValueOnce({ id: fromId, profileImages: [] })
-
-    // Mock finding a mutual like (indicating a match)
-    mockPrisma.likedProfile.findUnique.mockResolvedValue({
-      fromId: toId,
-      toId: fromId,
-    })
-
-    await service.like(fromId, toId)
-
-    expect(mockMessageService.acceptConversationOnMatch).toHaveBeenCalledWith(fromId, toId)
-  })
-
-  it('does not call acceptConversationOnMatch when no match occurs', async () => {
-    const fromId = 'user1'
-    const toId = 'user2'
-
-    // Mock the transaction to return a like
-    mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => {
-      const result = await fn({
-        profile: { findFirst: vi.fn().mockResolvedValue({ id: toId }) },
-        hiddenProfile: { deleteMany: vi.fn() },
-        likedProfile: {
-          findUnique: vi.fn().mockResolvedValue(null),
-          upsert: vi.fn().mockResolvedValue({
-            fromId,
-            toId,
-            createdAt: new Date(),
-          }),
-        },
-      })
-      return result
-    })
-
-    // Mock profile fetches
-    mockPrisma.profile.findUniqueOrThrow
-      .mockResolvedValueOnce({ id: toId, profileImages: [] })
-      .mockResolvedValueOnce({ id: fromId, profileImages: [] })
-
-    // Mock no mutual like (no match)
-    mockPrisma.likedProfile.findUnique.mockResolvedValue(null)
-
-    await service.like(fromId, toId)
-
+  it('leaves conversations alone when no match occurs', async () => {
+    mockLikeTransaction(null)
+    await service.like('p1', 'p2')
     expect(mockMessageService.acceptConversationOnMatch).not.toHaveBeenCalled()
+  })
+
+  it('marks the returned smile as seen, since the viewer gets the match pop-up', async () => {
+    const tx = mockLikeTransaction(null, theirs)
+    expect((await service.like('p1', 'p2')).isMatch).toBe(true)
+    expect(tx.likedProfile.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { fromId: 'p2', toId: 'p1', seenAt: null },
+      data: { seenAt: expect.any(Date) },
+    })
+  })
+
+  it.each([
+    ['a first smile', null, null],
+    ['a smile repeated after the match', mine, theirs],
+  ])('marks nothing as seen for %s', async (_case, existing, returned) => {
+    const tx = mockLikeTransaction(existing, returned)
+    await service.like('p1', 'p2')
+    expect(tx.likedProfile.updateMany).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { conversation: { id: 'c1' }, unlisted: true },
+    { conversation: null, unlisted: false },
+  ])('takes the match off the inbox only if the two already talk ($unlisted)', async (c) => {
+    mockLikeTransaction(null, theirs)
+    mockMessageService.acceptConversationOnMatch.mockResolvedValue(c.conversation)
+    const unlist = vi.spyOn(service, 'markMatchAsSeen').mockResolvedValue(undefined)
+    await service.like('p1', 'p2')
+    expect(unlist).toHaveBeenCalledTimes(c.unlisted ? 1 : 0)
   })
 })
 
 describe('InteractionService.like and the match queue', () => {
-  function mockLikeTransaction(existing: object | null) {
-    const like = { fromId: 'p1', toId: 'p2', createdAt: new Date() }
-    const tx = {
-      profile: { findFirst: vi.fn().mockResolvedValue({ id: 'p2' }) },
-      hiddenProfile: { deleteMany: vi.fn() },
-      likedProfile: {
-        findUnique: vi.fn().mockResolvedValue(existing),
-        upsert: vi.fn().mockResolvedValue(like),
-      },
-    }
-    mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => fn(tx))
-    mockPrisma.profile.findUniqueOrThrow.mockResolvedValue({ id: 'p', profileImages: [] })
-    return tx
-  }
-
   it('locks the queue first, closes the own entry and may bring the sender back', async () => {
     const tx = mockLikeTransaction(null)
 
@@ -200,7 +134,7 @@ describe('InteractionService.like and the match queue', () => {
   })
 
   it('does not bring the sender back for a repeated smile', async () => {
-    const tx = mockLikeTransaction({ fromId: 'p1', toId: 'p2' })
+    const tx = mockLikeTransaction(mine)
 
     await service.like('p1', 'p2')
 

@@ -104,6 +104,10 @@ export class InteractionService {
         where: { fromId_toId: { fromId, toId } },
       })
 
+      const returned = await tx.likedProfile.findUnique({
+        where: { fromId_toId: { fromId: toId, toId: fromId } },
+      })
+
       const like = await tx.likedProfile.upsert({
         where: { fromId_toId: { fromId, toId } },
         update: { isAnonymous },
@@ -114,31 +118,37 @@ export class InteractionService {
       await closeEntry(tx, fromId, toId)
       if (isNewLike) await reopenAfterSmile(tx, fromId, toId)
 
-      return { like, isNewLike }
+      const isMatch = !!returned
+      if (isNewLike && isMatch) {
+        // The sender gets the match pop-up, so their own inbox has nothing new to show
+        await tx.likedProfile.updateMany({
+          where: { fromId: toId, toId: fromId, seenAt: null },
+          data: { seenAt: new Date() },
+        })
+      }
+
+      return { like, isNewLike, isMatch }
     })
     if (!saved) return null
-    const { like, isNewLike } = saved
+    const { like, isNewLike, isMatch } = saved
 
     const { likedProfile, initiatorProfile } = await this.loadLikePair(fromId, toId)
 
-    const isMatch = await prisma.likedProfile.findUnique({
-      where: { fromId_toId: { fromId: toId, toId: fromId } },
-    })
-
-    // If this is a match, update any existing conversation status to ACCEPTED
     if (isMatch) {
-      const messageService = MessageService.getInstance()
-      await messageService.acceptConversationOnMatch(fromId, toId)
+      const conversation = await MessageService.getInstance().acceptConversationOnMatch(
+        fromId,
+        toId
+      )
+      // They already talk, so the inbox has no match to list
+      if (conversation) await this.markMatchAsSeen(fromId, toId)
     }
 
-    const response: InteractionEdgePair & { isNewLike: boolean } = {
-      isMatch: !!isMatch,
-      to: toLikeEdge(likedProfile, like.createdAt, !!isMatch, like.isNew, like.isAnonymous),
-      from: toLikeEdge(initiatorProfile, like.createdAt, !!isMatch, like.isNew, like.isAnonymous),
+    return {
+      isMatch,
+      to: toLikeEdge(likedProfile, like.createdAt, isMatch, like.isNew, like.isAnonymous),
+      from: toLikeEdge(initiatorProfile, like.createdAt, isMatch, like.isNew, like.isAnonymous),
       isNewLike,
     }
-
-    return response
   }
 
   async updateLike(
