@@ -11,14 +11,15 @@ type Decision = { kind: 'SMILE'; isAnonymous: boolean } | { kind: 'PASS' | 'NONE
  * a match ends, the other person's smile is closed: whoever ended it knows about
  * the smile and has answered it.
  *
- * @returns the previous kind, and whether the two match now
+ * @returns the previous kind, and the id of the other person's smile if the two
+ * match now: the match as `fromId`'s inbox lists it
  */
 export async function setReaction(
   tx: Prisma.TransactionClient,
   fromId: string,
   toId: string,
   decision: Decision
-): Promise<{ previous: ReactionKind; isMatch: boolean }> {
+): Promise<{ previous: ReactionKind; matchId: string | null }> {
   const pair = await tx.reaction.findMany({
     where: {
       OR: [
@@ -31,7 +32,7 @@ export async function setReaction(
   const mine = pair.find((r) => r.fromId === fromId)
   const theirs = pair.find((r) => r.fromId === toId)
   const previous = mine?.kind ?? 'NONE'
-  const isMatch = decision.kind === 'SMILE' && theirs?.kind === 'SMILE'
+  const matchId = decision.kind === 'SMILE' && theirs?.kind === 'SMILE' ? theirs.id : null
 
   if (previous === decision.kind) {
     if (mine && decision.kind === 'SMILE') {
@@ -40,14 +41,14 @@ export async function setReaction(
         data: { isAnonymous: decision.isAnonymous },
       })
     }
-    return { previous, isMatch }
+    return { previous, matchId }
   }
 
   const now = new Date()
   const data = {
     ...decision,
     reactedAt: now,
-    matchedAt: isMatch ? now : null,
+    matchedAt: matchId ? now : null,
     // A smile is new to the recipient, but `emailedAt` and `notifiedAt` stay
     ...(decision.kind === 'SMILE' ? { seenAt: null, closedAt: null } : {}),
   }
@@ -57,9 +58,9 @@ export async function setReaction(
     create: { fromId, toId, ...data },
   })
 
-  if (theirs && isMatch) {
+  if (matchId) {
     await tx.reaction.update({
-      where: { id: theirs.id },
+      where: { id: matchId },
       data: { matchedAt: now, closedAt: null },
     })
   } else if (theirs?.matchedAt) {
@@ -68,5 +69,5 @@ export async function setReaction(
       data: { matchedAt: null, closedAt: now },
     })
   }
-  return { previous, isMatch }
+  return { previous, matchId }
 }

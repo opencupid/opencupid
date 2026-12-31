@@ -15,6 +15,7 @@ export type InboxItem = z.infer<typeof InboxItemSchema>
 /** Answer to a smile. The same profiles go to both people, cut to what the pair may see. */
 export const LikeResultSchema = z.object({
   isMatch: z.boolean(),
+  matchId: z.string().cuid().nullable(), // id of the match in the viewer's inbox, if any
   from: ProfileSummarySchema, // the viewer
   to: ProfileSummarySchema, // the person they smiled at
 })

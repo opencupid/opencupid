@@ -54,7 +54,7 @@ describe('InteractionService.pass', () => {
     { previous: 'PASS', ownLikeRemoved: false },
   ])('records the pass; after $previous, ownLikeRemoved is $ownLikeRemoved', async (c) => {
     mockPrisma.profile.findUnique.mockResolvedValue({ id: 'p2' })
-    setReaction.mockResolvedValue({ previous: c.previous, isMatch: false })
+    setReaction.mockResolvedValue({ previous: c.previous, matchId: null })
 
     expect(await service.pass('p1', 'p2')).toEqual({ ownLikeRemoved: c.ownLikeRemoved })
 
@@ -76,7 +76,7 @@ describe('InteractionService.pass on someone who no longer exists', () => {
 describe('InteractionService.pass and the match queue', () => {
   it("locks the queue first and closes only the passer's entry", async () => {
     mockPrisma.profile.findUnique.mockResolvedValue({ id: 'p2' })
-    setReaction.mockResolvedValue({ previous: 'NONE', isMatch: false })
+    setReaction.mockResolvedValue({ previous: 'NONE', matchId: null })
 
     await service.pass('p1', 'p2')
 

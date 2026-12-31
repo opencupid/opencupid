@@ -51,9 +51,9 @@ beforeEach(async () => {
 })
 
 /** p1 smiles at p2, after the given decision about them. */
-function mockLikeTransaction({ previous = 'NONE', isMatch = false } = {}) {
+function mockLikeTransaction({ previous = 'NONE', matchId = null as string | null } = {}) {
   const tx = { profile: { findFirst: vi.fn().mockResolvedValue({ id: 'p2' }) } }
-  setReaction.mockResolvedValue({ previous, isMatch })
+  setReaction.mockResolvedValue({ previous, matchId })
   mockPrisma.$transaction.mockImplementation(async (fn: (tx: any) => any) => fn(tx))
   mockPrisma.profile.findUniqueOrThrow.mockResolvedValue({ id: 'p', profileImages: [] })
   return tx
@@ -70,7 +70,7 @@ describe('InteractionService.like', () => {
   })
 
   it('accepts a waiting conversation when a match occurs', async () => {
-    mockLikeTransaction({ isMatch: true })
+    mockLikeTransaction({ matchId: 'their-smile' })
     await service.like('p1', 'p2')
     expect(mockMessageService.acceptConversationOnMatch).toHaveBeenCalledWith('p1', 'p2')
   })
@@ -82,10 +82,18 @@ describe('InteractionService.like', () => {
   })
 
   it.each([
+    { matchId: null, isMatch: false },
+    { matchId: 'their-smile', isMatch: true },
+  ])('passes on the id of the match, if any ($matchId)', async ({ matchId, isMatch }) => {
+    mockLikeTransaction({ matchId })
+    expect(await service.like('p1', 'p2')).toMatchObject({ isMatch, matchId })
+  })
+
+  it.each([
     { conversation: { id: 'c1' }, unlisted: true },
     { conversation: null, unlisted: false },
   ])('takes the match off the inbox only if the two already talk ($unlisted)', async (c) => {
-    mockLikeTransaction({ isMatch: true })
+    mockLikeTransaction({ matchId: 'their-smile' })
     mockMessageService.acceptConversationOnMatch.mockResolvedValue(c.conversation)
     const unlist = vi.spyOn(service, 'closeMatch').mockResolvedValue(undefined)
     await service.like('p1', 'p2')

@@ -174,16 +174,22 @@ describe('POST /like/:targetId', () => {
     fastify.routes['POST /like/:targetId'](makeReq({ params: { targetId } }), reply as any)
 
   it('answers with both people and whether they match, nothing more', async () => {
-    mockService.like.mockResolvedValue({ isMatch: false, isNewLike: true, from, to })
+    mockService.like.mockResolvedValue({ isMatch: false, matchId: null, isNewLike: true, from, to })
     await smile()
     expect(reply.statusCode).toBe(200)
-    expect(reply.payload).toStrictEqual({ success: true, isMatch: false, from, to })
+    expect(reply.payload).toStrictEqual({ success: true, isMatch: false, matchId: null, from, to })
   })
 
   it('skips notifications when isNewLike is false', async () => {
     const { broadcastToProfile } = await import('../../utils/wsUtils')
     const { notifierService } = await import('../../services/notifier.service')
-    mockService.like.mockResolvedValue({ isMatch: false, isNewLike: false, from, to })
+    mockService.like.mockResolvedValue({
+      isMatch: false,
+      matchId: null,
+      isNewLike: false,
+      from,
+      to,
+    })
     await smile()
     expect(reply.statusCode).toBe(200)
     expect(broadcastToProfile).not.toHaveBeenCalled()
@@ -192,7 +198,7 @@ describe('POST /like/:targetId', () => {
 
   it('broadcasts ws:new_like without a payload, which would identify the sender', async () => {
     const { broadcastToProfile } = await import('../../utils/wsUtils')
-    mockService.like.mockResolvedValue({ isMatch: false, isNewLike: true, from, to })
+    mockService.like.mockResolvedValue({ isMatch: false, matchId: null, isNewLike: true, from, to })
     await smile()
     expect(broadcastToProfile).toHaveBeenCalledExactlyOnceWith(fastify, targetId, {
       type: 'ws:new_like',
@@ -201,7 +207,7 @@ describe('POST /like/:targetId', () => {
 
   it("broadcasts ws:new_match with the sender's profile on a match", async () => {
     const { broadcastToProfile } = await import('../../utils/wsUtils')
-    mockService.like.mockResolvedValue({ isMatch: true, isNewLike: true, from, to })
+    mockService.like.mockResolvedValue({ isMatch: true, matchId: 'm1', isNewLike: true, from, to })
     await smile()
     expect(broadcastToProfile).toHaveBeenCalledExactlyOnceWith(fastify, targetId, {
       type: 'ws:new_match',
@@ -247,6 +253,7 @@ describe('POST /like/:targetId, repeated after a pass', () => {
   async function smile(from: string, to: string, { isMatch = false, isAnonymous = true } = {}) {
     mockService.like.mockResolvedValue({
       isMatch,
+      matchId: isMatch ? 'm1' : null,
       isNewLike: true,
       to: { id: to, publicName: 'Bob' },
       from: { id: from, publicName: 'Alice' },

@@ -35,7 +35,7 @@ beforeEach(() => {
 
 describe('setReaction', () => {
   it('records a first smile, unseen and without a match', async () => {
-    expect(await smile('a', 'b', false)).toEqual({ previous: 'NONE', isMatch: false })
+    expect(await smile('a', 'b', false)).toEqual({ previous: 'NONE', matchId: null })
     expect(rows).toHaveLength(1)
     expect(row('a', 'b')).toMatchObject({
       kind: 'SMILE',
@@ -50,7 +50,7 @@ describe('setReaction', () => {
     await smile('a', 'b')
     Object.assign(row('a', 'b')!, { reactedAt: EARLIER, seenAt: EARLIER, closedAt: EARLIER })
 
-    expect(await smile('a', 'b', false)).toEqual({ previous: 'SMILE', isMatch: false })
+    expect(await smile('a', 'b', false)).toEqual({ previous: 'SMILE', matchId: null })
 
     expect(row('a', 'b')).toMatchObject({
       isAnonymous: false,
@@ -64,7 +64,7 @@ describe('setReaction', () => {
     await smile('a', 'b')
     row('a', 'b')!.seenAt = EARLIER
 
-    expect(await smile('b', 'a')).toEqual({ previous: 'NONE', isMatch: true })
+    expect(await smile('b', 'a')).toEqual({ previous: 'NONE', matchId: row('a', 'b')!.id })
 
     expect(row('b', 'a')!.matchedAt).toBeInstanceOf(Date)
     expect(row('a', 'b')!.matchedAt).toEqual(row('b', 'a')!.matchedAt)
@@ -87,7 +87,7 @@ describe('setReaction', () => {
     await smile('a', 'b')
     await smile('b', 'a')
 
-    expect(await pass(x, y)).toEqual({ previous: 'SMILE', isMatch: false })
+    expect(await pass(x, y)).toEqual({ previous: 'SMILE', matchId: null })
 
     expect(row(x, y)).toMatchObject({ kind: 'PASS', matchedAt: null })
     expect(row(y, x)).toMatchObject({ kind: 'SMILE', matchedAt: null })
@@ -108,7 +108,7 @@ describe('setReaction', () => {
     Object.assign(row('a', 'b')!, sent, { seenAt: EARLIER, closedAt: EARLIER })
     await pass('a', 'b')
 
-    expect(await smile('a', 'b')).toEqual({ previous: 'PASS', isMatch: false })
+    expect(await smile('a', 'b')).toEqual({ previous: 'PASS', matchId: null })
 
     expect(rows).toHaveLength(1)
     expect(row('a', 'b')).toMatchObject({ ...sent, seenAt: null, closedAt: null })
@@ -119,7 +119,7 @@ describe('setReaction', () => {
     await smile('b', 'a')
     await pass('a', 'b')
 
-    expect((await smile('a', 'b')).isMatch).toBe(true)
+    expect((await smile('a', 'b')).matchId).toBe(row('b', 'a')!.id)
     for (const r of rows) expect(r).toMatchObject({ matchedAt: expect.any(Date), closedAt: null })
   })
 

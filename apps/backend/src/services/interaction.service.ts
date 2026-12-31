@@ -92,7 +92,7 @@ export class InteractionService {
       await lockMatchQueue(tx)
       if (!(await maySmileAt(tx, fromId, toId))) return null
 
-      const { previous, isMatch } = await setReaction(tx, fromId, toId, {
+      const { previous, matchId } = await setReaction(tx, fromId, toId, {
         kind: 'SMILE',
         isAnonymous,
       })
@@ -100,10 +100,11 @@ export class InteractionService {
       await closeEntry(tx, fromId, toId)
       if (isNewLike) await reopenAfterSmile(tx, fromId, toId)
 
-      return { isNewLike, isMatch }
+      return { isNewLike, matchId }
     })
     if (!saved) return null
-    const { isNewLike, isMatch } = saved
+    const { isNewLike, matchId } = saved
+    const isMatch = matchId !== null
 
     const { likedProfile, initiatorProfile } = await this.loadLikePair(fromId, toId)
 
@@ -118,6 +119,7 @@ export class InteractionService {
 
     return {
       isMatch,
+      matchId,
       from: mapProfileSummary(initiatorProfile),
       to: mapProfileSummary(likedProfile),
       isNewLike,

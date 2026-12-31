@@ -13,7 +13,6 @@ export function useInteractionsViewModel() {
     pass: store.passProfile,
     fetchInbox: store.fetchInbox,
     markInboxSeen: store.markInboxSeen,
-    markMatchSeen: store.markMatchSeen,
     hideInboxItem: store.hideInboxItem,
     fetchContext: store.fetchContext,
     contextFor: (profileId: MaybeRefOrGetter<string>) =>
