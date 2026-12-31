@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { closeEntry, lockMatchQueue, reopenAfterSmile } from './matchQueue.service'
 import { MessageService } from './messaging.service'
 import { ProfileMatchService, statusFlags } from './profileMatch.service'
+import { setReaction } from './reaction.service'
 import { pairEligibility, withVisibleImages } from './restrictedPhotoGrant'
 
 import { Prisma } from '@prisma/client'
@@ -30,36 +31,36 @@ async function maySmileAt(
   return ProfileMatchService.getInstance().areProfilesMutuallyCompatible(fromId, toId, tx)
 }
 
-/** Smiles on the recipient's received list: not hidden, and not returned (a match). */
-export const receivedLikesWhere = (profileId: string) =>
-  ({
-    toId: profileId,
-    hiddenByRecipientAt: null,
-    from: { likesReceived: { none: { fromId: profileId } } },
-  }) satisfies Prisma.LikedProfileWhereInput
+/** A smile still open for its recipient: neither returned nor dismissed. */
+export const openSmileWhere = {
+  kind: 'SMILE',
+  matchedAt: null,
+  closedAt: null,
+} satisfies Prisma.ReactionWhereInput
 
 /**
- * Received smiles the inbox lists, while the recipient's dating is on. Read from
- * the database: the session keeps the old value when dating is switched on another
- * device. An anonymous one stays when either of the two
+ * What the inbox lists: matches, and open smiles while the recipient's dating is
+ * on. Dating is read from the database: the session keeps the old value when it is
+ * switched on another device. An anonymous smile stays when either of the two
  * blocks the other: if it vanished, the block would tell who had sent it.
  */
-const listedSmilesWhere = (profileId: string) =>
-  ({
-    ...receivedLikesWhere(profileId),
-    to: { isDatingActive: true },
-    OR: [{ isAnonymous: true }, { from: blocklistWhereClause(profileId) }],
-  }) satisfies Prisma.LikedProfileWhereInput
-
-/** Returned smiles after which nobody has written yet, also when hidden before. */
-const listedMatchesWhere = (profileId: string) =>
-  ({
-    isNew: true,
-    from: {
-      likesReceived: { some: { fromId: profileId } },
-      ...blocklistWhereClause(profileId),
-    },
-  }) satisfies Prisma.LikedProfileWhereInput
+const inboxWhere = (profileId: string) => {
+  const notBlocked = { from: blocklistWhereClause(profileId) }
+  return {
+    toId: profileId,
+    kind: 'SMILE',
+    closedAt: null,
+    from: statusFlags,
+    OR: [
+      { matchedAt: { not: null }, ...notBlocked },
+      {
+        matchedAt: null,
+        to: { isDatingActive: true },
+        OR: [{ isAnonymous: true }, notBlocked],
+      },
+    ],
+  } satisfies Prisma.ReactionWhereInput
+}
 
 const inboxRank = (item: InboxItem) => (item.kind === 'match' ? 0 : item.profile ? 1 : 2)
 
@@ -91,27 +92,15 @@ export class InteractionService {
       await lockMatchQueue(tx)
       if (!(await maySmileAt(tx, fromId, toId))) return null
 
-      await tx.hiddenProfile.deleteMany({ where: { fromId, toId } }) // remove pass if exists
-
-      const existing = await tx.likedProfile.findUnique({
-        where: { fromId_toId: { fromId, toId } },
+      const { previous, matchId } = await setReaction(tx, fromId, toId, {
+        kind: 'SMILE',
+        isAnonymous,
       })
-
-      const returned = await tx.likedProfile.findUnique({
-        where: { fromId_toId: { fromId: toId, toId: fromId } },
-      })
-
-      await tx.likedProfile.upsert({
-        where: { fromId_toId: { fromId, toId } },
-        update: { isAnonymous },
-        create: { fromId, toId, isAnonymous },
-      })
-
-      const isNewLike = !existing
+      const isNewLike = previous !== 'SMILE'
       await closeEntry(tx, fromId, toId)
       if (isNewLike) await reopenAfterSmile(tx, fromId, toId)
 
-      return { isNewLike, matchId: returned?.id ?? null }
+      return { isNewLike, matchId }
     })
     if (!saved) return null
     const { isNewLike, matchId } = saved
@@ -125,7 +114,7 @@ export class InteractionService {
         toId
       )
       // They already talk, so the inbox has no match to list
-      if (conversation) await this.markMatchAsSeen(fromId, toId)
+      if (conversation) await this.closeMatch(fromId, toId)
     }
 
     return {
@@ -138,8 +127,8 @@ export class InteractionService {
   }
 
   async updateLike(fromId: string, toId: string, data: { isAnonymous: boolean }): Promise<void> {
-    await prisma.likedProfile.update({
-      where: { fromId_toId: { fromId, toId } },
+    await prisma.reaction.update({
+      where: { fromId_toId: { fromId, toId }, kind: 'SMILE' },
       data: { isAnonymous: data.isAnonymous },
     })
   }
@@ -174,27 +163,16 @@ export class InteractionService {
    * An anonymous smile carries no profile until it is a match.
    */
   async getInbox(profileId: string): Promise<InboxItem[]> {
-    const smiles = await prisma.likedProfile.findMany({
-      where: {
-        toId: profileId,
-        from: statusFlags, // blocks between the two are up to each kind below
-        OR: [listedSmilesWhere(profileId), listedMatchesWhere(profileId)],
-      },
-      include: {
-        from: {
-          include: {
-            ...profileImageInclude({ includeRestricted: true }),
-            likesReceived: { where: { fromId: profileId }, select: { id: true } },
-          },
-        },
-      },
+    const smiles = await prisma.reaction.findMany({
+      where: inboxWhere(profileId),
+      include: { from: { include: profileImageInclude({ includeRestricted: true }) } },
+      orderBy: { reactedAt: 'desc' },
     })
     const isEligible = await pairEligibility(smiles.map((s) => [profileId, s.fromId] as const))
 
     return smiles
-      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .map((smile): InboxItem => {
-        const isMatch = smile.from.likesReceived.length > 0
+        const isMatch = smile.matchedAt !== null
         return {
           id: smile.id,
           kind: isMatch ? 'match' : 'smile',
@@ -212,15 +190,14 @@ export class InteractionService {
 
   /**
    * Hides a received smile from the recipient's inbox. Scoped to toId so a
-   * profile can only hide smiles it received. Idempotent, so a retried request
-   * succeeds again. Returns false when the profile received no such smile.
+   * profile can only hide smiles it received. Does nothing when the smile is gone
+   * or has become a match, which the recipient's list may not show yet.
    */
-  async hideInboxItem(profileId: string, id: string): Promise<boolean> {
-    const { count } = await prisma.likedProfile.updateMany({
-      where: { id, toId: profileId },
-      data: { hiddenByRecipientAt: new Date() },
+  async hideInboxItem(profileId: string, id: string): Promise<void> {
+    await prisma.reaction.updateMany({
+      where: { id, toId: profileId, kind: 'SMILE', matchedAt: null },
+      data: { closedAt: new Date() },
     })
-    return count > 0
   }
 
   /**
@@ -229,28 +206,27 @@ export class InteractionService {
    * Scoped to toId so a profile can only mark smiles it received.
    */
   async markInboxSeen(profileId: string, ids: string[]): Promise<void> {
-    await prisma.likedProfile.updateMany({
+    await prisma.reaction.updateMany({
       where: { id: { in: ids }, toId: profileId, seenAt: null },
       data: { seenAt: new Date() },
     })
   }
 
   /**
-   * Marks any mutual likes between profileA and profileB as no longer "new",
-   * which takes the match off the inbox list.
+   * Takes a match off both inbox lists, once the two talk. Does nothing without one.
+   * Two statements, outside a transaction: holding one row while waiting for the
+   * other could deadlock with `setReaction`.
    */
-  async markMatchAsSeen(profileAId: string, profileBId: string): Promise<void> {
-    await prisma.likedProfile.updateMany({
-      where: {
-        OR: [
-          { fromId: profileAId, toId: profileBId, isNew: true },
-          { fromId: profileBId, toId: profileAId, isNew: true },
-        ],
-      },
-      data: {
-        isNew: false,
-      },
-    })
+  async closeMatch(profileAId: string, profileBId: string): Promise<void> {
+    for (const pair of [
+      { fromId: profileAId, toId: profileBId },
+      { fromId: profileBId, toId: profileAId },
+    ]) {
+      await prisma.reaction.updateMany({
+        where: { ...pair, matchedAt: { not: null }, closedAt: null },
+        data: { closedAt: new Date() },
+      })
+    }
   }
 
   /**
@@ -267,14 +243,9 @@ export class InteractionService {
       const target = await tx.profile.findUnique({ where: { id: toId }, select: { id: true } })
       if (!target) return null
 
-      const { count } = await tx.likedProfile.deleteMany({ where: { fromId, toId } })
-      await tx.hiddenProfile.upsert({
-        where: { fromId_toId: { fromId, toId } },
-        update: {},
-        create: { fromId, toId },
-      })
+      const { previous } = await setReaction(tx, fromId, toId, { kind: 'PASS' })
       await closeEntry(tx, fromId, toId)
-      return { ownLikeRemoved: count > 0 }
+      return { ownLikeRemoved: previous === 'SMILE' }
     })
   }
 }

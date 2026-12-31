@@ -201,6 +201,9 @@ model Profile {
   blockedByProfiles Profile[] @relation("BlockedProfiles")
 
   // Dating interactions
+  reactionsSent     Reaction[] @relation("ReactionsSent")
+  reactionsReceived Reaction[] @relation("ReactionsReceived")
+
   likesSent     LikedProfile[] @relation("LikesSent")
   likesReceived LikedProfile[] @relation("LikesReceived")
 
@@ -351,11 +354,52 @@ enum ConversationStatus {
   DISCARDED
 }
 
+enum ReactionKind {
+  SMILE
+  PASS
+  /// Neither: a pass that a smile from the other person undid.
+  NONE
+}
+
+/// What one profile last decided about another; one row per direction. `kind` and
+/// `matchedAt` are written only by setReaction (reaction.service.ts). Rows are
+/// kept when someone changes their mind, so nobody is emailed twice about a smile.
+model Reaction {
+  /// Handed to the recipient, who must not learn who sent an anonymous smile. So a
+  /// smile sent again after it was taken back gets a new one.
+  id          String       @id @default(cuid())
+  from        Profile      @relation("ReactionsSent", fields: [fromId], references: [id], onDelete: Cascade)
+  fromId      String
+  to          Profile      @relation("ReactionsReceived", fields: [toId], references: [id], onDelete: Cascade)
+  toId        String
+  kind        ReactionKind
+  isAnonymous Boolean      @default(true)
+  /// When `kind` last changed.
+  reactedAt   DateTime     @default(now())
+  /// Set on both rows while both people smile at each other.
+  matchedAt   DateTime?
+
+  // The recipient's side of a smile.
+  /// Last live notification about it, see smileNotification.service.ts.
+  notifiedAt  DateTime?
+  /// Set when a daily smile email included it.
+  emailedAt   DateTime?
+  /// Set when the inbox or the match pop-up showed it.
+  seenAt      DateTime?
+  /// Off the inbox list: dismissed, or the match has a conversation or has ended.
+  closedAt    DateTime?
+
+  @@unique([fromId, toId])
+  @@index([toId, kind, closedAt])
+}
+
+/// Retired: moved to Reaction by data-migrations/20270101120000_reaction.sql.
+/// Nothing reads or writes it; dropped in the release after.
 model LikedProfile {
   id                  String    @id @default(cuid())
-  from                Profile   @relation("LikesSent", fields: [fromId], references: [id])
+  from                Profile   @relation("LikesSent", fields: [fromId], references: [id], onDelete: Cascade)
   fromId              String
-  to                  Profile   @relation("LikesReceived", fields: [toId], references: [id])
+  to                  Profile   @relation("LikesReceived", fields: [toId], references: [id], onDelete: Cascade)
   toId                String
   createdAt           DateTime  @default(now())
   isNew               Boolean   @default(true)
@@ -371,11 +415,12 @@ model LikedProfile {
   @@unique([fromId, toId]) // Prevent double-like
 }
 
+/// Retired, see LikedProfile.
 model HiddenProfile {
   id        String   @id @default(cuid())
-  from      Profile  @relation("HiddenProfiles", fields: [fromId], references: [id])
+  from      Profile  @relation("HiddenProfiles", fields: [fromId], references: [id], onDelete: Cascade)
   fromId    String
-  to        Profile  @relation("HiddenBy", fields: [toId], references: [id])
+  to        Profile  @relation("HiddenBy", fields: [toId], references: [id], onDelete: Cascade)
   toId      String
   createdAt DateTime @default(now())
 

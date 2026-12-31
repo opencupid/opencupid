@@ -212,12 +212,11 @@ const messageRoutes: FastifyPluginAsync = async (fastify) => {
 
     const conversation = await messageService.getConversationSummary(convoId, senderProfileId)
 
-    // Any send-path engagement clears the new-match flag — the sender has
-    // acted on this match, so the matches list shouldn't keep advertising it
-    // as needing attention. ('blocked' already threw above, so by here every
-    // outcome is engagement.) Idempotent at the DB layer: UPDATE ... WHERE
-    // isNew=true is a no-op when already cleared.
-    await interactionService.markMatchAsSeen(senderProfileId, recipientProfileId)
+    // Any send-path engagement closes the match — the sender has acted on it,
+    // so the inbox shouldn't keep advertising it as needing attention.
+    // ('blocked' already threw above, so by here every outcome is engagement.)
+    // Does nothing when there is no match or it is already closed.
+    await interactionService.closeMatch(senderProfileId, recipientProfileId)
 
     // Run SPAM_BURST reconcile inline when the sender added a new row to their count.
     // Wrapped in try/catch so a reconcile failure can't surface to the user — their

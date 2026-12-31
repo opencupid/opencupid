@@ -188,14 +188,6 @@ export class UserService {
       if (profile) {
         const profileId = profile.id
 
-        // Delete RESTRICT FK records that won't cascade automatically
-        await tx.likedProfile.deleteMany({
-          where: { OR: [{ fromId: profileId }, { toId: profileId }] },
-        })
-        await tx.hiddenProfile.deleteMany({
-          where: { OR: [{ fromId: profileId }, { toId: profileId }] },
-        })
-
         // Archive every conversation this profile is part of so it is hidden from
         // the surviving partner's inbox. Match on the pair fields, not participant
         // rows: PENDING conversations only have the sender's participant row.
@@ -207,7 +199,7 @@ export class UserService {
           data: { status: 'ARCHIVED' },
         })
 
-        // Delete Profile — cascades: LocalizedProfileField, Image/ProfileImage,
+        // Delete Profile — cascades: LocalizedProfileField, Image/ProfileImage, Reaction,
         // ConversationParticipant (profileId FK), Message (senderId FK).
         // profileAId/profileBId/initiatorProfileId on Conversation are set to NULL (SetNull).
         await tx.profile.delete({ where: { id: profileId } })

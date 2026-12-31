@@ -11,6 +11,9 @@ const matchQueue = vi.hoisted(() => ({
 }))
 vi.mock('@/services/matchQueue.service', () => matchQueue)
 
+const { setReaction } = vi.hoisted(() => ({ setReaction: vi.fn() }))
+vi.mock('@/services/reaction.service', () => ({ setReaction }))
+
 beforeEach(async () => {
   vi.resetModules()
   vi.clearAllMocks()
@@ -45,43 +48,17 @@ describe('InteractionService.pass', () => {
     await expect(service.pass('p1', 'p1')).rejects.toThrow('Cannot pass yourself')
   })
 
-  function mockPassTransaction(removedLikes: number) {
-    const txMocks = {
-      profile: { findUnique: vi.fn().mockResolvedValue({ id: 'p2' }) },
-      likedProfile: { deleteMany: vi.fn().mockResolvedValue({ count: removedLikes }) },
-      hiddenProfile: { upsert: vi.fn() },
-    }
-    mockPrisma.$transaction.mockImplementation(async (fn: any) => fn(txMocks))
-    return txMocks
-  }
+  it.each([
+    { previous: 'SMILE', ownLikeRemoved: true },
+    { previous: 'NONE', ownLikeRemoved: false },
+    { previous: 'PASS', ownLikeRemoved: false },
+  ])('records the pass; after $previous, ownLikeRemoved is $ownLikeRemoved', async (c) => {
+    mockPrisma.profile.findUnique.mockResolvedValue({ id: 'p2' })
+    setReaction.mockResolvedValue({ previous: c.previous, matchId: null })
 
-  it('deletes only the smile sent by the person passing', async () => {
-    const txMocks = mockPassTransaction(1)
+    expect(await service.pass('p1', 'p2')).toEqual({ ownLikeRemoved: c.ownLikeRemoved })
 
-    expect(await service.pass('p1', 'p2')).toEqual({ ownLikeRemoved: true })
-
-    expect(txMocks.likedProfile.deleteMany).toHaveBeenCalledTimes(1)
-    expect(txMocks.likedProfile.deleteMany).toHaveBeenCalledWith({
-      where: { fromId: 'p1', toId: 'p2' },
-    })
-  })
-
-  it('reports no removed smile when there was none', async () => {
-    mockPassTransaction(0)
-
-    expect(await service.pass('p1', 'p2')).toEqual({ ownLikeRemoved: false })
-  })
-
-  it('records the pass', async () => {
-    const txMocks = mockPassTransaction(0)
-
-    await service.pass('p1', 'p2')
-
-    expect(txMocks.hiddenProfile.upsert).toHaveBeenCalledWith({
-      where: { fromId_toId: { fromId: 'p1', toId: 'p2' } },
-      update: {},
-      create: { fromId: 'p1', toId: 'p2' },
-    })
+    expect(setReaction).toHaveBeenCalledExactlyOnceWith(mockPrisma, 'p1', 'p2', { kind: 'PASS' })
   })
 })
 
@@ -91,8 +68,7 @@ describe('InteractionService.pass on someone who no longer exists', () => {
 
     expect(await service.pass('p1', 'p2')).toBeNull()
 
-    expect(mockPrisma.likedProfile.deleteMany).not.toHaveBeenCalled()
-    expect(mockPrisma.hiddenProfile.upsert).not.toHaveBeenCalled()
+    expect(setReaction).not.toHaveBeenCalled()
     expect(matchQueue.closeEntry).not.toHaveBeenCalled()
   })
 })
@@ -100,31 +76,33 @@ describe('InteractionService.pass on someone who no longer exists', () => {
 describe('InteractionService.pass and the match queue', () => {
   it("locks the queue first and closes only the passer's entry", async () => {
     mockPrisma.profile.findUnique.mockResolvedValue({ id: 'p2' })
-    mockPrisma.likedProfile.deleteMany.mockResolvedValue({ count: 0 })
+    setReaction.mockResolvedValue({ previous: 'NONE', matchId: null })
 
     await service.pass('p1', 'p2')
 
     expect(matchQueue.lockMatchQueue).toHaveBeenCalledExactlyOnceWith(mockPrisma)
     expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(mockPrisma.profile.findUnique)
-    expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(mockPrisma.likedProfile.deleteMany)
-    expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(mockPrisma.hiddenProfile.upsert)
+    expect(matchQueue.lockMatchQueue).toHaveBeenCalledBefore(setReaction)
     expect(matchQueue.closeEntry).toHaveBeenCalledExactlyOnceWith(mockPrisma, 'p1', 'p2')
     expect(matchQueue.reopenAfterSmile).not.toHaveBeenCalled()
   })
 })
 
-describe('InteractionService.markMatchAsSeen', () => {
-  it('updates both directions', async () => {
-    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 2 })
-    await service.markMatchAsSeen('p1', 'p2')
-    expect(mockPrisma.likedProfile.updateMany).toHaveBeenCalledWith({
-      where: {
-        OR: [
-          { fromId: 'p1', toId: 'p2', isNew: true },
-          { fromId: 'p2', toId: 'p1', isNew: true },
-        ],
-      },
-      data: { isNew: false },
-    })
+describe('InteractionService.closeMatch', () => {
+  // One statement for both rows can deadlock with a pass
+  it('closes both smiles of a match that is still open, one at a time', async () => {
+    await service.closeMatch('p1', 'p2')
+    expect(mockPrisma.reaction.updateMany.mock.calls).toEqual(
+      [
+        { fromId: 'p1', toId: 'p2' },
+        { fromId: 'p2', toId: 'p1' },
+      ].map((pair) => [
+        {
+          where: { ...pair, matchedAt: { not: null }, closedAt: null },
+          data: { closedAt: expect.any(Date) },
+        },
+      ])
+    )
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
   })
 })

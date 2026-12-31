@@ -4,6 +4,9 @@ import { z } from 'zod';
 // HIDDEN PROFILE SCHEMA
 /////////////////////////////////////////
 
+/**
+ * Retired, see LikedProfile.
+ */
 export const HiddenProfileSchema = z.object({
   id: z.cuid(),
   fromId: z.string(),

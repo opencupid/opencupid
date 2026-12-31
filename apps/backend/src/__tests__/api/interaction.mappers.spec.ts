@@ -7,8 +7,8 @@ const VIEWER_ID = 'me'
 function makeProfile(overrides: Partial<DbProfileWithContext> = {}): DbProfileWithContext {
   return {
     id: 'p1',
-    likesReceived: [],
-    likesSent: [],
+    reactionsReceived: [],
+    reactionsSent: [],
     conversationAsA: [],
     conversationAsB: [],
     blockedProfiles: [],
@@ -30,28 +30,38 @@ describe('mapInteractionContext', () => {
   const theirs = (isAnonymous: boolean) => [{ toId: 'me', isAnonymous }]
 
   it.each([
-    { name: 'no smiles', likesReceived: [], likesSent: [], stage: 'none' },
-    { name: 'my smile', likesReceived: mine, likesSent: [], stage: 'smiled' },
-    { name: 'their named smile', likesReceived: [], likesSent: theirs(false), stage: 'smiledAtMe' },
-    { name: 'their anonymous smile', likesReceived: [], likesSent: theirs(true), stage: 'none' },
-    { name: 'both smiles', likesReceived: mine, likesSent: theirs(true), stage: 'match' },
-  ])('$name gives stage $stage', ({ likesReceived, likesSent, stage }) => {
-    const profile = makeProfile({ likesReceived, likesSent } as any)
+    { name: 'no smiles', reactionsReceived: [], reactionsSent: [], stage: 'none' },
+    { name: 'my smile', reactionsReceived: mine, reactionsSent: [], stage: 'smiled' },
+    {
+      name: 'their named smile',
+      reactionsReceived: [],
+      reactionsSent: theirs(false),
+      stage: 'smiledAtMe',
+    },
+    {
+      name: 'their anonymous smile',
+      reactionsReceived: [],
+      reactionsSent: theirs(true),
+      stage: 'none',
+    },
+    { name: 'both smiles', reactionsReceived: mine, reactionsSent: theirs(true), stage: 'match' },
+  ])('$name gives stage $stage', ({ reactionsReceived, reactionsSent, stage }) => {
+    const profile = makeProfile({ reactionsReceived, reactionsSent } as any)
     expect(mapInteractionContext(profile, true, VIEWER_ID).stage).toBe(stage)
     expect(mapInteractionContext(profile, false, VIEWER_ID).stage).toBeNull()
   })
 
   // The viewer must not learn that an anonymous smile is waiting for an answer.
   it('answers an anonymous smile exactly like no smile', () => {
-    const context = (likesSent: unknown[]) =>
-      mapInteractionContext(makeProfile({ likesSent } as any), true, VIEWER_ID)
+    const context = (reactionsSent: unknown[]) =>
+      mapInteractionContext(makeProfile({ reactionsSent } as any), true, VIEWER_ID)
     expect(context(theirs(true))).toEqual(context([]))
   })
 
   it.each([true, false])(
     "tells whether the viewer's own smile is anonymous (%s)",
     (isAnonymous) => {
-      const profile = makeProfile({ likesReceived: [{ fromId: 'me', isAnonymous }] } as any)
+      const profile = makeProfile({ reactionsReceived: [{ fromId: 'me', isAnonymous }] } as any)
       expect(mapInteractionContext(profile, true, VIEWER_ID).isAnonymous).toBe(isAnonymous)
     }
   )

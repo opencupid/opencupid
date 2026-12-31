@@ -85,7 +85,7 @@ vi.mock('@fastify/multipart', () => ({ default: vi.fn() }))
 
 vi.mock('../../services/interaction.service', () => ({
   InteractionService: {
-    getInstance: () => ({ markMatchAsSeen: vi.fn().mockResolvedValue(undefined) }),
+    getInstance: () => ({ closeMatch: vi.fn().mockResolvedValue(undefined) }),
   },
 }))
 

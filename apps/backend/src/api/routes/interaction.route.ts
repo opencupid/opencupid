@@ -120,7 +120,8 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
   /**
    * PATCH /inbox/:id/hide
    * Hides a received smile from the current profile's inbox. The sender is not
-   * notified and their smile stays in place.
+   * notified and their smile stays in place. Succeeds also when the smile is gone or
+   * has become a match: the client's list is out of date, and it refetches on success.
    * @param {string} id - The inbox item's id (CUID)
    * @returns {{ success: boolean }}
    */
@@ -134,8 +135,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       const { id } = z.object({ id: z.string().cuid() }).parse(req.params)
 
       try {
-        const hidden = await service.hideInboxItem(req.session.profileId, id)
-        if (!hidden) return sendError(reply, 404, 'Like not found')
+        await service.hideInboxItem(req.session.profileId, id)
         return reply.code(200).send({ success: true })
       } catch (err) {
         fastify.log.error(err)
@@ -185,7 +185,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
               name: likeResult.from.publicName,
               path: '/inbox',
             })
-          } else if (await claimSmileNotification(fastify.redis, myId, targetId)) {
+          } else if (await claimSmileNotification(myId, targetId)) {
             // No payload: it would identify an anonymous sender
             broadcastToProfile(fastify, targetId, { type: 'ws:new_like' })
           } else {

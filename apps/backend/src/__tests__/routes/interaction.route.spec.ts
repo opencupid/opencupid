@@ -5,11 +5,12 @@ import { MockFastify, MockReply } from '../../test-utils/fastify'
 let fastify: MockFastify
 let reply: MockReply
 let mockService: any
-let redisSet: any
 let mockProfileService: any
 let mockProfileMatchService: any
 let mockMapInteractionContext: (...args: unknown[]) => unknown
 
+const { claimSmileNotification } = vi.hoisted(() => ({ claimSmileNotification: vi.fn() }))
+vi.mock('../../services/smileNotification.service', () => ({ claimSmileNotification }))
 vi.mock('../../services/interaction.service', () => ({
   InteractionService: { getInstance: () => mockService },
 }))
@@ -64,12 +65,13 @@ beforeEach(async () => {
     areProfilesMutuallyCompatible: vi.fn().mockResolvedValue(false),
   }
   mockMapInteractionContext = vi.fn().mockReturnValue({ stub: 'context' })
-  // Redis SET NX over a plain map; expiry is not simulated.
-  const keys = new Map<string, string>()
-  redisSet = vi.fn(async (key: string, value: string) =>
-    keys.has(key) ? null : (keys.set(key, value), 'OK')
-  )
-  fastify.redis = { set: redisSet }
+  // One claim per sender and recipient; expiry is not simulated.
+  const claims = new Set<string>()
+  claimSmileNotification.mockImplementation(async (fromId: string, toId: string) => {
+    const isFirst = !claims.has(`${fromId}:${toId}`)
+    claims.add(`${fromId}:${toId}`)
+    return isFirst
+  })
   await interactionRoutes(fastify as any, {})
 })
 
@@ -147,14 +149,11 @@ describe('PATCH /inbox/:id/hide', () => {
   const hide = () =>
     fastify.routes['PATCH /inbox/:id/hide'](makeReq({ params: { id } }), reply as any)
 
-  it.each([
-    { found: true, status: 200 },
-    { found: false, status: 404 },
-  ])('answers $status when the smile was found: $found', async ({ found, status }) => {
-    mockService.hideInboxItem.mockResolvedValue(found)
+  it('succeeds also when there was nothing to hide, so that the client refetches', async () => {
+    mockService.hideInboxItem.mockResolvedValue(undefined)
     await hide()
     expect(mockService.hideInboxItem).toHaveBeenCalledWith('p1', id)
-    expect(reply.statusCode).toBe(status)
+    expect(reply.statusCode).toBe(200)
   })
 
   it('returns 500 when the service throws', async () => {
@@ -238,7 +237,7 @@ describe('POST /like/:targetId, refused', () => {
     expect(reply.payload).toEqual({ success: false, message: 'Profile not found' })
     expect(broadcastToProfile).not.toHaveBeenCalled()
     expect(notifierService.notifyProfile).not.toHaveBeenCalled()
-    expect(redisSet).not.toHaveBeenCalled()
+    expect(claimSmileNotification).not.toHaveBeenCalled()
   })
 })
 

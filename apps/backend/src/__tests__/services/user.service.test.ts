@@ -6,8 +6,6 @@ const { mockTx, mockPrisma, mockUnlink, mockRm } = vi.hoisted(() => {
       findUnique: vi.fn(),
       delete: vi.fn(),
     },
-    likedProfile: { deleteMany: vi.fn() },
-    hiddenProfile: { deleteMany: vi.fn() },
     conversation: { updateMany: vi.fn() },
     user: { delete: vi.fn() },
   }
@@ -57,12 +55,6 @@ describe('UserService.deleteAccount', () => {
 
     await service.deleteAccount(userId)
 
-    expect(mockTx.likedProfile.deleteMany).toHaveBeenCalledWith({
-      where: { OR: [{ fromId: profileId }, { toId: profileId }] },
-    })
-    expect(mockTx.hiddenProfile.deleteMany).toHaveBeenCalledWith({
-      where: { OR: [{ fromId: profileId }, { toId: profileId }] },
-    })
     expect(mockTx.conversation.updateMany).toHaveBeenCalledWith({
       where: { OR: [{ profileAId: profileId }, { profileBId: profileId }] },
       data: { status: 'ARCHIVED' },
@@ -78,7 +70,7 @@ describe('UserService.deleteAccount', () => {
 
     await service.deleteAccount(userId)
 
-    expect(mockTx.likedProfile.deleteMany).not.toHaveBeenCalled()
+    expect(mockTx.conversation.updateMany).not.toHaveBeenCalled()
     expect(mockTx.profile.delete).not.toHaveBeenCalled()
     expect(mockTx.user.delete).toHaveBeenCalledWith({ where: { id: userId } })
   })

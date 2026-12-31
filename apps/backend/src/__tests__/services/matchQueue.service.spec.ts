@@ -35,8 +35,7 @@ type Row = Record<string, any>
 const EARLIER = new Date('2026-12-01T00:00:00Z')
 
 let profiles: Row[]
-let likes: Row[]
-let passes: Row[]
+let reactions: Row[]
 let conversations: Row[]
 let entries: Row[]
 
@@ -76,6 +75,18 @@ function block(blocker: Row, blocked: Row) {
   blocked.blockedByProfiles.push({ id: blocker.id })
 }
 
+const smile = (fromId: string, toId: string, isAnonymous = true): Row => ({
+  id: `${fromId}>${toId}`,
+  fromId,
+  toId,
+  kind: 'SMILE',
+  isAnonymous,
+  matchedAt: null,
+})
+const pass = (fromId: string, toId: string): Row => ({ ...smile(fromId, toId), kind: 'PASS' })
+const pairsOf = (kind: string) =>
+  reactions.filter((r) => r.kind === kind).map((r) => `${r.fromId}>${r.toId}`)
+
 const entry = (viewerId: string, candidateId: string) =>
   entries.find((e) => e.viewerId === viewerId && e.candidateId === candidateId)
 
@@ -101,8 +112,7 @@ const writes = () => [
 
 beforeEach(() => {
   profiles = []
-  likes = []
-  passes = []
+  reactions = []
   conversations = []
   entries = []
 
@@ -120,8 +130,7 @@ beforeEach(() => {
   prisma.profile.findFirst.mockImplementation(
     async (args: Row) => (await find(withQueue)(args))[0] ?? null
   )
-  prisma.likedProfile.findMany.mockImplementation(find(() => likes))
-  prisma.hiddenProfile.findMany.mockImplementation(find(() => passes))
+  prisma.reaction.findMany.mockImplementation(find(() => reactions))
   prisma.conversation.findMany.mockImplementation(find(() => conversations))
   prisma.matchQueueEntry.findMany.mockImplementation(find(() => entries))
   prisma.matchQueueEntry.createMany.mockImplementation(async ({ data }: Row) => {
@@ -145,32 +154,16 @@ beforeEach(() => {
   prisma.profile.findUniqueOrThrow.mockImplementation(first(withQueue))
   prisma.conversation.findFirst.mockImplementation(first(() => conversations))
   prisma.matchQueueEntry.findFirst.mockImplementation(first(() => entries))
-  const pairTable = (rows: () => Row[]) => {
-    const at = ({ fromId, toId }: Row) =>
-      rows().find((r) => r.fromId === fromId && r.toId === toId) ?? null
-    return {
-      findUnique: async ({ where }: Row) => at(where.fromId_toId),
-      upsert: async ({ where, update, create }: Row) => {
-        const row = at(where.fromId_toId)
-        if (row) return Object.assign(row, update)
-        const created = { createdAt: new Date(), ...create }
-        rows().push(created)
-        return created
-      },
-      deleteMany: async ({ where }: Row) => {
-        const gone = rows().filter((r) => matches(r, where))
-        gone.forEach((r) => rows().splice(rows().indexOf(r), 1))
-        return { count: gone.length }
-      },
-    }
-  }
-  const likeTable = pairTable(() => likes)
-  prisma.likedProfile.findUnique.mockImplementation(likeTable.findUnique)
-  prisma.likedProfile.upsert.mockImplementation(likeTable.upsert)
-  prisma.likedProfile.deleteMany.mockImplementation(likeTable.deleteMany)
-  const passTable = pairTable(() => passes)
-  prisma.hiddenProfile.upsert.mockImplementation(passTable.upsert)
-  prisma.hiddenProfile.deleteMany.mockImplementation(passTable.deleteMany)
+  prisma.reaction.findFirst.mockImplementation(first(() => reactions))
+  prisma.reaction.update.mockImplementation(async ({ where, data }: Row) =>
+    Object.assign(reactions.find((r) => r.id === where.id)!, data)
+  )
+  prisma.reaction.upsert.mockImplementation(async ({ where, update, create }: Row) => {
+    const { fromId, toId } = where.fromId_toId
+    const row = reactions.find((r) => r.fromId === fromId && r.toId === toId)
+    if (row) Object.assign(row, update)
+    else reactions.push({ ...smile(fromId, toId), ...create })
+  })
   holder.prisma = prisma
 })
 
@@ -253,8 +246,9 @@ describe('syncProfile', () => {
   it('starts entries closed for smiled-at, passed and messaged pairs', async () => {
     addProfile('f1')
     for (const id of ['mLiked', 'mPassed', 'mStarted', 'mReceived', 'mLikedMe']) addProfile(id)
-    likes.push({ fromId: 'f1', toId: 'mLiked' }, { fromId: 'mLikedMe', toId: 'f1' })
-    passes.push({ fromId: 'f1', toId: 'mPassed' })
+    reactions.push(smile('f1', 'mLiked'), smile('mLikedMe', 'f1'), pass('f1', 'mPassed'))
+    addProfile('mUndone')
+    reactions.push({ ...pass('f1', 'mUndone'), kind: 'NONE' })
     conversations.push(
       { profileAId: 'f1', profileBId: 'mStarted', status: 'DISCARDED' },
       { profileAId: 'mReceived', profileBId: 'f1', status: 'PENDING' },
@@ -270,6 +264,7 @@ describe('syncProfile', () => {
     expect(isClosed('mLiked', 'f1')).toBe(false)
     expect(isClosed('f1', 'mPassed')).toBe(true)
     expect(isClosed('mPassed', 'f1')).toBe(false)
+    expect(isClosed('f1', 'mUndone')).toBe(false)
     expect(isClosed('f1', 'mLikedMe')).toBe(false)
     expect(isClosed('mLikedMe', 'f1')).toBe(true)
     // A conversation closes both.
@@ -286,7 +281,7 @@ describe('syncProfile', () => {
     await syncProfile('f1')
     entry('f1', 'm2')!.closedAt = EARLIER
 
-    likes.push({ fromId: 'f1', toId: 'm1' })
+    reactions.push(smile('f1', 'm1'))
     await syncProfile('f1')
 
     expect(entry('f1', 'm1')!.closedAt).toBeInstanceOf(Date)
@@ -298,7 +293,7 @@ describe('syncProfile', () => {
     addProfile('f1')
     addProfile('m1')
     await syncProfile('f1')
-    likes.push({ fromId: 'f1', toId: 'm1' })
+    reactions.push(smile('f1', 'm1'))
     holder.prisma.conversation.findMany.mockImplementationOnce(async () => {
       entry('f1', 'm1')!.closedAt = EARLIER
       return []
@@ -357,7 +352,7 @@ describe('syncProfile', () => {
     addProfile('f1')
     addProfile('m1')
     addProfile('m2', { isHiddenFromResults: true })
-    likes.push({ fromId: 'f1', toId: 'm1' })
+    reactions.push(smile('f1', 'm1'))
     await syncProfile('f1')
     const before = structuredClone(entries)
     const writesBefore = writes().length
@@ -465,7 +460,7 @@ describe('coming back after a pass', () => {
     await interactions.like(ALICE, BOB)
     expect(entry(BOB, ALICE)).toMatchObject({ closedAt: null, shownAt: null, isEligible: true })
     expect(entry(BOB, ALICE)!.reopenedAt).toBeInstanceOf(Date)
-    expect(passes).toEqual([])
+    expect(pairsOf('PASS')).toEqual([])
 
     // The sync agrees that she is back.
     await syncProfile(BOB)
@@ -475,7 +470,7 @@ describe('coming back after a pass', () => {
     await interactions.pass(ALICE, BOB)
     await interactions.like(ALICE, BOB)
     expect(entry(BOB, ALICE)!.closedAt).toBeInstanceOf(Date)
-    expect(passes).toMatchObject([{ fromId: BOB, toId: ALICE }])
+    expect(pairsOf('PASS')).toEqual([`${BOB}>${ALICE}`])
   })
 
   it('returns for a smile sent again soon after one she took back', async () => {
@@ -497,7 +492,7 @@ describe('coming back after a pass', () => {
 
     expect(entry(BOB, ALICE)).toMatchObject({ reopenedAt: null, shownAt: EARLIER })
     expect(entry(BOB, ALICE)!.closedAt).toBeInstanceOf(Date)
-    expect(passes).toMatchObject([{ fromId: BOB, toId: ALICE }])
+    expect(pairsOf('PASS')).toEqual([`${BOB}>${ALICE}`])
   })
 
   it.each([
@@ -511,7 +506,7 @@ describe('coming back after a pass', () => {
 
     expect(entry(BOB, ALICE)!.reopenedAt).toBeNull()
     expect(entry(BOB, ALICE)!.closedAt).toBeInstanceOf(Date)
-    expect(passes).toMatchObject([{ fromId: BOB, toId: ALICE }])
+    expect(pairsOf('PASS')).toEqual([`${BOB}>${ALICE}`])
   })
 
   it('after both passed, returns only the smiler, whose own pass is replaced', async () => {
@@ -523,8 +518,8 @@ describe('coming back after a pass', () => {
     expect(entry(BOB, ALICE)!.closedAt).toBeNull()
     expect(entry(ALICE, BOB)!.closedAt).toBeInstanceOf(Date)
     expect(entry(ALICE, BOB)!.reopenedAt).toBeNull()
-    expect(passes).toEqual([])
-    expect(likes).toMatchObject([{ fromId: ALICE, toId: BOB }])
+    expect(pairsOf('PASS')).toEqual([])
+    expect(pairsOf('SMILE')).toEqual([`${ALICE}>${BOB}`])
   })
 
   it('uses up the single return when the smile comes while the pair is ineligible', async () => {
@@ -535,7 +530,7 @@ describe('coming back after a pass', () => {
 
     expect(entry(BOB, ALICE)).toMatchObject({ isEligible: false, closedAt: null })
     expect(entry(BOB, ALICE)!.reopenedAt).toBeInstanceOf(Date)
-    expect(passes).toEqual([])
+    expect(pairsOf('PASS')).toEqual([])
   })
 
   it('reopenAfterSmile reports whether it reopened, and needs a pass and an entry', async () => {
@@ -546,9 +541,9 @@ describe('coming back after a pass', () => {
     expect(await reopenAfterSmile(holder.prisma, ALICE, BOB)).toBe(true)
 
     entries = []
-    passes.push({ fromId: BOB, toId: ALICE })
+    reactions = [pass(BOB, ALICE)]
     expect(await reopenAfterSmile(holder.prisma, ALICE, BOB)).toBe(false)
-    expect(passes).toHaveLength(1)
+    expect(pairsOf('PASS')).toHaveLength(1)
   })
 })
 
@@ -567,11 +562,11 @@ describe('smiles that are refused', () => {
 
   /** Bob smiles at Alice; nothing may change. */
   async function expectRefused() {
-    const before = structuredClone({ likes, passes, entries })
+    const before = structuredClone({ reactions, entries })
 
     expect(await interactions.like(BOB, ALICE)).toBeNull()
 
-    expect({ likes, passes, entries }).toEqual(before)
+    expect({ reactions, entries }).toEqual(before)
   }
 
   it.each([
@@ -588,8 +583,7 @@ describe('smiles that are refused', () => {
   })
 
   it('also after an earlier smile and pass, which stay as they are', async () => {
-    likes.push({ fromId: ALICE, toId: BOB, isAnonymous: true })
-    passes.push({ fromId: BOB, toId: ALICE }, { fromId: ALICE, toId: BOB })
+    reactions.push(smile(ALICE, BOB), pass(BOB, ALICE))
     block(alice, bob)
 
     await expectRefused()
@@ -617,13 +611,13 @@ describe('smiles that are refused', () => {
   it.each([
     ['the target is hidden from results', () => (alice.isHiddenFromResults = true)],
     ['the target profile is not active', () => (alice.isActive = false)],
-    ['the smiler passed on them before', () => passes.push({ fromId: BOB, toId: ALICE })],
+    ['the smiler passed on them before', () => reactions.push(pass(BOB, ALICE))],
     ['they have a conversation', () => conversations.push({ profileAId: ALICE, profileBId: BOB })],
   ])('but not when %s, as the profile page offers it', async (_, change) => {
     change()
 
     expect(await interactions.like(BOB, ALICE)).toMatchObject({ isNewLike: true })
-    expect(likes).toMatchObject([{ fromId: BOB, toId: ALICE }])
+    expect(pairsOf('SMILE')).toEqual([`${BOB}>${ALICE}`])
   })
 
   it('nor when the smile was sent before, so that a retry succeeds', async () => {

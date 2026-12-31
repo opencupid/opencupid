@@ -228,7 +228,7 @@ describe.each([
   const row = (isModerated: boolean) =>
     ({
       ...baseRow,
-      postedBy: { ...baseRow.postedBy, conversationParticipants: [], likesReceived: [] },
+      postedBy: { ...baseRow.postedBy, conversationParticipants: [], reactionsReceived: [] },
       kind,
       ...kindContent,
       isModerated,

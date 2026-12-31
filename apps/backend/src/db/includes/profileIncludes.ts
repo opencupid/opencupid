@@ -127,16 +127,16 @@ export const conversationContextInclude = (myProfileId: string) => {
  * WHERE clauses filter them relative to the **viewer** (myProfileId). This
  * flips the apparent direction:
  *
- *   likesReceived  →  likes the target *received* FROM myProfileId  →  "did I like them?"
- *   likesSent      →  likes the target *sent* TO myProfileId        →  "did they like me?"
+ *   reactionsReceived  →  smile the target *received* FROM myProfileId  →  "did I like them?"
+ *   reactionsSent      →  smile the target *sent* TO myProfileId        →  "did they like me?"
  */
 export const interactionContextInclude = (myProfileId: string) => {
   return {
-    likesReceived: {
-      where: { fromId: myProfileId }, // likes FROM me → target  ("did I like them?")
+    reactionsReceived: {
+      where: { fromId: myProfileId, kind: 'SMILE' }, // likes FROM me → target  ("did I like them?")
     },
-    likesSent: {
-      where: { toId: myProfileId }, // likes FROM target → me  ("did they like me?")
+    reactionsSent: {
+      where: { toId: myProfileId, kind: 'SMILE' }, // likes FROM target → me  ("did they like me?")
     },
-  }
+  } satisfies Prisma.ProfileInclude
 }

@@ -97,7 +97,7 @@ function offer(name: string, degrees: number, overrides: Row = {}) {
 }
 
 const smile = (fromId: string, isAnonymous: boolean) =>
-  likes.push({ fromId, toId: VIEWER, isAnonymous })
+  likes.push({ fromId, toId: VIEWER, kind: 'SMILE', isAnonymous })
 
 /** Equality, `in` and related rows, all that these queries filter by. */
 const matches = (row: Row, where: Row): boolean =>
@@ -140,7 +140,7 @@ beforeEach(() => {
   prisma.matchQueueEntry.updateMany.mockImplementation(async ({ where, data }: Row) => {
     entries.filter((e) => matches(e, where)).forEach((e) => Object.assign(e, data))
   })
-  prisma.likedProfile.findMany.mockImplementation(async ({ where }: Row) =>
+  prisma.reaction.findMany.mockImplementation(async ({ where }: Row) =>
     likes.filter((l) => matches(l, where))
   )
   holder.prisma = prisma

@@ -1,11 +1,18 @@
+import type { Prisma } from '@prisma/client'
 import { blocklistWhereClause } from '@/db/includes/blocklistWhereClause'
 import { logger } from '@/lib/logger'
 import { prisma } from '@/lib/prisma'
 import { emailPreferencesSelect } from './emailPreference.service'
-import { receivedLikesWhere } from './interaction.service'
+import { openSmileWhere } from './interaction.service'
 import { issueLoginLink } from './loginLink'
 import { notifierService } from './notifier.service'
 import { statusFlags } from './profileMatch.service'
+
+const newSmileWhere = {
+  ...openSmileWhere,
+  emailedAt: null,
+  seenAt: null,
+} satisfies Prisma.ReactionWhereInput
 
 /** People with an unseen smile no email has included yet, and no smile email today (UTC). */
 function findCandidates(today: Date) {
@@ -20,8 +27,8 @@ function findCandidates(today: Date) {
             emailPreferences: { some: { scope: 'notifications', granted: true } },
           },
         },
-        { likesReceived: { some: { emailedAt: null, seenAt: null, hiddenByRecipientAt: null } } },
-        { likesReceived: { none: { emailedAt: { gte: today } } } },
+        { reactionsReceived: { some: newSmileWhere } },
+        { reactionsReceived: { none: { emailedAt: { gte: today } } } },
       ],
     },
     include: {
@@ -34,14 +41,12 @@ type Candidate = Awaited<ReturnType<typeof findCandidates>>[number]
 
 /** Received smiles that no email has included and the recipient has not seen in the inbox. */
 function findNewSmiles({ id }: Candidate) {
-  const received = receivedLikesWhere(id)
-  return prisma.likedProfile.findMany({
+  return prisma.reaction.findMany({
     where: {
-      ...received,
-      emailedAt: null,
-      seenAt: null,
+      ...newSmileWhere,
+      toId: id,
       // The sender may have been blocked or deactivated since smiling.
-      from: { ...received.from, ...statusFlags, ...blocklistWhereClause(id) },
+      from: { ...statusFlags, ...blocklistWhereClause(id) },
     },
     select: {
       id: true,
@@ -105,7 +110,7 @@ async function sendDigest(candidate: Candidate, runDate: string, now: Date): Pro
     { path, count: smiles.length, ...(name ? { name } : {}) },
     { dedupSuffix: runDate }
   )
-  await prisma.likedProfile.updateMany({
+  await prisma.reaction.updateMany({
     where: { id: { in: smiles.map((s) => s.id) } },
     data: { emailedAt: now },
   })
