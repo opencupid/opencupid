@@ -9,8 +9,6 @@ export * from './MessageImageSchema';
 export * from './ConversationSchema';
 export * from './ConversationParticipantSchema';
 export * from './ReactionSchema';
-export * from './LikedProfileSchema';
-export * from './HiddenProfileSchema';
 export * from './MatchQueueEntrySchema';
 export * from './MessageSchema';
 export * from './MessageAttachmentSchema';

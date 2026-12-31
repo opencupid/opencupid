@@ -204,12 +204,6 @@ model Profile {
   reactionsSent     Reaction[] @relation("ReactionsSent")
   reactionsReceived Reaction[] @relation("ReactionsReceived")
 
-  likesSent     LikedProfile[] @relation("LikesSent")
-  likesReceived LikedProfile[] @relation("LikesReceived")
-
-  hiddenProfiles HiddenProfile[] @relation("HiddenProfiles")
-  hiddenBy       HiddenProfile[] @relation("HiddenBy")
-
   // Posts
   userContent UserContent[]
 
@@ -391,40 +385,6 @@ model Reaction {
 
   @@unique([fromId, toId])
   @@index([toId, kind, closedAt])
-}
-
-/// Retired: moved to Reaction by data-migrations/20270101120000_reaction.sql.
-/// Nothing reads or writes it; dropped in the release after.
-model LikedProfile {
-  id                  String    @id @default(cuid())
-  from                Profile   @relation("LikesSent", fields: [fromId], references: [id], onDelete: Cascade)
-  fromId              String
-  to                  Profile   @relation("LikesReceived", fields: [toId], references: [id], onDelete: Cascade)
-  toId                String
-  createdAt           DateTime  @default(now())
-  isNew               Boolean   @default(true)
-  isAnonymous         Boolean   @default(true)
-  // Set when the recipient dismisses the like from their received-likes list.
-  // Recipient-side only: the sender's like and any later match are unaffected.
-  hiddenByRecipientAt DateTime?
-  // Set when a daily smile email to the recipient included the like.
-  emailedAt           DateTime?
-  // Set when the recipient opened the inbox after receiving the like.
-  seenAt              DateTime?
-
-  @@unique([fromId, toId]) // Prevent double-like
-}
-
-/// Retired, see LikedProfile.
-model HiddenProfile {
-  id        String   @id @default(cuid())
-  from      Profile  @relation("HiddenProfiles", fields: [fromId], references: [id], onDelete: Cascade)
-  fromId    String
-  to        Profile  @relation("HiddenBy", fields: [toId], references: [id], onDelete: Cascade)
-  toId      String
-  createdAt DateTime @default(now())
-
-  @@unique([fromId, toId])
 }
 
 /// One row per viewer and candidate, written only by matchQueue.service.ts.
