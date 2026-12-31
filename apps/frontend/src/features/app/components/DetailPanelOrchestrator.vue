@@ -4,6 +4,7 @@ import { faCaretLeft } from '@fortawesome/free-solid-svg-icons'
 import { useDetailPanel } from '@/features/app/composables/useDetailPanel'
 import PanelContentWrapper from './PanelContentWrapper.vue'
 import BottomSheet from './BottomSheet.vue'
+import { focusPanel } from '@/lib/focusPanel'
 import { isMdUp } from '@/lib/responsive'
 
 defineOptions({ name: 'DetailPanelOrchestrator' })
@@ -20,6 +21,7 @@ const { isOpen, currentComponent, currentProps, close, notifyHidden } = useDetai
     :focus="false"
     class="detail-panel shadow-lg"
     body-class="p-0 overflow-hidden"
+    @shown="focusPanel"
     @hidden="notifyHidden"
   >
     <div>

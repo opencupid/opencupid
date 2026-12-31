@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { useSwipe } from '@vueuse/core'
+import { focusPanel } from '@/lib/focusPanel'
 
 const model = defineModel<boolean>({ default: false })
 const emit = defineEmits<{ hidden: [] }>()
@@ -126,6 +127,7 @@ function onHidden() {
     body-class="p-0 d-flex flex-column overflow-hidden"
     header-class="p-0"
     @show="onShow"
+    @shown="focusPanel"
     @hidden="onHidden"
     :focus="false"
   >

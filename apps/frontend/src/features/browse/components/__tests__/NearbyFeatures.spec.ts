@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, it, expect, vi, afterAll } from 'vitest'
 import { nextTick } from 'vue'
 import type { UserContentMetadata } from '@zod/userContent/userContent.dto'
+import { pressEscape, stubOffcanvasLayout } from '@/tests/offcanvas'
 
 vi.mock('@/assets/icons/arrows/chevrons-up.svg', () => ({
   default: { template: '<svg class="icon-expand" />' },
@@ -85,6 +86,29 @@ function makeItem(
 }
 
 describe('NearbyFeatures', () => {
+  it('stays visible when Escape is pressed with the focus in the strip', async () => {
+    stubOffcanvasLayout()
+    // The real BOffcanvas, which hides itself on Escape by default.
+    const wrapper = mount(NearbyFeatures, {
+      props: { items: [makeItem('p1', 'post', 'hello')] },
+      attachTo: document.body,
+      global: { stubs: { transition: false } },
+    })
+    const strip = await vi.waitFor(() => {
+      const el = document.querySelector<HTMLElement>('.nearby-features-panel.show')
+      expect(el).not.toBeNull()
+      return el!
+    })
+    strip.focus()
+    pressEscape()
+    // BOffcanvas hides from a zero-delay timer, then re-renders.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(strip.style.display).not.toBe('none')
+    expect(strip.classList).toContain('show')
+    wrapper.unmount()
+    vi.restoreAllMocks()
+  })
+
   it('renders the right teaser component for each kind', () => {
     const items = [
       makeItem('p1', 'post', 'post body'),

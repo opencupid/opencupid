@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { useAppShellState } from '@/features/app/composables/useAppShellState'
+import { focusPanel } from '@/lib/focusPanel'
 
 import ProfilePanel from '@/features/myprofile/components/ProfilePanel.vue'
 import InboxPanel from '@/features/messaging/components/InboxPanel.vue'
@@ -68,6 +69,7 @@ function onHidden() {
     class="owner-drawer h-100 overflow-hidden"
     body-class="p-0 position-relative overflow-hidden d-flex flex-column"
     aria-labelledby="ownerDrawerLabel"
+    @shown="focusPanel"
     @hidden="onHidden"
     :focus="false"
   >
