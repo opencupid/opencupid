@@ -48,7 +48,7 @@ beforeEach(async () => {
 })
 
 const mine = { fromId: 'p1', toId: 'p2' }
-const theirs = { fromId: 'p2', toId: 'p1' }
+const theirs = { id: 'their-smile', fromId: 'p2', toId: 'p1' }
 
 /** p1 smiles at p2. `existing` is p1's earlier smile, `returned` the one p2 sent. */
 function mockLikeTransaction(existing: object | null, returned: object | null = null) {
@@ -89,10 +89,16 @@ describe('InteractionService.like', () => {
     expect(mockMessageService.acceptConversationOnMatch).not.toHaveBeenCalled()
   })
 
+  it('has no match id without a match', async () => {
+    mockLikeTransaction(null)
+    expect(await service.like('p1', 'p2')).toMatchObject({ isMatch: false, matchId: null })
+  })
+
   // Only the client knows whether the match pop-up was shown
   it('leaves a returned smile unseen', async () => {
     const tx = mockLikeTransaction(null, theirs)
-    expect((await service.like('p1', 'p2')).isMatch).toBe(true)
+    // The match's id in p1's inbox, for reporting it as seen
+    expect(await service.like('p1', 'p2')).toMatchObject({ isMatch: true, matchId: 'their-smile' })
     expect(tx.likedProfile.updateMany).not.toHaveBeenCalled()
   })
 

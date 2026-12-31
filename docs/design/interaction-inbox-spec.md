@@ -72,15 +72,15 @@ Photos keep following the pair's eligibility (`withVisibleImages`).
 
 ### Other endpoints
 
-| Endpoint                                              | Change                                                                     |
-| ----------------------------------------------------- | -------------------------------------------------------------------------- |
-| `POST /interactions/inbox/seen` `{ ids }`             | New. Sets `seenAt` where it is null, only on smiles the viewer received    |
-| `PATCH /interactions/inbox/:id/hide`                  | Replaces `/received/:likeId/hide`, same behaviour                          |
-| `POST /interactions/like/:targetId`                   | Returns `{ isMatch, from, to }`, with `from` and `to` as profile summaries |
-| `PATCH /interactions/like/:targetId`                  | Returns only `success`                                                     |
-| `GET /interactions/context/:targetId`                 | Returns `stage`, see below                                                 |
-| `GET /interactions`, `/received`, `/sent`, `/matches` | Removed                                                                    |
-| `POST /interactions/received/seen`, `/matches/seen`   | Removed                                                                    |
+| Endpoint                                              | Change                                                                  |
+| ----------------------------------------------------- | ----------------------------------------------------------------------- |
+| `POST /interactions/inbox/seen` `{ ids }`             | New. Sets `seenAt` where it is null, only on smiles the viewer received |
+| `PATCH /interactions/inbox/:id/hide`                  | Replaces `/received/:likeId/hide`, same behaviour                       |
+| `POST /interactions/like/:targetId`                   | Returns `{ isMatch, matchId, from, to }`; both people as summaries      |
+| `PATCH /interactions/like/:targetId`                  | Returns only `success`                                                  |
+| `GET /interactions/context/:targetId`                 | Returns `stage`, see below                                              |
+| `GET /interactions`, `/received`, `/sent`, `/matches` | Removed                                                                 |
+| `POST /interactions/received/seen`, `/matches/seen`   | Removed                                                                 |
 
 The `ws:new_match` payload shrinks to `{ profile }`. `ws:new_like` and
 `ws:update_like` keep having no payload.
@@ -108,7 +108,8 @@ existing lock. For a new match:
 
 1. The smile the viewer just returned stays as it is. The client reports the match
    as seen when it shows the pop-up, so a match whose pop-up never appeared still
-   lights the dot.
+   lights the dot. It uses the `matchId` from the answer (null without a match),
+   because its own list may not have the match yet.
 2. If the two already have a conversation that isn't discarded, `isNew` is
    cleared on both smiles. The match toast and email still go out, but the match
    isn't listed.

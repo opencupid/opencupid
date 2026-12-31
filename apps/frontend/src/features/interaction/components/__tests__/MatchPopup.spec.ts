@@ -3,9 +3,9 @@ import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 
 const context = ref<{ canMessage: boolean } | undefined>()
-const markMatchSeen = vi.fn()
+const markInboxSeen = vi.fn()
 vi.mock('../../composables/useInteractionsViewModel', () => ({
-  useInteractionsViewModel: () => ({ contextFor: () => context, markMatchSeen }),
+  useInteractionsViewModel: () => ({ contextFor: () => context, markInboxSeen }),
 }))
 vi.mock('../MatchPair.vue', () => ({
   default: { name: 'MatchPair', props: ['left', 'right'], template: '<div />' },
@@ -25,7 +25,7 @@ const mountPopup = (show = true) =>
     props: {
       show,
       profile: { id: 'anna', publicName: 'Anna' } as any,
-      match: { isMatch: true, from: { id: 'me' }, to: { id: 'anna' } } as any,
+      match: { isMatch: true, matchId: 'm1', from: { id: 'me' }, to: { id: 'anna' } } as any,
     },
     global: {
       stubs: { BModal: { template: '<div><slot /></div>' } },
@@ -35,17 +35,17 @@ const mountPopup = (show = true) =>
 
 beforeEach(() => {
   context.value = { canMessage: true }
-  markMatchSeen.mockClear()
+  markInboxSeen.mockClear()
 })
 
 describe('MatchPopup', () => {
   it('reports the match as seen once it is shown, not while it waits its turn', async () => {
     const wrapper = mountPopup(false)
-    expect(markMatchSeen).not.toHaveBeenCalled()
+    expect(markInboxSeen).not.toHaveBeenCalled()
 
     await wrapper.setProps({ show: true })
 
-    expect(markMatchSeen).toHaveBeenCalledExactlyOnceWith('anna')
+    expect(markInboxSeen).toHaveBeenCalledExactlyOnceWith(['m1'])
   })
 
   it('shows the two people who matched', () => {
@@ -103,7 +103,7 @@ describe('MatchPopup in its modal', () => {
       props: {
         show: true,
         profile: { id: 'anna', publicName: 'Anna' } as any,
-        match: { isMatch: true, from: { id: 'me' }, to: { id: 'anna' } } as any,
+        match: { isMatch: true, matchId: 'm1', from: { id: 'me' }, to: { id: 'anna' } } as any,
       },
       global: { stubs: { transition: false }, mocks: { $t: (k: string) => k } },
     })

@@ -13,14 +13,14 @@ const props = defineProps<{
   show: boolean
 }>()
 
-const { contextFor, markMatchSeen } = useInteractionsViewModel()
+const { contextFor, markInboxSeen } = useInteractionsViewModel()
 const context = contextFor(props.profile.id)
 
 // The viewer now knows of the match, so it no longer needs to notify them.
 watch(
   () => props.show,
   (show) => {
-    if (show) markMatchSeen(props.profile.id)
+    if (show && props.match.matchId) markInboxSeen([props.match.matchId])
   },
   { immediate: true }
 )

@@ -42,6 +42,7 @@ const profile = (id: string): ProfileSummary => ({
 
 const result = (isMatch: boolean): LikeResult => ({
   isMatch,
+  matchId: isMatch ? A : null,
   from: profile('me'),
   to: profile(OTHER_ID),
 })
@@ -148,18 +149,29 @@ describe('useInteractionStore.passProfile', () => {
   )
 })
 
-describe('useInteractionStore.markMatchSeen', () => {
-  it('reports only the match with that person', async () => {
+describe('useInteractionStore.markInboxSeen with an id', () => {
+  it('reports only that item', async () => {
     mockApi.post.mockResolvedValue({ data: { success: true } })
     const others = [item(B, { kind: 'match' }), item(C)]
     serve(inbox(item(A, { kind: 'match', isSeen: true }), ...others))
     const store = useInteractionStore()
     store.items = [item(A, { kind: 'match' }), ...others]
 
-    await store.markMatchSeen(`p-${A}`)
+    await store.markInboxSeen([A])
 
     expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/inbox/seen', { ids: [A] })
     expect(store.items.map((i) => i.isSeen)).toEqual([true, false, false])
+  })
+
+  it('reports a match the list has not caught up with', async () => {
+    mockApi.post.mockResolvedValue({ data: { success: true } })
+    serve(inbox(item(A, { kind: 'match', isSeen: true })))
+    const store = useInteractionStore()
+
+    await store.markInboxSeen([A])
+
+    expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/inbox/seen', { ids: [A] })
+    expect(store.items.map((i) => i.isSeen)).toEqual([true])
   })
 })
 

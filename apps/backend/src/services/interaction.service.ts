@@ -111,10 +111,11 @@ export class InteractionService {
       await closeEntry(tx, fromId, toId)
       if (isNewLike) await reopenAfterSmile(tx, fromId, toId)
 
-      return { isNewLike, isMatch: !!returned }
+      return { isNewLike, matchId: returned?.id ?? null }
     })
     if (!saved) return null
-    const { isNewLike, isMatch } = saved
+    const { isNewLike, matchId } = saved
+    const isMatch = matchId !== null
 
     const { likedProfile, initiatorProfile } = await this.loadLikePair(fromId, toId)
 
@@ -129,6 +130,7 @@ export class InteractionService {
 
     return {
       isMatch,
+      matchId,
       from: mapProfileSummary(initiatorProfile),
       to: mapProfileSummary(likedProfile),
       isNewLike,

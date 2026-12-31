@@ -131,9 +131,10 @@ export const useInteractionStore = defineStore('interaction', {
       }
     },
 
-    // Reports listed items, by default all, as shown to the viewer.
-    async markInboxSeen(shown?: InboxItem[]): Promise<StoreResponse<void>> {
-      const ids = (shown ?? this.items).filter((item) => !item.isSeen).map((item) => item.id)
+    // Reports items as shown to the viewer, by default all that are listed. The match
+    // pop-up passes its match's id, because the list may not have caught up with it.
+    async markInboxSeen(shownIds?: string[]): Promise<StoreResponse<void>> {
+      const ids = shownIds ?? this.items.filter((i) => !i.isSeen).map((i) => i.id)
       // The refetch below makes the inbox call this again, which ends here.
       if (ids.length === 0) return storeSuccess()
       try {
@@ -144,11 +145,6 @@ export const useInteractionStore = defineStore('interaction', {
         console.error('Failed to mark inbox items as seen:', error)
         return storeError(error)
       }
-    },
-
-    // Reports the match with this person as shown to the viewer, by the pop-up.
-    async markMatchSeen(profileId: string): Promise<StoreResponse<void>> {
-      return this.markInboxSeen(this.items.filter((i) => isMatchWith(i, profileId)))
     },
 
     async hideInboxItem(id: string): Promise<StoreResponse<void>> {
