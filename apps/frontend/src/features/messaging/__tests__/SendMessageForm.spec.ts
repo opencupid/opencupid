@@ -328,7 +328,7 @@ describe('SendMessageForm', () => {
     const sentResponse = {
       data: {
         success: true,
-        conversation: { conversationId: 'c1' },
+        conversation: { conversationId: 'c1', partnerProfile: { id: 'p1' } },
         message: { id: 'voice-1', conversationId: 'c1', content: '' },
       },
     }

@@ -62,8 +62,8 @@ Left out in both cases: senders who are blocked in either direction, blocked by
 an admin, or inactive (`blocklistWhereClause` and `statusFlags`, as in the email
 digest). Smiles are also left out while the viewer's dating is off.
 
-One exception: an anonymous smile stays when the viewer blocks its sender. If it
-vanished, blocking someone would tell whether they had sent it.
+One exception: an anonymous smile stays when either of the two blocks the other.
+If it vanished, the block would tell who had sent it.
 
 Order: matches, named smiles, anonymous smiles; newest first within each.
 Photos keep following the pair's eligibility (`withVisibleImages`).
@@ -112,8 +112,10 @@ existing lock. For a new match:
 
 ## Frontend
 
-**Store.** `useInteractionStore` keeps `items` and `contextByProfileId`. No action
-edits `items`; they refetch it. The guard that drops out-of-order responses stays.
+**Store.** `useInteractionStore` keeps `items` and `contextByProfileId`. Actions
+refetch `items`. Hiding and marking as seen also apply the change locally once the
+server confirms it, so it shows even if the refetch fails. The guard that drops
+out-of-order responses stays.
 
 | Refetch the inbox                           | Don't refetch           |
 | ------------------------------------------- | ----------------------- |
@@ -124,6 +126,7 @@ edits `items`; they refetch it. The guard that drops out-of-order responses stay
 | Inbox opened, or its tab visible again      |                         |
 | Viewer turns dating on or off               |                         |
 | Viewer blocks someone                       |                         |
+| Message to or from a listed match           |                         |
 
 The right-hand actions don't change the viewer's inbox. Refetching after each one
 would also exceed the endpoint's limit of 25 requests a minute, since the match
@@ -152,6 +155,11 @@ still share one card and count as displayed with it.
   the tab is visible.
 
 ## Release
+
+After the new backend is deployed, run
+`apps/backend/prisma/data-migrations/20261231120000_liked_profile_is_new_with_conversation.sql`.
+It clears `isNew` on old matches between people who already talk, which the inbox
+would otherwise list as new.
 
 Tabs opened before the deploy keep running the old code until they are reloaded:
 

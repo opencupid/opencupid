@@ -219,6 +219,7 @@ export const useMessageStore = defineStore('message', {
       if (this.activeConversation?.conversationId === conversation.conversationId) {
         this.appendMessageIfNew(message)
       }
+      bus.emit('message:sent', { recipientId: conversation.partnerProfile.id })
       return storeSuccess(message)
     },
 

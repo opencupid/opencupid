@@ -424,6 +424,7 @@ describe('sendMessage', () => {
     expect(store.conversations[1]!.conversationId).toBe('convo-other')
     expect(store.messages.map((m) => m.id)).toContain('msg-1')
     expect(store.isSending).toBe(false)
+    expect(mockBus.emit).toHaveBeenCalledWith('message:sent', { recipientId: 'partner-convo-1' })
   })
 
   it('returns StoreError when message is null in response', async () => {

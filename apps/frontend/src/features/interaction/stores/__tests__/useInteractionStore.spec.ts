@@ -143,6 +143,17 @@ describe('useInteractionStore.hideInboxItem', () => {
     expect(store.items.map((i) => i.id)).toEqual([B, C])
   })
 
+  it('removes the hidden smile even when the refetch fails', async () => {
+    mockApi.patch.mockResolvedValue({ data: { success: true } })
+    mockApi.get.mockRejectedValue(new Error('429'))
+    const store = useInteractionStore()
+    store.items = [item(A), item(B)]
+
+    expect((await store.hideInboxItem(A)).success).toBe(true)
+
+    expect(store.items.map((i) => i.id)).toEqual([B])
+  })
+
   it('keeps the list when the server refuses', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mockApi.patch.mockRejectedValue(new Error('404'))
@@ -187,6 +198,17 @@ describe('useInteractionStore.markInboxSeen', () => {
 
     expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/inbox/seen', { ids: [B] })
     expect(store.items.map((i) => i.isSeen)).toEqual([false, true, true])
+  })
+
+  it('shows the reported items as seen even when the refetch fails', async () => {
+    mockApi.post.mockResolvedValue({ data: { success: true } })
+    mockApi.get.mockRejectedValue(new Error('429'))
+    const store = useInteractionStore()
+    store.items = [item(A), item(B)]
+
+    await store.markInboxSeen()
+
+    expect(store.items.every((i) => i.isSeen)).toBe(true)
   })
 
   it('does nothing when every item was seen', async () => {
@@ -237,6 +259,31 @@ describe('useInteractionStore lifecycle', () => {
     handler('profile:blocked')({ profileId: OTHER_ID })
 
     await vi.waitFor(() => expect(store.items).toEqual([]))
+  })
+
+  it.each([
+    ['message:sent', { recipientId: `p-${A}` }],
+    ['ws:new_message', { senderId: `p-${A}` }],
+  ])('refetches on %s with a listed match, which the server then drops', async (event, payload) => {
+    serve(inbox(item(A, { kind: 'match' })), inbox())
+    const store = useInteractionStore()
+    await store.initialize()
+
+    handler(event)(payload)
+
+    await vi.waitFor(() => expect(store.items).toEqual([]))
+  })
+
+  it.each([
+    ['message:sent', { recipientId: OTHER_ID }],
+    ['ws:new_message', { senderId: OTHER_ID }],
+  ])('leaves the inbox alone on %s with anyone else', async (event, payload) => {
+    serve(inbox(item(A, { kind: 'match' })))
+    await useInteractionStore().initialize()
+
+    handler(event)(payload)
+
+    expect(inboxFetches()).toBe(1)
   })
 
   it('refetches at once when a match is announced', async () => {

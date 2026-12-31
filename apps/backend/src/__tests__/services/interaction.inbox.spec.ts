@@ -81,13 +81,17 @@ describe('InteractionService.getInbox', () => {
     hiddenByRecipientAt: null,
     from: { likesReceived: { none: { fromId: 'me' } } },
   }
-  const notBlockedByMe = { from: { blockedByProfiles: { none: { id: 'me' } } } }
-  // A block must not make an anonymous smile vanish: that would tell who sent it.
-  const smiles = { ...received, OR: [{ isAnonymous: true }, notBlockedByMe] }
+  const notBlocked = {
+    blockedProfiles: { none: { id: 'me' } },
+    blockedByProfiles: { none: { id: 'me' } },
+  }
+  // A block, by either of the two, must not make an anonymous smile vanish: that
+  // would tell who sent it.
+  const smiles = { ...received, OR: [{ isAnonymous: true }, { from: notBlocked }] }
   // No hiddenByRecipientAt here: a hidden smile that was returned is a listed match.
   const matches = {
     isNew: true,
-    from: { likesReceived: { some: { fromId: 'me' } }, ...notBlockedByMe.from },
+    from: { likesReceived: { some: { fromId: 'me' } }, ...notBlocked },
   }
 
   it.each([
@@ -98,7 +102,7 @@ describe('InteractionService.getInbox', () => {
     await service.getInbox('me', includeSmiles)
     expect(mockPrisma.likedProfile.findMany.mock.calls[0][0].where).toEqual({
       toId: 'me',
-      from: { ...statusFlags, blockedProfiles: { none: { id: 'me' } } },
+      from: statusFlags,
       OR,
     })
   })

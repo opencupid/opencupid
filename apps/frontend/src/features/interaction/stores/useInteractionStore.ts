@@ -16,8 +16,9 @@ import type { InboxResponse, InteractionContextResponse, LikeResponse } from '@z
 import { storeError, storeSuccess, type StoreResponse } from '@/store/helpers'
 
 interface InteractionState {
-  // What the viewer's inbox lists, exactly as the server sent it. Actions never
-  // edit it: they refetch when they change what the server would list.
+  // What the viewer's inbox lists, as the server sent it. Actions refetch when
+  // they change what the server would list; only what the server has confirmed
+  // (hidden, seen) is applied here first, so it shows even if the refetch fails.
   items: InboxItem[]
   contextByProfileId: Partial<Record<string, InteractionContext>>
   initialized: boolean
@@ -42,6 +43,19 @@ export const useInteractionStore = defineStore('interaction', {
     },
     onProfileBlocked() {
       this.fetchInbox()
+    },
+
+    onMessageSent({ recipientId }: { recipientId: string }) {
+      this.onMessageWith(recipientId)
+    },
+    onMessageReceived({ senderId }: { senderId: string }) {
+      this.onMessageWith(senderId)
+    },
+    // A match is listed only until someone writes.
+    onMessageWith(profileId: string) {
+      if (this.items.some((i) => i.kind === 'match' && i.profile?.id === profileId)) {
+        this.fetchInbox()
+      }
     },
 
     // Fetch the viewer's interaction context with a target profile.
@@ -110,6 +124,7 @@ export const useInteractionStore = defineStore('interaction', {
       if (ids.length === 0) return storeSuccess()
       try {
         await safeApiCall(() => api.post('/interactions/inbox/seen', { ids }))
+        this.items = this.items.map((i) => (ids.includes(i.id) ? { ...i, isSeen: true } : i))
         return await this.fetchInbox()
       } catch (error) {
         console.error('Failed to mark inbox items as seen:', error)
@@ -120,6 +135,7 @@ export const useInteractionStore = defineStore('interaction', {
     async hideInboxItem(id: string): Promise<StoreResponse<void>> {
       try {
         await safeApiCall(() => api.patch(`/interactions/inbox/${id}/hide`))
+        this.items = this.items.filter((i) => i.id !== id)
         await this.fetchInbox()
         return storeSuccess()
       } catch (error) {
@@ -144,6 +160,8 @@ export const useInteractionStore = defineStore('interaction', {
       bus.on('ws:update_like', this.onNewLike)
       bus.on('ws:new_match', this.onNewMatch)
       bus.on('profile:blocked', this.onProfileBlocked)
+      bus.on('message:sent', this.onMessageSent)
+      bus.on('ws:new_message', this.onMessageReceived)
       if (!this.initialized) {
         await this.fetchInbox()
       }
@@ -154,6 +172,8 @@ export const useInteractionStore = defineStore('interaction', {
       bus.off('ws:update_like', this.onNewLike)
       bus.off('ws:new_match', this.onNewMatch)
       bus.off('profile:blocked', this.onProfileBlocked)
+      bus.off('message:sent', this.onMessageSent)
+      bus.off('ws:new_message', this.onMessageReceived)
       fetchSeq++ // drops an answer still on its way
       this.items = []
       this.contextByProfileId = {}
