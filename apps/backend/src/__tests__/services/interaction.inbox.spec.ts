@@ -55,14 +55,14 @@ describe('InteractionService.getInbox', () => {
       row('namedNew', { day: 3 }),
       row('match', { match: true, day: 1 }),
     ])
-    const items = await service.getInbox('me', true)
+    const items = await service.getInbox('me')
     expect(items.map((i: any) => i.id)).toEqual(['match', 'namedNew', 'namedOld', 'anon'])
     expect(items.map((i: any) => i.kind)).toEqual(['match', 'smile', 'smile', 'smile'])
   })
 
   it('gives an anonymous smile nothing that identifies the sender', async () => {
     mockPrisma.likedProfile.findMany.mockResolvedValue([row('a', { anonymous: true })])
-    expect(await service.getInbox('me', true)).toEqual([
+    expect(await service.getInbox('me')).toEqual([
       { id: 'a', kind: 'smile', profile: null, isSeen: false },
     ])
   })
@@ -71,7 +71,7 @@ describe('InteractionService.getInbox', () => {
     mockPrisma.likedProfile.findMany.mockResolvedValue([
       row('a', { anonymous: true, match: true, seen: true }),
     ])
-    expect(await service.getInbox('me', true)).toMatchObject([
+    expect(await service.getInbox('me')).toMatchObject([
       { kind: 'match', profile: { id: 'p-a' }, isSeen: true },
     ])
   })
@@ -94,16 +94,13 @@ describe('InteractionService.getInbox', () => {
     from: { likesReceived: { some: { fromId: 'me' } }, ...notBlocked },
   }
 
-  it.each([
-    { includeSmiles: true, OR: [smiles, matches] },
-    { includeSmiles: false, OR: [matches] },
-  ])('with includeSmiles $includeSmiles, selects the right rows', async ({ includeSmiles, OR }) => {
+  it('selects matches, and smiles only while the dating of the viewer is on', async () => {
     mockPrisma.likedProfile.findMany.mockResolvedValue([])
-    await service.getInbox('me', includeSmiles)
+    await service.getInbox('me')
     expect(mockPrisma.likedProfile.findMany.mock.calls[0][0].where).toEqual({
       toId: 'me',
       from: statusFlags,
-      OR,
+      OR: [{ ...smiles, to: { isDatingActive: true } }, matches],
     })
   })
 })

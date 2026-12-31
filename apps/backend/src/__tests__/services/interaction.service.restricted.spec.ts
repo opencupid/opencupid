@@ -124,7 +124,7 @@ describe('InteractionService lists restricted photos', () => {
       seenAt: null,
     })
     mockPrisma.likedProfile.findMany.mockResolvedValue([received('match'), received('other')])
-    const items = await service.getInbox('liker', true)
+    const items = await service.getInbox('liker')
     expect(items.map((i: any) => urls(i.profile))).toEqual([['match/r', 'match/u'], ['other/u']])
   })
 })

@@ -130,6 +130,67 @@ describe('useInteractionStore actions that leave the inbox as it is', () => {
   })
 })
 
+describe('useInteractionStore.passProfile', () => {
+  // The other person may have smiled back since the context was loaded
+  it.each(['smiled', 'match'] as const)(
+    'refetches the inbox after taking back a smile (%s)',
+    async (stage) => {
+      mockApi.post.mockResolvedValue({ data: { success: true } })
+      serve(inbox())
+      const store = useInteractionStore()
+      store.items = [item(A, { kind: 'match' })]
+      store.contextByProfileId[OTHER_ID] = { stage } as any
+
+      await store.passProfile(OTHER_ID)
+
+      expect(store.items).toEqual([])
+    }
+  )
+})
+
+describe('useInteractionStore.markMatchSeen', () => {
+  it('reports only the match with that person', async () => {
+    mockApi.post.mockResolvedValue({ data: { success: true } })
+    const others = [item(B, { kind: 'match' }), item(C)]
+    serve(inbox(item(A, { kind: 'match', isSeen: true }), ...others))
+    const store = useInteractionStore()
+    store.items = [item(A, { kind: 'match' }), ...others]
+
+    await store.markMatchSeen(`p-${A}`)
+
+    expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/inbox/seen', { ids: [A] })
+    expect(store.items.map((i) => i.isSeen)).toEqual([true, false, false])
+  })
+})
+
+describe('useInteractionStore.fetchInbox', () => {
+  it('tries again a minute after the server refused', async () => {
+    vi.useFakeTimers()
+    mockApi.get.mockRejectedValueOnce(new Error('429')).mockResolvedValueOnce(inbox(item(A)))
+    const store = useInteractionStore()
+
+    expect((await store.fetchInbox()).success).toBe(false)
+    await vi.advanceTimersByTimeAsync(60_000)
+
+    expect(store.items.map((i) => i.id)).toEqual([A])
+  })
+
+  it.each([
+    ['a later fetch succeeded', (s: ReturnType<typeof useInteractionStore>) => s.fetchInbox(), 2],
+    ['the user logged out', (s: ReturnType<typeof useInteractionStore>) => s.teardown(), 1],
+  ])('does not try again once %s', async (_case, act, fetches) => {
+    vi.useFakeTimers()
+    mockApi.get.mockRejectedValueOnce(new Error('429')).mockResolvedValue(inbox())
+    const store = useInteractionStore()
+
+    await store.fetchInbox()
+    await act(store)
+    await vi.advanceTimersByTimeAsync(120_000)
+
+    expect(inboxFetches()).toBe(fetches)
+  })
+})
+
 describe('useInteractionStore.hideInboxItem', () => {
   it('hides the smile on the server, then shows what it lists', async () => {
     mockApi.patch.mockResolvedValue({ data: { success: true } })
@@ -284,6 +345,29 @@ describe('useInteractionStore lifecycle', () => {
     handler(event)(payload)
 
     expect(inboxFetches()).toBe(1)
+  })
+
+  it('refetches when the socket connects, as events may have been missed', async () => {
+    serve(inbox(), inbox(item(A)))
+    const store = useInteractionStore()
+    await store.initialize()
+
+    handler('ws:connected')()
+
+    await vi.waitFor(() => expect(store.items.map((i) => i.id)).toEqual([A]))
+  })
+
+  it('updates the loaded context of someone who smiles back, and loads no other', async () => {
+    serve(inbox(), inbox(), inbox())
+    const store = useInteractionStore()
+    await store.initialize()
+    store.contextByProfileId[OTHER_ID] = { stage: 'smiled' } as any
+
+    handler('ws:new_match')({ profile: profile(OTHER_ID) })
+    handler('ws:new_match')({ profile: profile('not-loaded') })
+
+    await vi.waitFor(() => expect(store.contextByProfileId[OTHER_ID]?.stage).not.toBe('smiled'))
+    expect(mockApi.get).not.toHaveBeenCalledWith('/interactions/context/not-loaded')
   })
 
   it('refetches at once when a match is announced', async () => {

@@ -4,7 +4,7 @@ import { type PublicProfile } from '@zod/profile/profile.dto'
 
 import MatchPair from './MatchPair.vue'
 import ContactFormPanel from '@/features/messaging/components/ContactFormPanel.vue'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useInteractionsViewModel } from '../composables/useInteractionsViewModel'
 
 const props = defineProps<{
@@ -13,8 +13,17 @@ const props = defineProps<{
   show: boolean
 }>()
 
-const { contextFor } = useInteractionsViewModel()
+const { contextFor, markMatchSeen } = useInteractionsViewModel()
 const context = contextFor(props.profile.id)
+
+// The viewer now knows of the match, so it no longer needs to notify them.
+watch(
+  () => props.show,
+  (show) => {
+    if (show) markMatchSeen(props.profile.id)
+  },
+  { immediate: true }
+)
 
 const emit = defineEmits<{
   (e: 'close'): void

@@ -2,6 +2,8 @@ import type { IncomingMessageDTO, MessageDTO } from '@zod/messaging/messaging.dt
 import type { ProfileSummary } from '@zod/profile/profile.dto'
 
 export type WSEvents = {
+  // Emitted by the client on every (re)connect: events sent before it were missed.
+  'ws:connected': void
   'ws:new_message': IncomingMessageDTO
   'ws:message_updated': MessageDTO
   'ws:new_like': void

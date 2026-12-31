@@ -58,7 +58,7 @@ export async function connectWebSocket(): Promise<void> {
       retries: 3,
       delay: 3000,
     },
-    onConnected: () => {},
+    onConnected: () => bus.emit('ws:connected'),
     onDisconnected: () => {
       console.warn('[WS] Connection closed.')
       if (!isIntentionalClose) {

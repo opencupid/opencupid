@@ -80,10 +80,8 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       config: rateLimitConfig(fastify, '1 minute', 25),
     },
     async (req, reply) => {
-      const { profileId, profile } = req.session
-
       try {
-        const items = await service.getInbox(profileId, profile.isDatingActive)
+        const items = await service.getInbox(req.session.profileId)
         const response: InboxResponse = { success: true, items }
         return reply.code(200).send(response)
       } catch (err) {

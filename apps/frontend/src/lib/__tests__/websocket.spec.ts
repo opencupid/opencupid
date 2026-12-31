@@ -11,7 +11,8 @@ const mockApiGet = vi.fn()
 vi.mock('@/lib/api', () => ({ api: { get: mockApiGet } }))
 
 const mockBusOn = vi.fn()
-vi.mock('@/lib/bus', () => ({ bus: { on: mockBusOn, emit: vi.fn() } }))
+const mockBusEmit = vi.fn()
+vi.mock('@/lib/bus', () => ({ bus: { on: mockBusOn, emit: mockBusEmit } }))
 
 vi.stubGlobal('__APP_CONFIG__', {
   WS_BASE_URL: 'wss://example.com',
@@ -61,6 +62,13 @@ describe('websocket', () => {
   })
 
   // ── connectWebSocket ───────────────────────────────────────────────
+
+  it('announces every connection, since events may have been missed before it', async () => {
+    await connectWebSocket()
+    expect(mockBusEmit).not.toHaveBeenCalled()
+    ;(wsOptions().onConnected as () => void)()
+    expect(mockBusEmit).toHaveBeenCalledExactlyOnceWith('ws:connected')
+  })
 
   it('fetches a ticket and creates socket with getter URL', async () => {
     await connectWebSocket()

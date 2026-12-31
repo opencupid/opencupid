@@ -3,8 +3,9 @@ import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 
 const context = ref<{ canMessage: boolean } | undefined>()
+const markMatchSeen = vi.fn()
 vi.mock('../../composables/useInteractionsViewModel', () => ({
-  useInteractionsViewModel: () => ({ contextFor: () => context }),
+  useInteractionsViewModel: () => ({ contextFor: () => context, markMatchSeen }),
 }))
 vi.mock('../MatchPair.vue', () => ({
   default: { name: 'MatchPair', props: ['left', 'right'], template: '<div />' },
@@ -19,10 +20,10 @@ vi.mock('@/features/messaging/components/ContactFormPanel.vue', () => ({
 
 import MatchPopup from '../MatchPopup.vue'
 
-const mountPopup = () =>
+const mountPopup = (show = true) =>
   mount(MatchPopup, {
     props: {
-      show: true,
+      show,
       profile: { id: 'anna', publicName: 'Anna' } as any,
       match: { isMatch: true, from: { id: 'me' }, to: { id: 'anna' } } as any,
     },
@@ -34,9 +35,19 @@ const mountPopup = () =>
 
 beforeEach(() => {
   context.value = { canMessage: true }
+  markMatchSeen.mockClear()
 })
 
 describe('MatchPopup', () => {
+  it('reports the match as seen once it is shown, not while it waits its turn', async () => {
+    const wrapper = mountPopup(false)
+    expect(markMatchSeen).not.toHaveBeenCalled()
+
+    await wrapper.setProps({ show: true })
+
+    expect(markMatchSeen).toHaveBeenCalledExactlyOnceWith('anna')
+  })
+
   it('shows the two people who matched', () => {
     const pair = mountPopup().findComponent({ name: 'MatchPair' })
     expect(pair.props()).toEqual({ left: { id: 'me' }, right: { id: 'anna' } })

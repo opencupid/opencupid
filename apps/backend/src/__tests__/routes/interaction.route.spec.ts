@@ -99,13 +99,14 @@ describe('replaced by the inbox', () => {
 })
 
 describe('GET /inbox', () => {
-  it.each([true, false])('passes on whether dating is on (%s)', async (isDatingActive) => {
+  // The session keeps the old dating flag when dating is switched on another device
+  it('does not rely on the session for whether dating is on', async () => {
     mockService.getInbox.mockResolvedValue([])
-    const session = { profileId: 'p1', profile: { isDatingActive } }
+    const session = { profileId: 'p1', profile: { isDatingActive: false } }
 
     await fastify.routes['GET /inbox'](makeReq({ session }), reply as any)
 
-    expect(mockService.getInbox).toHaveBeenCalledWith('p1', isDatingActive)
+    expect(mockService.getInbox).toHaveBeenCalledExactlyOnceWith('p1')
     expect(reply.statusCode).toBe(200)
     expect(reply.payload).toEqual({ success: true, items: [] })
   })

@@ -39,12 +39,15 @@ export const receivedLikesWhere = (profileId: string) =>
   }) satisfies Prisma.LikedProfileWhereInput
 
 /**
- * Received smiles the inbox lists. An anonymous one stays when either of the two
+ * Received smiles the inbox lists, while the recipient's dating is on. Read from
+ * the database: the session keeps the old value when dating is switched on another
+ * device. An anonymous one stays when either of the two
  * blocks the other: if it vanished, the block would tell who had sent it.
  */
 const listedSmilesWhere = (profileId: string) =>
   ({
     ...receivedLikesWhere(profileId),
+    to: { isDatingActive: true },
     OR: [{ isAnonymous: true }, { from: blocklistWhereClause(profileId) }],
   }) satisfies Prisma.LikedProfileWhereInput
 
@@ -108,16 +111,7 @@ export class InteractionService {
       await closeEntry(tx, fromId, toId)
       if (isNewLike) await reopenAfterSmile(tx, fromId, toId)
 
-      const isMatch = !!returned
-      if (isNewLike && isMatch) {
-        // The sender gets the match pop-up, so their own inbox has nothing new to show
-        await tx.likedProfile.updateMany({
-          where: { fromId: toId, toId: fromId, seenAt: null },
-          data: { seenAt: new Date() },
-        })
-      }
-
-      return { isNewLike, isMatch }
+      return { isNewLike, isMatch: !!returned }
     })
     if (!saved) return null
     const { isNewLike, isMatch } = saved
@@ -177,15 +171,12 @@ export class InteractionService {
    * ones, newest first within each. Every item is a smile the profile received.
    * An anonymous smile carries no profile until it is a match.
    */
-  async getInbox(profileId: string, includeSmiles: boolean): Promise<InboxItem[]> {
+  async getInbox(profileId: string): Promise<InboxItem[]> {
     const smiles = await prisma.likedProfile.findMany({
       where: {
         toId: profileId,
         from: statusFlags, // blocks between the two are up to each kind below
-        OR: [
-          ...(includeSmiles ? [listedSmilesWhere(profileId)] : []),
-          listedMatchesWhere(profileId),
-        ],
+        OR: [listedSmilesWhere(profileId), listedMatchesWhere(profileId)],
       },
       include: {
         from: {

@@ -89,21 +89,10 @@ describe('InteractionService.like', () => {
     expect(mockMessageService.acceptConversationOnMatch).not.toHaveBeenCalled()
   })
 
-  it('marks the returned smile as seen, since the viewer gets the match pop-up', async () => {
+  // Only the client knows whether the match pop-up was shown
+  it('leaves a returned smile unseen', async () => {
     const tx = mockLikeTransaction(null, theirs)
     expect((await service.like('p1', 'p2')).isMatch).toBe(true)
-    expect(tx.likedProfile.updateMany).toHaveBeenCalledExactlyOnceWith({
-      where: { fromId: 'p2', toId: 'p1', seenAt: null },
-      data: { seenAt: expect.any(Date) },
-    })
-  })
-
-  it.each([
-    ['a first smile', null, null],
-    ['a smile repeated after the match', mine, theirs],
-  ])('marks nothing as seen for %s', async (_case, existing, returned) => {
-    const tx = mockLikeTransaction(existing, returned)
-    await service.like('p1', 'p2')
     expect(tx.likedProfile.updateMany).not.toHaveBeenCalled()
   })
 

@@ -60,7 +60,9 @@ Every item is a smile addressed to the viewer:
 
 Left out in both cases: senders who are blocked in either direction, blocked by
 an admin, or inactive (`blocklistWhereClause` and `statusFlags`, as in the email
-digest). Smiles are also left out while the viewer's dating is off.
+digest). Smiles are also left out while the viewer's dating is off,
+as stored in the database: the session can be out of date after a switch on another
+device.
 
 One exception: an anonymous smile stays when either of the two blocks the other.
 If it vanished, the block would tell who had sent it.
@@ -104,8 +106,9 @@ because no button depends on it. The conversation fields are unchanged.
 `InteractionService.like` detects the match inside its transaction, under the
 existing lock. For a new match:
 
-1. The smile the viewer just returned is marked as seen. They get the match
-   pop-up, so their own dot stays off.
+1. The smile the viewer just returned stays as it is. The client reports the match
+   as seen when it shows the pop-up, so a match whose pop-up never appeared still
+   lights the dot.
 2. If the two already have a conversation that isn't discarded, `isNew` is
    cleared on both smiles. The match toast and email still go out, but the match
    isn't listed.
@@ -115,18 +118,21 @@ existing lock. For a new match:
 **Store.** `useInteractionStore` keeps `items` and `contextByProfileId`. Actions
 refetch `items`. Hiding and marking as seen also apply the change locally once the
 server confirms it, so it shows even if the refetch fails. The guard that drops
-out-of-order responses stays.
+out-of-order responses stays. A fetch the server refuses is tried again after a
+minute. `ws:new_match` also refreshes that person's context, if it is loaded.
 
 | Refetch the inbox                           | Don't refetch           |
 | ------------------------------------------- | ----------------------- |
 | Smile that makes a match                    | Smile without a match   |
-| Marked as seen, or hidden                   | Pass                    |
+| Marked as seen, or hidden                   | Pass without a smile    |
 | `ws:new_match` (at once)                    | Change of own anonymity |
 | `ws:new_like`, `ws:update_like` (debounced) |                         |
 | Inbox opened, or its tab visible again      |                         |
 | Viewer turns dating on or off               |                         |
 | Viewer blocks someone                       |                         |
 | Message to or from a listed match           |                         |
+| Pass that takes back the viewer's smile     |                         |
+| WebSocket (re)connected                     |                         |
 
 The right-hand actions don't change the viewer's inbox. Refetching after each one
 would also exceed the endpoint's limit of 25 requests a minute, since the match
@@ -149,7 +155,7 @@ still share one card and count as displayed with it.
   dating off; match with and without a conversation; order.
 - **Privacy:** an anonymous smile has no profile and gives `stage: 'none'`.
 - **Seen and hide:** another person's smile id changes nothing.
-- **Returning a smile:** the viewer's item is seen, the other person's is not.
+- **Returning a smile:** the viewer's item is seen once the pop-up is shown.
 - **Store:** each refetch trigger, and an out-of-order response is dropped.
 - **Components:** each `stage` in `InteractionButtons`; seen is reported only while
   the tab is visible.
