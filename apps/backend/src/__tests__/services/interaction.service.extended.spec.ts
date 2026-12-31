@@ -89,18 +89,20 @@ describe('InteractionService.pass and the match queue', () => {
 })
 
 describe('InteractionService.closeMatch', () => {
-  it('closes both smiles of a match that is still open', async () => {
+  // One statement for both rows can deadlock with a pass
+  it('closes both smiles of a match that is still open, one at a time', async () => {
     await service.closeMatch('p1', 'p2')
-    expect(mockPrisma.reaction.updateMany).toHaveBeenCalledExactlyOnceWith({
-      where: {
-        matchedAt: { not: null },
-        closedAt: null,
-        OR: [
-          { fromId: 'p1', toId: 'p2' },
-          { fromId: 'p2', toId: 'p1' },
-        ],
-      },
-      data: { closedAt: expect.any(Date) },
-    })
+    expect(mockPrisma.reaction.updateMany.mock.calls).toEqual(
+      [
+        { fromId: 'p1', toId: 'p2' },
+        { fromId: 'p2', toId: 'p1' },
+      ].map((pair) => [
+        {
+          where: { ...pair, matchedAt: { not: null }, closedAt: null },
+          data: { closedAt: expect.any(Date) },
+        },
+      ])
+    )
+    expect(mockPrisma.$transaction).not.toHaveBeenCalled()
   })
 })

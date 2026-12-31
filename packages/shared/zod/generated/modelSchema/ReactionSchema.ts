@@ -13,7 +13,8 @@ import { ReactionKindSchema } from '../inputTypeSchemas/ReactionKindSchema'
 export const ReactionSchema = z.object({
   kind: ReactionKindSchema,
   /**
-   * Handed to the recipient, who must not learn who sent an anonymous smile.
+   * Handed to the recipient, who must not learn who sent an anonymous smile. So a
+   * smile sent again after it was taken back gets a new one.
    */
   id: z.cuid(),
   fromId: z.string(),

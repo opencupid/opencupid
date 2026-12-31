@@ -149,14 +149,11 @@ describe('PATCH /inbox/:id/hide', () => {
   const hide = () =>
     fastify.routes['PATCH /inbox/:id/hide'](makeReq({ params: { id } }), reply as any)
 
-  it.each([
-    { found: true, status: 200 },
-    { found: false, status: 404 },
-  ])('answers $status when the smile was found: $found', async ({ found, status }) => {
-    mockService.hideInboxItem.mockResolvedValue(found)
+  it('succeeds also when there was nothing to hide, so that the client refetches', async () => {
+    mockService.hideInboxItem.mockResolvedValue(undefined)
     await hide()
     expect(mockService.hideInboxItem).toHaveBeenCalledWith('p1', id)
-    expect(reply.statusCode).toBe(status)
+    expect(reply.statusCode).toBe(200)
   })
 
   it('returns 500 when the service throws', async () => {

@@ -1,3 +1,4 @@
+import cuid from 'cuid'
 import type { Prisma, ReactionKind } from '@prisma/client'
 
 type Decision = { kind: 'SMILE'; isAnonymous: boolean } | { kind: 'PASS' | 'NONE' }
@@ -49,8 +50,9 @@ export async function setReaction(
     ...decision,
     reactedAt: now,
     matchedAt: matchId ? now : null,
-    // A smile is new to the recipient, but `emailedAt` and `notifiedAt` stay
-    ...(decision.kind === 'SMILE' ? { seenAt: null, closedAt: null } : {}),
+    // A smile is new to the recipient, but `emailedAt` and `notifiedAt` stay. It gets
+    // a new id, or the recipient could tell from an earlier named one who sent it.
+    ...(decision.kind === 'SMILE' ? { id: cuid(), seenAt: null, closedAt: null } : {}),
   }
   await tx.reaction.upsert({
     where: { fromId_toId: { fromId, toId } },

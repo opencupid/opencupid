@@ -365,7 +365,8 @@ enum ReactionKind {
 /// `matchedAt` are written only by setReaction (reaction.service.ts). Rows are
 /// kept when someone changes their mind, so nobody is emailed twice about a smile.
 model Reaction {
-  /// Handed to the recipient, who must not learn who sent an anonymous smile.
+  /// Handed to the recipient, who must not learn who sent an anonymous smile. So a
+  /// smile sent again after it was taken back gets a new one.
   id          String       @id @default(cuid())
   from        Profile      @relation("ReactionsSent", fields: [fromId], references: [id], onDelete: Cascade)
   fromId      String

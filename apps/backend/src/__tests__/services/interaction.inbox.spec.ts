@@ -110,17 +110,12 @@ describe('InteractionService.markInboxSeen', () => {
 })
 
 describe('InteractionService.hideInboxItem', () => {
-  it('stamps a smile received by the caller, also when already hidden (retries)', async () => {
-    mockPrisma.reaction.updateMany.mockResolvedValue({ count: 1 })
-    expect(await service.hideInboxItem('p1', 'like1')).toBe(true)
-    expect(mockPrisma.reaction.updateMany).toHaveBeenCalledWith({
-      where: { id: 'like1', toId: 'p1', kind: 'SMILE' },
+  // A match is not dismissed: the card was out of date
+  it('closes a smile received by the caller, unless it has become a match', async () => {
+    await service.hideInboxItem('p1', 'like1')
+    expect(mockPrisma.reaction.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: 'like1', toId: 'p1', kind: 'SMILE', matchedAt: null },
       data: { closedAt: expect.any(Date) },
     })
-  })
-
-  it('returns false when no such smile belongs to the caller', async () => {
-    mockPrisma.reaction.updateMany.mockResolvedValue({ count: 0 })
-    expect(await service.hideInboxItem('p1', 'someone-elses-like')).toBe(false)
   })
 })

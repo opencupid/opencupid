@@ -257,7 +257,8 @@ Never commit production configuration to the repository. This includes `.env` fi
 1. **Always ask for the hostname** before deploying
 2. **SSH access**: `ssh -A <hostname>` as current user (not root). The user is in the docker group so `sudo` is not needed for docker commands — only use `sudo` for system-level commands or accessing files outside `~/opencupid`
 3. **Repo clone on host**: `~/opencupid` — read-only git access, used for `docker-compose.production.yml` and config
-4. **Deploy on host** (via SSH — always deploy a release tag, never main):
+4. **Check for data migrations**: list the files in `apps/backend/prisma/data-migrations/` that are new since the deployed release (`git diff --name-only <deployed tag> vX.Y.Z -- apps/backend/prisma/data-migrations`). They are not run automatically. Follow the order in each file's header; it overrides steps 5 and 6 when the app must be stopped first.
+5. **Deploy on host** (via SSH — always deploy a release tag, never main):
 
    ```bash
    cd ~/opencupid && git fetch --tags && git checkout vX.Y.Z
@@ -268,7 +269,7 @@ Never commit production configuration to the repository. This includes `.env` fi
    docker compose -f docker-compose.production.yml up -d --no-deps backend worker
    ```
 
-5. **Run migrations** (if schema changes were included):
+6. **Run migrations** (if schema changes were included):
 
 ```bash
 docker compose -f docker-compose.production.yml exec backend npx prisma migrate deploy

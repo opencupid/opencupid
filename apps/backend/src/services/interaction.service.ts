@@ -190,15 +190,14 @@ export class InteractionService {
 
   /**
    * Hides a received smile from the recipient's inbox. Scoped to toId so a
-   * profile can only hide smiles it received. Idempotent, so a retried request
-   * succeeds again. Returns false when the profile received no such smile.
+   * profile can only hide smiles it received. Does nothing when the smile is gone
+   * or has become a match, which the recipient's list may not show yet.
    */
-  async hideInboxItem(profileId: string, id: string): Promise<boolean> {
-    const { count } = await prisma.reaction.updateMany({
-      where: { id, toId: profileId, kind: 'SMILE' },
+  async hideInboxItem(profileId: string, id: string): Promise<void> {
+    await prisma.reaction.updateMany({
+      where: { id, toId: profileId, kind: 'SMILE', matchedAt: null },
       data: { closedAt: new Date() },
     })
-    return count > 0
   }
 
   /**
@@ -213,19 +212,21 @@ export class InteractionService {
     })
   }
 
-  /** Takes a match off both inbox lists, once the two talk. Does nothing without one. */
+  /**
+   * Takes a match off both inbox lists, once the two talk. Does nothing without one.
+   * Two statements, outside a transaction: holding one row while waiting for the
+   * other could deadlock with `setReaction`.
+   */
   async closeMatch(profileAId: string, profileBId: string): Promise<void> {
-    await prisma.reaction.updateMany({
-      where: {
-        matchedAt: { not: null },
-        closedAt: null,
-        OR: [
-          { fromId: profileAId, toId: profileBId },
-          { fromId: profileBId, toId: profileAId },
-        ],
-      },
-      data: { closedAt: new Date() },
-    })
+    for (const pair of [
+      { fromId: profileAId, toId: profileBId },
+      { fromId: profileBId, toId: profileAId },
+    ]) {
+      await prisma.reaction.updateMany({
+        where: { ...pair, matchedAt: { not: null }, closedAt: null },
+        data: { closedAt: new Date() },
+      })
+    }
   }
 
   /**

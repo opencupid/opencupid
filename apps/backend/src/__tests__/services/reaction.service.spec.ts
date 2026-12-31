@@ -114,6 +114,20 @@ describe('setReaction', () => {
     expect(row('a', 'b')).toMatchObject({ ...sent, seenAt: null, closedAt: null })
   })
 
+  // The recipient may know who sent the first one
+  it('gives a smile sent again a new id, but keeps the id of one that is only repeated', async () => {
+    await smile('a', 'b', false)
+    const { id } = row('a', 'b')!
+    await smile('a', 'b')
+    expect(row('a', 'b')!.id).toBe(id)
+
+    await pass('a', 'b')
+    await smile('a', 'b')
+
+    expect(row('a', 'b')!.id).not.toBe(id)
+    expect(row('a', 'b')!.id).toMatch(/^c[a-z0-9]{24}$/)
+  })
+
   it('makes a match again after one that ended', async () => {
     await smile('a', 'b')
     await smile('b', 'a')

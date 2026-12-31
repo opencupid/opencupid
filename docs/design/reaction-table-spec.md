@@ -43,6 +43,13 @@ the people and settings the inbox spec leaves out.
 | I pass, ending a match         | `PASS`, `matchedAt` cleared        | `matchedAt` cleared, closed |
 | One of us writes after a match | closed                             | closed                      |
 
+The row stays, but its `id` changes whenever it becomes a smile again. Otherwise
+someone who once saw a named smile, or a match, would recognise the sender of a
+later anonymous one by its id.
+
+Dismissing a card closes only an unreturned smile. If it has become a match in the
+meantime, the match stays listed.
+
 An unreturned smile must stay unchanged when its recipient passes. If it vanished
 from the list, the pass would tell who had sent an anonymous one.
 
@@ -63,12 +70,24 @@ from the list, the pass would tell who had sent an anonymous one.
 ## Release
 
 There is a short outage, because no smile may be saved between the copy and the
-start of the new backend. With the new images pulled:
+start of the new backend. **The usual order, start first and migrate afterwards,
+doesn't work for this release.** On the host, with the release tag checked out, the
+versions in `.env` updated and the new images pulled:
 
-1. Stop `backend` and `worker`.
-2. Run `prisma migrate deploy` from the new image.
-3. Run `apps/backend/prisma/data-migrations/20270101120000_reaction.sql`.
-4. Start `backend` and `worker`.
+```bash
+docker compose -f docker-compose.production.yml stop backend worker
+docker compose -f docker-compose.production.yml run --rm backend npx prisma migrate deploy
+docker compose -f docker-compose.production.yml exec -T db \
+  sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+  < apps/backend/prisma/data-migrations/20270101120000_reaction.sql
+docker compose -f docker-compose.production.yml up -d --no-deps frontend admin backend worker
+```
+
+Start the apps only once the copy has printed its counts. If they were started
+before it, inboxes and matches look empty, and the copy refuses to run as soon as
+someone has reacted. Stop `backend` and `worker` again then, and back up `Reaction`.
+The rows in it are the reactions made since; everything older is still in the old
+tables. Decide by hand how to combine the two before starting again.
 
 The copy also closes matches between people who already talk, so
 `20261231120000_liked_profile_is_new_with_conversation.sql` can be skipped if both
