@@ -9,7 +9,6 @@ function makeProfile(overrides: Partial<DbProfileWithContext> = {}): DbProfileWi
     id: 'p1',
     likesReceived: [],
     likesSent: [],
-    hiddenBy: [],
     conversationAsA: [],
     conversationAsB: [],
     blockedProfiles: [],
@@ -25,70 +24,37 @@ describe('mapInteractionContext', () => {
     expect(result.canMessage).toBe(true)
     expect(result.conversationId).toBeNull()
     expect(result.initiated).toBe(false)
-    // dating defaults
-    expect(result.likedByMe).toBe(false)
-    expect(result.isMatch).toBe(false)
   })
 
-  it('returns dating context when includeDatingContext is true with no interactions', () => {
-    const profile = makeProfile()
-    const result = mapInteractionContext(profile, true, VIEWER_ID)
-    expect(result.likedByMe).toBe(false)
-    expect(result.passedByMe).toBe(false)
-    expect(result.isMatch).toBe(false)
-    expect(result.canLike).toBe(true)
-    expect(result.canPass).toBe(true)
+  const mine = [{ fromId: 'me', isAnonymous: true }]
+  const theirs = (isAnonymous: boolean) => [{ toId: 'me', isAnonymous }]
+
+  it.each([
+    { name: 'no smiles', likesReceived: [], likesSent: [], stage: 'none' },
+    { name: 'my smile', likesReceived: mine, likesSent: [], stage: 'smiled' },
+    { name: 'their named smile', likesReceived: [], likesSent: theirs(false), stage: 'smiledAtMe' },
+    { name: 'their anonymous smile', likesReceived: [], likesSent: theirs(true), stage: 'none' },
+    { name: 'both smiles', likesReceived: mine, likesSent: theirs(true), stage: 'match' },
+  ])('$name gives stage $stage', ({ likesReceived, likesSent, stage }) => {
+    const profile = makeProfile({ likesReceived, likesSent } as any)
+    expect(mapInteractionContext(profile, true, VIEWER_ID).stage).toBe(stage)
+    expect(mapInteractionContext(profile, false, VIEWER_ID).stage).toBeNull()
   })
 
-  it('sets likedByMe when likesReceived has entries', () => {
-    const profile = makeProfile({
-      likesReceived: [{ fromId: 'me', isAnonymous: true }] as any,
-    })
-    const result = mapInteractionContext(profile, true, VIEWER_ID)
-    expect(result.likedByMe).toBe(true)
-    expect(result.canLike).toBe(false)
-    expect(result.isAnonymous).toBe(true)
+  // The viewer must not learn that an anonymous smile is waiting for an answer.
+  it('answers an anonymous smile exactly like no smile', () => {
+    const context = (likesSent: unknown[]) =>
+      mapInteractionContext(makeProfile({ likesSent } as any), true, VIEWER_ID)
+    expect(context(theirs(true))).toEqual(context([]))
   })
 
-  it('returns isAnonymous false when like is revealed', () => {
-    const profile = makeProfile({
-      likesReceived: [{ fromId: 'me', isAnonymous: false }] as any,
-    })
-    const result = mapInteractionContext(profile, true, VIEWER_ID)
-    expect(result.isAnonymous).toBe(false)
-  })
-
-  it('sets likedMeRevealed true when they liked me non-anonymously', () => {
-    const profile = makeProfile({
-      likesSent: [{ toId: 'me', isAnonymous: false }] as any,
-    })
-    const result = mapInteractionContext(profile, true, VIEWER_ID)
-    expect(result.likedMeRevealed).toBe(true)
-  })
-
-  it('sets likedMeRevealed false when they liked me anonymously', () => {
-    const profile = makeProfile({
-      likesSent: [{ toId: 'me', isAnonymous: true }] as any,
-    })
-    const result = mapInteractionContext(profile, true, VIEWER_ID)
-    expect(result.likedMeRevealed).toBe(false)
-  })
-
-  it('detects a match when both like each other', () => {
-    const profile = makeProfile({
-      likesReceived: [{ fromId: 'me' }] as any,
-      likesSent: [{ toId: 'me' }] as any,
-    })
-    const result = mapInteractionContext(profile, true, VIEWER_ID)
-    expect(result.isMatch).toBe(true)
-  })
-
-  it('sets passedByMe when hiddenBy has entries', () => {
-    const profile = makeProfile({ hiddenBy: [{ fromId: 'me' }] as any })
-    const result = mapInteractionContext(profile, true, VIEWER_ID)
-    expect(result.passedByMe).toBe(true)
-    expect(result.canPass).toBe(false)
-  })
+  it.each([true, false])(
+    "tells whether the viewer's own smile is anonymous (%s)",
+    (isAnonymous) => {
+      const profile = makeProfile({ likesReceived: [{ fromId: 'me', isAnonymous }] } as any)
+      expect(mapInteractionContext(profile, true, VIEWER_ID).isAnonymous).toBe(isAnonymous)
+    }
+  )
 
   it('detects initiated conversation from the other profile', () => {
     const profile = makeProfile({

@@ -58,7 +58,7 @@ vi.mock('@/features/publicprofile/components/BlockProfileDialog.vue', () => ({
 const vm = {
   loadError: ref<'not_found' | 'failed' | null>(null),
   partner: ref<{ id: string } | null>(null),
-  partnerContext: ref<{ canDate: boolean } | undefined>(undefined),
+  partnerContext: ref<{ stage: string | null } | undefined>(undefined),
   viewer: ref<{ id: string } | null>(null),
   conversation: ref<{ canReply: boolean } | null>(null),
   persistedConversation: computed(() => null),
@@ -151,14 +151,14 @@ describe('ConversationDetail', () => {
 
   it('shows the conversation starter instead of the message list in a draft', () => {
     vm.isDraft.value = true
-    vm.partnerContext.value = { canDate: true }
+    vm.partnerContext.value = { stage: 'none' }
     const wrapper = mountDetail()
 
     const starter = wrapper.findComponent(StarterStub)
     expect(starter.props()).toEqual({
       partner: { id: 'p1' },
       viewer: { id: 'me' },
-      context: { canDate: true },
+      context: { stage: 'none' },
     })
     expect(wrapper.findComponent(MessageListStub).exists()).toBe(false)
   })
@@ -173,9 +173,13 @@ describe('ConversationDetail', () => {
   it("highlights the partner's avatar when the pair is dating-eligible", async () => {
     const wrapper = mountDetail()
     const nav = wrapper.findComponent(NavStub)
-    expect(nav.props('highlighted')).toBeUndefined()
+    expect(nav.props('highlighted')).toBe(false)
 
-    vm.partnerContext.value = { canDate: true }
+    vm.partnerContext.value = { stage: null }
+    await wrapper.vm.$nextTick()
+    expect(nav.props('highlighted')).toBe(false)
+
+    vm.partnerContext.value = { stage: 'none' }
     await wrapper.vm.$nextTick()
     expect(nav.props('highlighted')).toBe(true)
   })

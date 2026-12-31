@@ -1,7 +1,6 @@
 import z from 'zod'
 import {
   ConversationSchema,
-  HiddenProfileSchema,
   ImageAttachmentSchema,
   ImageSchema,
   LikedProfileSchema,
@@ -62,7 +61,6 @@ export const DbProfileWithContextSchema = DbProfileWithImagesSchema.extend({
 
   likesReceived: z.array(LikedProfileSchema),
   likesSent: z.array(LikedProfileSchema),
-  hiddenBy: z.array(HiddenProfileSchema),
   blockedByProfiles: z.array(ProfileSchema),
   blockedProfiles: z.array(ProfileSchema),
 })

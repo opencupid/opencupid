@@ -19,6 +19,7 @@ type AppEvents = {
   'app:visible': void
   'profile:dating-prefs-updated': void
   'profile:blocked': { profileId: string }
+  'message:sent': { recipientId: string }
   'usercontent:mutated': void
 }
 

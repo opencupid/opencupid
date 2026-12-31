@@ -1,6 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
-import { mount } from '@vue/test-utils'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { nextTick, ref } from 'vue'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import type { InboxItem } from '@zod/interaction/interaction.dto'
 
 const mockUseInfiniteScroll = vi.hoisted(() => vi.fn())
 vi.mock('@vueuse/core', async (importOriginal) => ({
@@ -17,18 +18,12 @@ vi.mock('../ConversationSummaries.vue', () => ({
 }))
 vi.mock('../EmptyView.vue', () => ({ default: { template: '<div />' } }))
 vi.mock('@/features/interaction/components/MatchesList.vue', () => ({
-  default: { template: '<div />' },
+  default: { template: '<div class="matches-list" />' },
 }))
 vi.mock('@/features/interaction/components/ReceivedLikesTeaser.vue', () => ({
   default: { template: '<div class="likes-teaser" />' },
 }))
 
-const owner = vi.hoisted(() => ({
-  profile: { isDatingActive: false } as { isDatingActive: boolean } | null,
-}))
-vi.mock('@/features/myprofile/stores/ownerProfileStore', () => ({
-  useOwnerProfileStore: () => owner,
-}))
 vi.mock('@/features/publicprofile/components/PublicProfileView.vue', () => ({
   default: { template: '<div />' },
 }))
@@ -46,12 +41,18 @@ vi.mock('@/features/app/composables/useDetailPanel', () => ({
   useDetailPanel: () => ({ show: vi.fn() }),
 }))
 
-const vm = vi.hoisted(() => ({
+const vm = {
+  items: ref<InboxItem[]>([]),
+  smiles: ref<InboxItem[]>([]),
+  matches: ref<InboxItem[]>([]),
+  fetchInbox: vi.fn(),
+  markInboxSeen: vi.fn(),
+  hideInboxItem: vi.fn(),
   canLoadMore: { value: false },
   fetchMoreConversations: vi.fn(),
   fetchConversations: vi.fn(),
   initialize: vi.fn(),
-}))
+}
 
 vi.mock('../../composables/useMessagingViewModel', () => ({
   useMessagingViewModel: () => ({
@@ -68,8 +69,12 @@ vi.mock('../../composables/useMessagingViewModel', () => ({
     fetchMoreConversations: vm.fetchMoreConversations,
     handleMatchSelect: vi.fn(),
     handleProfileSelect: vi.fn(),
-    matches: ref([]),
-    haveMatches: ref(false),
+    items: vm.items,
+    smiles: vm.smiles,
+    matches: vm.matches,
+    fetchInbox: vm.fetchInbox,
+    markInboxSeen: vm.markInboxSeen,
+    hideInboxItem: vm.hideInboxItem,
   }),
 }))
 
@@ -80,6 +85,8 @@ function mountMessaging() {
     global: { mocks: { $t: (k: string) => k } },
   })
 }
+
+enableAutoUnmount(afterEach)
 
 describe('Messaging – conversation list infinite scroll', () => {
   beforeEach(() => {
@@ -109,14 +116,70 @@ describe('Messaging – conversation list infinite scroll', () => {
   })
 })
 
-describe('Messaging – received likes teaser', () => {
-  it('shows the likes teaser when dating is active', () => {
-    owner.profile = { isDatingActive: true }
+describe('Messaging – smiles and matches', () => {
+  const smile = (id: string): InboxItem => ({ id, kind: 'smile', profile: null, isSeen: false })
+
+  function setVisibility(state: DocumentVisibilityState) {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vm.items.value = []
+    vm.smiles.value = []
+    vm.matches.value = []
+    setVisibility('visible')
+  })
+
+  it('loads the inbox when opened and on return to the tab', async () => {
+    mountMessaging()
+    await flushPromises()
+    expect(vm.fetchInbox).toHaveBeenCalledTimes(1)
+
+    setVisibility('hidden')
+    await nextTick()
+    expect(vm.fetchInbox).toHaveBeenCalledTimes(1)
+    setVisibility('visible')
+    await nextTick()
+    expect(vm.fetchInbox).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports nothing for an empty inbox', () => {
+    mountMessaging()
+    expect(vm.markInboxSeen).not.toHaveBeenCalled()
+  })
+
+  it('reports shown items as seen, again after each change of the list', async () => {
+    vm.items.value = [smile('l1')]
+    mountMessaging()
+    expect(vm.markInboxSeen).toHaveBeenCalledTimes(1)
+
+    vm.items.value = [smile('l2'), smile('l1')]
+    await nextTick()
+    expect(vm.markInboxSeen).toHaveBeenCalledTimes(2)
+  })
+
+  it('in a hidden tab, reports only on return to it', async () => {
+    setVisibility('hidden')
+    vm.items.value = [smile('l1')]
+    mountMessaging()
+    expect(vm.markInboxSeen).not.toHaveBeenCalled()
+
+    setVisibility('visible')
+    await nextTick()
+    expect(vm.markInboxSeen).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows the teaser whenever the server lists a smile', () => {
+    expect(mountMessaging().find('.likes-teaser').exists()).toBe(false)
+    vm.smiles.value = [smile('l1')]
     expect(mountMessaging().find('.likes-teaser').exists()).toBe(true)
   })
 
-  it('hides the likes teaser when dating is off', () => {
-    owner.profile = { isDatingActive: false }
-    expect(mountMessaging().find('.likes-teaser').exists()).toBe(false)
+  it('shows the matches list whenever the server lists a match', () => {
+    expect(mountMessaging().find('.matches-list').exists()).toBe(false)
+    vm.matches.value = [{ ...smile('l1'), kind: 'match' }]
+    expect(mountMessaging().find('.matches-list').exists()).toBe(true)
   })
 })

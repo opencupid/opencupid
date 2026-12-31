@@ -2,6 +2,7 @@ import {
   type InteractionContext,
   type ConversationContext,
   type DatingContext,
+  type DatingStage,
   DatingContextSchema,
 } from '@zod/interaction/interactionContext.dto'
 import { DbProfileWithContext } from '@zod/profile/profile.db'
@@ -10,29 +11,26 @@ import { DbProfileWithContext } from '@zod/profile/profile.db'
 //
 // ⚠️  Naming gotcha: likesReceived/likesSent are from the TARGET's perspective
 // but filtered by the VIEWER in interactionContextInclude, so:
-//   likesReceived = "likes I (viewer) sent TO this profile"  → likedByMe
-//   likesSent     = "likes this profile sent TO me (viewer)" → likedMe
+//   likesReceived = "likes I (viewer) sent TO this profile"  → mine
+//   likesSent     = "likes this profile sent TO me (viewer)" → theirs
 //
 // Privacy contract:
-//   isAnonymous    — whether MY like is anonymous (my own data, safe to expose)
-//   likedMeRevealed — true only when they liked me AND chose to reveal it
-//                     (anonymous likes are never exposed to the recipient)
+//   isAnonymous — whether MY like is anonymous (my own data, safe to expose)
+//   stage       — an anonymous like from them reads as 'none', like no like at all
 function mapDatingContext(profile: DbProfileWithContext): DatingContext {
-  const { likesReceived, likesSent, hiddenBy, ...rest } = profile
-
-  const likedByMe = likesReceived.length > 0 // did I like them?
-  const likedMe = likesSent.length > 0 // did they like me?
-  const passedByMe = hiddenBy.length > 0
+  const mine = profile.likesReceived[0]
+  const theirs = profile.likesSent[0]
   return {
-    likedByMe,
-    isAnonymous: likedByMe ? likesReceived[0].isAnonymous : true, // MY like's anonymity (defaults to true when no like)
-    likedMeRevealed: likedMe && !likesSent[0].isAnonymous, // true only if they liked me non-anonymously
-    passedByMe,
-    isMatch: likedByMe && likedMe,
-    canLike: !likedByMe,
-    canPass: !passedByMe,
-    canDate: true,
+    stage: datingStage(mine, theirs),
+    isAnonymous: mine ? mine.isAnonymous : true, // defaults to true when no like
   }
+}
+
+type Like = DbProfileWithContext['likesSent'][number]
+
+function datingStage(mine: Like | undefined, theirs: Like | undefined): DatingStage {
+  if (mine) return theirs ? 'match' : 'smiled'
+  return theirs && !theirs.isAnonymous ? 'smiledAtMe' : 'none'
 }
 
 export function mapConversationContext(

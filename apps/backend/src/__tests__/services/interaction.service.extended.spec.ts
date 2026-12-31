@@ -40,16 +40,6 @@ describe('InteractionService.like', () => {
   })
 })
 
-describe('InteractionService.unlike', () => {
-  it('deletes like from prisma', async () => {
-    mockPrisma.likedProfile.deleteMany.mockResolvedValue({ count: 1 })
-    await service.unlike('p1', 'p2')
-    expect(mockPrisma.likedProfile.deleteMany).toHaveBeenCalledWith({
-      where: { fromId: 'p1', toId: 'p2' },
-    })
-  })
-})
-
 describe('InteractionService.pass', () => {
   it('throws when passing yourself', async () => {
     await expect(service.pass('p1', 'p1')).rejects.toThrow('Cannot pass yourself')
@@ -123,141 +113,6 @@ describe('InteractionService.pass and the match queue', () => {
   })
 })
 
-describe('InteractionService.unpass', () => {
-  it('removes hidden profile entry', async () => {
-    mockPrisma.hiddenProfile.deleteMany.mockResolvedValue({ count: 1 })
-    await service.unpass('p1', 'p2')
-    expect(mockPrisma.hiddenProfile.deleteMany).toHaveBeenCalledWith({
-      where: { fromId: 'p1', toId: 'p2' },
-    })
-  })
-})
-
-describe('InteractionService.getLikesReceivedCount', () => {
-  it('returns count from prisma', async () => {
-    mockPrisma.likedProfile.count.mockResolvedValue(7)
-    const count = await service.getLikesReceivedCount('p1')
-    expect(count).toBe(7)
-  })
-})
-
-describe('InteractionService.getLikesReceived', () => {
-  it('excludes likes the recipient hid and exposes the like id', async () => {
-    mockPrisma.likedProfile.findMany.mockResolvedValue([
-      {
-        id: 'like1',
-        fromId: 'p2',
-        from: { id: 'p2', publicName: 'Alice', profileImages: [] },
-        isAnonymous: true,
-        isNew: true,
-        seenAt: null,
-        createdAt: new Date('2025-01-01'),
-      },
-    ])
-    const result = await service.getLikesReceived('p1')
-    expect(mockPrisma.likedProfile.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ toId: 'p1', hiddenByRecipientAt: null }),
-      })
-    )
-    expect(result[0].id).toBe('like1')
-    expect(result[0].profile).toBeNull()
-  })
-
-  it('tells which likes the recipient has seen', async () => {
-    const like = {
-      from: { id: 'p2', publicName: 'Alice', profileImages: [] },
-      isAnonymous: true,
-      isNew: true,
-      createdAt: new Date('2025-01-01'),
-    }
-    mockPrisma.likedProfile.findMany.mockResolvedValue([
-      { ...like, id: 'like1', seenAt: null },
-      { ...like, id: 'like2', seenAt: new Date('2025-01-02') },
-    ])
-    const result = await service.getLikesReceived('p1')
-    expect(result).toMatchObject([{ isSeen: false }, { isSeen: true }])
-  })
-})
-
-describe('InteractionService.hideReceivedLike', () => {
-  it('stamps a like received by the caller, also when already hidden (retries)', async () => {
-    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 1 })
-    const hidden = await service.hideReceivedLike('p1', 'like1')
-    expect(hidden).toBe(true)
-    expect(mockPrisma.likedProfile.updateMany).toHaveBeenCalledWith({
-      where: { id: 'like1', toId: 'p1' },
-      data: { hiddenByRecipientAt: expect.any(Date) },
-    })
-  })
-
-  it('returns false when no such like belongs to the caller', async () => {
-    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 0 })
-    expect(await service.hideReceivedLike('p1', 'someone-elses-like')).toBe(false)
-  })
-})
-
-describe('InteractionService.getLikesSent', () => {
-  it('returns mapped edges', async () => {
-    mockPrisma.likedProfile.findMany.mockResolvedValue([
-      {
-        to: { id: 'p2', publicName: 'Alice', profileImages: [] },
-        createdAt: new Date('2025-01-01'),
-      },
-    ])
-    const result = await service.getLikesSent('p1')
-    expect(result).toHaveLength(1)
-    expect(result[0].profile.id).toBe('p2')
-    expect(result[0].isMatch).toBe(false)
-  })
-})
-
-describe('InteractionService.getMatches', () => {
-  it('returns matched edges with isNew filter', async () => {
-    mockPrisma.likedProfile.findMany.mockResolvedValue([
-      {
-        to: { id: 'p2', publicName: 'Bob', profileImages: [] },
-        createdAt: new Date('2025-01-01'),
-      },
-    ])
-    const result = await service.getMatches('p1')
-    expect(result).toHaveLength(1)
-    expect(result[0].isMatch).toBe(true)
-    expect(mockPrisma.likedProfile.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ isNew: true }),
-      })
-    )
-  })
-})
-
-describe('InteractionService.getNewMatchesCount', () => {
-  it('returns count of new matches', async () => {
-    mockPrisma.likedProfile.count.mockResolvedValue(2)
-    const count = await service.getNewMatchesCount('p1')
-    expect(count).toBe(2)
-    expect(mockPrisma.likedProfile.count).toHaveBeenCalledWith({
-      where: {
-        fromId: 'p1',
-        to: { likesSent: { some: { toId: 'p1', seenAt: null } } },
-        isNew: true,
-      },
-    })
-  })
-})
-
-describe('InteractionService.markMatchesSeen', () => {
-  // Only likes the profile received. A later call keeps the first time.
-  it('marks the likes received from the listed matches and leaves isNew alone', async () => {
-    mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 2 })
-    await service.markMatchesSeen('p1', ['p2', 'p3'])
-    expect(mockPrisma.likedProfile.updateMany).toHaveBeenCalledExactlyOnceWith({
-      where: { fromId: { in: ['p2', 'p3'] }, toId: 'p1', seenAt: null },
-      data: { seenAt: expect.any(Date) },
-    })
-  })
-})
-
 describe('InteractionService.markMatchAsSeen', () => {
   it('updates both directions', async () => {
     mockPrisma.likedProfile.updateMany.mockResolvedValue({ count: 2 })
@@ -271,13 +126,5 @@ describe('InteractionService.markMatchAsSeen', () => {
       },
       data: { isNew: false },
     })
-  })
-})
-
-describe('InteractionService.getHiddenProfileIds', () => {
-  it('returns hidden profile IDs', async () => {
-    mockPrisma.hiddenProfile.findMany.mockResolvedValue([{ toId: 'p2' }, { toId: 'p3' }])
-    const ids = await service.getHiddenProfileIds('p1')
-    expect(ids).toEqual(['p2', 'p3'])
   })
 })

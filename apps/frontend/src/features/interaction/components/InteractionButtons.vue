@@ -35,7 +35,7 @@ watch(
 )
 
 const handleUpdateAnonymous = (isAnonymous: boolean) => {
-  if (!props.context.likedByMe || isAnonymous === props.context.isAnonymous) {
+  if (isAnonymous === props.context.isAnonymous) {
     return
   }
   selectedAnonymous.value = isAnonymous
@@ -44,30 +44,18 @@ const handleUpdateAnonymous = (isAnonymous: boolean) => {
 }
 
 const handleCreateLikeClick = (isAnonymous: boolean) => {
-  if (props.context.likedByMe || !props.context.canLike) {
-    return
-  }
   selectedAnonymous.value = isAnonymous
   tracker.track('interaction-create-like', { anonymous: isAnonymous })
   emit('like', isAnonymous)
 }
 
 const handleLikeBackClick = () => {
-  if (props.context.likedByMe || !props.context.canLike) {
-    return
-  }
   tracker.track('interaction-like-back', { anonymous: selectedAnonymous.value })
   emit('like', selectedAnonymous.value)
 }
 
 const handlePassClick = () => {
-  // If the user has already liked the profile, show confirmation popover
-  if (props.context.likedByMe) {
-    passPopover.value = true
-    return
-  }
-  tracker.track('interaction-pass')
-  emit('pass')
+  passPopover.value = true
 }
 
 const handleConfirmClick = () => {
@@ -87,7 +75,7 @@ const handleMessageClick = () => {
 <template>
   <!-- pass button/popover -->
   <div class="d-flex justify-content-center align-items-center gap-2">
-    <div v-if="context.canDate && !context.isMatch && context.likedByMe">
+    <div v-if="context.stage === 'smiled'">
       <BPopover
         v-model="passPopover"
         placement="top"
@@ -102,7 +90,6 @@ const handleMessageClick = () => {
             variant="secondary"
             class="btn-icon-lg me-2 btn-shadow bg-secondary-subtle"
             @click="handlePassClick"
-            :disabled="!context.canPass"
             :title="$t('interactions.pass_button_title')"
           >
             <IconPass class="svg-icon-lg text-secondary" />
@@ -144,7 +131,7 @@ const handleMessageClick = () => {
 
     <!-- like popover: already liked by me -->
     <BPopover
-      v-if="context.canDate && !context.isMatch && context.likedByMe"
+      v-if="context.stage === 'smiled'"
       placement="top"
       style="min-width: 16rem; min-height: 14rem"
       body-class="d-flex align-items-center flex-column justify-content-center"
@@ -166,7 +153,7 @@ const handleMessageClick = () => {
 
     <!-- like popover: they liked me (non-anonymous) -->
     <BPopover
-      v-else-if="context.canDate && !context.isMatch && context.likedMeRevealed"
+      v-else-if="context.stage === 'smiledAtMe'"
       placement="top"
     >
       <template #title>
@@ -195,7 +182,7 @@ const handleMessageClick = () => {
 
     <!-- like popover: send a like -->
     <BPopover
-      v-else-if="context.canDate && !context.isMatch"
+      v-else-if="context.stage === 'none'"
       placement="top"
       style="min-width: 16rem; min-height: 14rem"
     >
@@ -218,7 +205,7 @@ const handleMessageClick = () => {
         </BButton>
       </template>
       <AnonymousToggle
-        :selectedAnonymous="context.likedByMe ? context.isAnonymous : null"
+        :selectedAnonymous="null"
         @change="handleCreateLikeClick"
       />
     </BPopover>

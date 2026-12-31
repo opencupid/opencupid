@@ -5,7 +5,7 @@ import { bus } from '@/lib/bus'
 import { storeError, storeSuccess, type StoreResponse } from '@/store/helpers'
 import { useInteractionStore } from '@/features/interaction/stores/useInteractionStore'
 import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
-import type { InteractionEdgePair } from '@zod/interaction/interaction.dto'
+import type { LikeResult } from '@zod/interaction/interaction.dto'
 import type { MatchQueueResponse, MatchQueueStatusResponse } from '@zod/apiResponse.dto'
 import { MatchQueueItemSchema, type MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
 
@@ -96,7 +96,7 @@ export const useMatchQueueStore = defineStore('matchQueue', () => {
     return response
   }
 
-  const smile = (item: MatchQueueItem): Promise<StoreResponse<InteractionEdgePair>> =>
+  const smile = (item: MatchQueueItem): Promise<StoreResponse<LikeResult>> =>
     save(item, () => useInteractionStore().sendLike(item.profile.id, true))
 
   const pass = (item: MatchQueueItem): Promise<StoreResponse<void>> =>

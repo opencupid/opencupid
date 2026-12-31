@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import type { SetupContext } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
-import type { InteractionEdgePair } from '@zod/interaction/interaction.dto'
+import type { LikeResult } from '@zod/interaction/interaction.dto'
 import type { MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
 
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (k: string) => k }) }))
@@ -41,7 +41,7 @@ beforeEach(() => {
   setActivePinia(createPinia())
   localStorage.setItem('match-queue-intro-seen', 'true')
   const store = useMatchQueueStore()
-  const pair = { isMatch: true, from: { profile: {} }, to: { profile: {} } }
+  const match = { isMatch: true, from: {}, to: {} }
   store.items = ['a', 'b'].map(
     (id) => ({ profile: { id, publicName: id }, smiledAtMe: false }) as MatchQueueItem
   )
@@ -49,7 +49,7 @@ beforeEach(() => {
   vi.spyOn(store, 'markShown').mockResolvedValue()
   vi.spyOn(store, 'smile').mockImplementation(async () => {
     store.items = store.items.slice(1)
-    return { success: true, data: pair as unknown as InteractionEdgePair }
+    return { success: true, data: match as unknown as LikeResult }
   })
   wrapper = mount(MatchQueuePanel, {
     attachTo: document.body,

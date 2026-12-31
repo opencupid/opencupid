@@ -1,4 +1,4 @@
-import { type InteractionEdge } from '../interaction/interaction.dto'
+import { type ProfileSummary } from '../profile/profile.dto'
 import { type MessageDTO } from '../messaging/messaging.dto'
 
 export type WSMessage =
@@ -6,7 +6,7 @@ export type WSMessage =
   | { type: 'ws:message_updated'; payload: MessageDTO }
   | { type: 'ws:new_like' }
   | { type: 'ws:update_like' }
-  | { type: 'ws:new_match'; payload: InteractionEdge }
+  | { type: 'ws:new_match'; payload: { profile: ProfileSummary } }
   | { type: 'ws:app_notification'; payload: { title: string; body: string } }
   | {
       type: 'ws:incoming_call'

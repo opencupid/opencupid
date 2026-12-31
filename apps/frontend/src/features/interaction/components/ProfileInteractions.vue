@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { type PublicProfile } from '@zod/profile/profile.dto'
@@ -9,7 +9,7 @@ import MatchPopup from './MatchPopup.vue'
 
 import { useInteractionsViewModel } from '../composables/useInteractionsViewModel'
 import { useToast } from 'vue-toastification'
-import { type InteractionEdgePair } from '@zod/interaction/interaction.dto'
+import { type LikeResult } from '@zod/interaction/interaction.dto'
 import { useI18n } from 'vue-i18n'
 
 const { t } = useI18n()
@@ -27,10 +27,9 @@ const emit = defineEmits<{
 
 const router = useRouter()
 const showMatchModal = ref(false)
-const match = ref<InteractionEdgePair>()
+const match = ref<LikeResult>()
 
-const { like, pass, updateLike, refreshInteractions, fetchContext, contextFor } =
-  useInteractionsViewModel()
+const { like, pass, updateLike, fetchContext, contextFor } = useInteractionsViewModel()
 
 const context = contextFor(() => props.profile.id)
 
@@ -80,10 +79,6 @@ watch(
   },
   { immediate: true }
 )
-
-onMounted(async () => {
-  await refreshInteractions()
-})
 </script>
 
 <template>

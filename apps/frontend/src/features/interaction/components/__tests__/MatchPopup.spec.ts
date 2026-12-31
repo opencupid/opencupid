@@ -3,10 +3,13 @@ import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 
 const context = ref<{ canMessage: boolean } | undefined>()
+const markInboxSeen = vi.fn()
 vi.mock('../../composables/useInteractionsViewModel', () => ({
-  useInteractionsViewModel: () => ({ contextFor: () => context }),
+  useInteractionsViewModel: () => ({ contextFor: () => context, markInboxSeen }),
 }))
-vi.mock('../MatchPair.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('../MatchPair.vue', () => ({
+  default: { name: 'MatchPair', props: ['left', 'right'], template: '<div />' },
+}))
 vi.mock('@/features/messaging/components/ContactFormPanel.vue', () => ({
   default: {
     name: 'ContactFormPanel',
@@ -17,12 +20,12 @@ vi.mock('@/features/messaging/components/ContactFormPanel.vue', () => ({
 
 import MatchPopup from '../MatchPopup.vue'
 
-const mountPopup = () =>
+const mountPopup = (show = true) =>
   mount(MatchPopup, {
     props: {
-      show: true,
+      show,
       profile: { id: 'anna', publicName: 'Anna' } as any,
-      match: { isMatch: true, from: { profile: {} }, to: { profile: {} } } as any,
+      match: { isMatch: true, matchId: 'm1', from: { id: 'me' }, to: { id: 'anna' } } as any,
     },
     global: {
       stubs: { BModal: { template: '<div><slot /></div>' } },
@@ -32,9 +35,24 @@ const mountPopup = () =>
 
 beforeEach(() => {
   context.value = { canMessage: true }
+  markInboxSeen.mockClear()
 })
 
 describe('MatchPopup', () => {
+  it('reports the match as seen once it is shown, not while it waits its turn', async () => {
+    const wrapper = mountPopup(false)
+    expect(markInboxSeen).not.toHaveBeenCalled()
+
+    await wrapper.setProps({ show: true })
+
+    expect(markInboxSeen).toHaveBeenCalledExactlyOnceWith(['m1'])
+  })
+
+  it('shows the two people who matched', () => {
+    const pair = mountPopup().findComponent({ name: 'MatchPair' })
+    expect(pair.props()).toEqual({ left: { id: 'me' }, right: { id: 'anna' } })
+  })
+
   it.each([
     ['is unknown', undefined],
     ['forbids messages', { canMessage: false }],
@@ -85,7 +103,7 @@ describe('MatchPopup in its modal', () => {
       props: {
         show: true,
         profile: { id: 'anna', publicName: 'Anna' } as any,
-        match: { isMatch: true, from: { profile: {} }, to: { profile: {} } } as any,
+        match: { isMatch: true, matchId: 'm1', from: { id: 'me' }, to: { id: 'anna' } } as any,
       },
       global: { stubs: { transition: false }, mocks: { $t: (k: string) => k } },
     })

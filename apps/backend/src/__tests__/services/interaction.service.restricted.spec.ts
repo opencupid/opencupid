@@ -84,7 +84,7 @@ beforeEach(async () => {
   )
 })
 
-const urls = (edge: any) => edge.profile.profileImages.map((i: any) => i.variants[0].url)
+const urls = (profile: any) => profile.profileImages.map((i: any) => i.variants[0].url)
 
 describe('InteractionService.like restricted photos', () => {
   it('gives both ends the first photo when the pair is eligible', async () => {
@@ -110,17 +110,21 @@ describe('InteractionService.like restricted photos', () => {
 })
 
 describe('InteractionService lists restricted photos', () => {
-  it('cuts each liked profile to its own pair with the viewer', async () => {
+  it('cuts each profile in the inbox to its own pair with the viewer', async () => {
     mockPrisma.profile.findMany.mockResolvedValue([
       datingRow('liker', true),
       datingRow('match', true),
       datingRow('other', false),
     ])
-    mockPrisma.likedProfile.findMany.mockResolvedValue([
-      { toId: 'match', to: withGallery('match'), createdAt: new Date(), isNew: true },
-      { toId: 'other', to: withGallery('other'), createdAt: new Date(), isNew: true },
-    ])
-    const edges = await service.getLikesSent('liker')
-    expect(edges.map(urls)).toEqual([['match/r', 'match/u'], ['other/u']])
+    const received = (fromId: string) => ({
+      id: `like-${fromId}`,
+      fromId,
+      from: { ...withGallery(fromId), likesReceived: [{ id: 'mine' }] },
+      createdAt: new Date(),
+      seenAt: null,
+    })
+    mockPrisma.likedProfile.findMany.mockResolvedValue([received('match'), received('other')])
+    const items = await service.getInbox('liker')
+    expect(items.map((i: any) => urls(i.profile))).toEqual([['match/r', 'match/u'], ['other/u']])
   })
 })

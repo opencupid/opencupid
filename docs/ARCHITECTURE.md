@@ -17,3 +17,9 @@ The maps use [MapTiler](https://www.maptiler.com/) vector tiles loaded directly.
 | 👍 Like    | Show interest            | Visible to both (on match) | Yes                   | Yes (match)    | Flirty / open       |
 | ❌ Dislike | Not interested _for now_ | Hidden from _liker only_   | Yes                   | No             | “Pass” / Swipe left |
 | 🚫 Block   | Avoid / protect / reject | Hidden from _both sides_   | Yes (admin override?) | Yes            | Hard boundary       |
+
+### Inbox
+
+The server decides what the inbox lists (`GET /interactions/inbox`); the client displays it and refetches when it may have changed. Every item is a smile addressed to the viewer. A match is one they have returned, and it stays listed until someone writes. An item notifies until the inbox has shown it.
+
+An anonymous smile carries no profile, and the sender's page looks as if there were no smile.

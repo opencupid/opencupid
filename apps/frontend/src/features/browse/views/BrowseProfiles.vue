@@ -57,6 +57,7 @@ import NearbyFeatures from '../components/NearbyFeatures.vue'
 import BrowseGridChip from '../components/BrowseGridChip.vue'
 import BrowseGridPanel from '../components/BrowseGridPanel.vue'
 import { useMatchQueueStore } from '@/features/matchqueue/stores/matchQueueStore'
+import { useInteractionStore } from '@/features/interaction/stores/useInteractionStore'
 import MatchQueuePanel from '@/features/matchqueue/components/MatchQueuePanel.vue'
 import type { BrowseListItem } from '@zod/browse/browseList.dto'
 import type { PublicTag } from '@zod/tag/tag.dto'
@@ -438,7 +439,12 @@ function closeMatchQueue() {
 // on, cleared when it is switched off. Also refreshed in onActivated below.
 watch(
   () => viewerProfile.value?.isDatingActive,
-  () => matchQueueStore.refreshStatus()
+  (isActive, wasActive) => {
+    matchQueueStore.refreshStatus()
+    // The inbox lists smiles only while dating is on. Undefined is no profile:
+    // the store itself loads the inbox on login and empties it on logout.
+    if (isActive !== undefined && wasActive !== undefined) useInteractionStore().fetchInbox()
+  }
 )
 
 // The inbox and the user's own pages are drawers over this same instance, so

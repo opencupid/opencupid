@@ -1,46 +1,24 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
-import { useDocumentVisibility } from '@vueuse/core'
+import { computed } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { faXmark } from '@fortawesome/free-solid-svg-icons'
-import { useInteractionsViewModel } from '../composables/useInteractionsViewModel'
 import RevealedLikeCard from './RevealedLikeCard.vue'
 import AnonymousLikeCard from './AnonymousLikeCard.vue'
-import type { ReceivedLike } from '@zod/interaction/interaction.dto'
+import type { InboxItem } from '@zod/interaction/interaction.dto'
 
-const {
-  receivedLikes,
-  receivedLikesCount,
-  haveReceivedLikes,
-  refreshInteractions,
-  hideReceivedLike,
-  markReceivedLikesSeen,
-} = useInteractionsViewModel()
-
-const haveAnonymousLikes = computed(() => receivedLikes.value.some((like) => !like.profile))
-
-onMounted(() => refreshInteractions())
-
-const emit = defineEmits<{
-  (e: 'interaction:selected', like: ReceivedLike): void
+const props = defineProps<{ items: InboxItem[] }>()
+defineEmits<{
+  (e: 'select:profile', profileId: string): void
+  (e: 'hide', id: string): void
 }>()
 
-// No live updates reach a hidden tab, so the list is refreshed on return to it.
-const visibility = useDocumentVisibility()
-watch(visibility, () => {
-  if (visibility.value === 'visible') refreshInteractions()
-})
-
-// The smiles in the list are marked as seen each time it is loaded.
-watch(receivedLikes, () => {
-  if (visibility.value === 'visible' && haveReceivedLikes.value) markReceivedLikesSeen()
-})
+const haveAnonymousLikes = computed(() => props.items.some((item) => !item.profile))
 </script>
 
 <template>
-  <div v-if="haveReceivedLikes">
+  <div>
     <p class="text-center mb-2">
-      {{ $t('matches.notifications.you_have_likes', { count: receivedLikesCount }) }}
+      {{ $t('matches.notifications.you_have_likes', { count: items.length }) }}
     </p>
     <BRow
       class="g-2"
@@ -50,11 +28,11 @@ watch(receivedLikes, () => {
       cols-lg="4"
     >
       <template
-        v-for="like in receivedLikes"
-        :key="like.id"
+        v-for="{ id, profile } in items"
+        :key="id"
       >
         <BCol
-          v-if="like.profile"
+          v-if="profile"
           class="position-relative clickable"
         >
           <button
@@ -63,14 +41,14 @@ watch(receivedLikes, () => {
             :aria-label="$t('matches.hide_like')"
             :title="$t('matches.hide_like')"
             data-testid="hide-received-like"
-            @click.stop="hideReceivedLike(like.id)"
+            @click.stop="$emit('hide', id)"
           >
             <FontAwesomeIcon :icon="faXmark" />
           </button>
           <div class="like-card dating p-2">
             <RevealedLikeCard
-              :profile="like.profile"
-              @click="emit('interaction:selected', like)"
+              :profile="profile"
+              @click="$emit('select:profile', profile.id)"
             />
           </div>
         </BCol>

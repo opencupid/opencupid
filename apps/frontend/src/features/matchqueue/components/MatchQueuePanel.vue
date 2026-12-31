@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { TYPE, useToast } from 'vue-toastification'
 import { useEventListener, useLocalStorage, usePreferredReducedMotion } from '@vueuse/core'
 import type { MatchQueueItem } from '@zod/matchQueue/matchQueue.dto'
-import type { InteractionEdgePair } from '@zod/interaction/interaction.dto'
+import type { LikeResult } from '@zod/interaction/interaction.dto'
 import type { PublicProfile } from '@zod/profile/profile.dto'
 
 import { defaultOptions as toastDefaults } from '@/lib/toast'
@@ -40,7 +40,7 @@ void store.load()
 // ── Matches ────────────────────────────────────────────────────────
 // Kept apart from the queue, which moves on underneath. Shown one after the
 // other; closed ones stay mounted so their pop-up can animate out.
-const matches = shallowRef<{ profile: PublicProfile; pair: InteractionEdgePair }[]>([])
+const matches = shallowRef<{ profile: PublicProfile; match: LikeResult }[]>([])
 const closedMatches = ref(0)
 const isMatchOpen = computed(() => closedMatches.value < matches.value.length)
 
@@ -93,7 +93,7 @@ async function smile(item: MatchQueueItem) {
     return
   }
   shownIds.delete(profile.id)
-  if (result.data?.isMatch) matches.value = [...matches.value, { profile, pair: result.data }]
+  if (result.data?.isMatch) matches.value = [...matches.value, { profile, match: result.data }]
 }
 
 async function pass(item: MatchQueueItem) {
@@ -251,11 +251,11 @@ onUnmounted(async () => {
     </div>
 
     <MatchPopup
-      v-for="({ profile, pair }, index) in matches"
+      v-for="({ profile, match }, index) in matches"
       :key="index"
       :show="index === closedMatches"
       :profile="profile"
-      :match="pair"
+      :match="match"
       @close="closedMatches = index + 1"
     />
   </section>

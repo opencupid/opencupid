@@ -1,40 +1,23 @@
 import { z } from 'zod'
 import { ProfileSummarySchema } from '@zod/profile/profile.dto'
 
-export const InteractionEdgeSchema = z.object({
-  profile: ProfileSummarySchema,
-  isMatch: z.boolean(),
-  isNew: z.boolean().default(true),
-  isAnonymous: z.boolean().default(true),
-  createdAt: z.string().datetime(), // ISO format
-})
-
-export type InteractionEdge = z.infer<typeof InteractionEdgeSchema>
-
-export const InteractionEdgePairSchema = z.object({
-  to: InteractionEdgeSchema,
-  from: InteractionEdgeSchema,
-  isMatch: z.boolean(),
-})
-
-export type InteractionEdgePair = z.infer<typeof InteractionEdgePairSchema>
-
-export const ReceivedLikeSchema = InteractionEdgeSchema.extend({
-  // The like row's id: an opaque handle for hiding it, which says nothing
-  // about the (possibly anonymous) sender.
+/** One entry in the viewer's inbox: a smile they received, or the match it became. */
+export const InboxItemSchema = z.object({
+  // The smile's own id, which says nothing about an anonymous sender
   id: z.string().cuid(),
-  profile: ProfileSummarySchema.nullable(),
-  // Whether the recipient has opened the inbox since receiving the like.
+  kind: z.enum(['smile', 'match']),
+  profile: ProfileSummarySchema.nullable(), // null only for an anonymous smile
   isSeen: z.boolean(),
 })
 
-export type ReceivedLike = z.infer<typeof ReceivedLikeSchema>
+export type InboxItem = z.infer<typeof InboxItemSchema>
 
-export const InteractionStatsSchema = z.object({
-  sent: z.array(InteractionEdgeSchema),
-  matches: z.array(InteractionEdgeSchema),
-  newMatchesCount: z.number().default(0),
-  receivedLikes: z.array(ReceivedLikeSchema),
+/** Answer to a smile. The same profiles go to both people, cut to what the pair may see. */
+export const LikeResultSchema = z.object({
+  isMatch: z.boolean(),
+  matchId: z.string().cuid().nullable(), // id of the match in the viewer's inbox, if any
+  from: ProfileSummarySchema, // the viewer
+  to: ProfileSummarySchema, // the person they smiled at
 })
 
-export type InteractionStats = z.infer<typeof InteractionStatsSchema>
+export type LikeResult = z.infer<typeof LikeResultSchema>

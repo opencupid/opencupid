@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 
-import { InteractionContextSchema } from '@zod/interaction/interactionContext.dto'
+import { InteractionContextSchema, type DatingStage } from '@zod/interaction/interactionContext.dto'
 import type { OwnerProfile, PublicProfile } from '@zod/profile/profile.dto'
 
 import ConversationStarter from '../ConversationStarter.vue'
@@ -24,7 +24,7 @@ const viewer = {
 } as unknown as OwnerProfile
 
 function mountStarter(
-  contextOverrides?: Record<string, boolean>,
+  contextOverrides?: { stage?: DatingStage },
   profile = partner,
   viewerProfile: OwnerProfile | null = viewer
 ) {
@@ -62,7 +62,7 @@ function mountStarter(
 
 describe('ConversationStarter', () => {
   it('shows the pair of profiles and their mutual smile on a match', () => {
-    const wrapper = mountStarter({ isMatch: true, likedByMe: true, likedMeRevealed: true })
+    const wrapper = mountStarter({ stage: 'match' })
 
     const pair = wrapper.findComponent({ name: 'MatchPair' })
     expect(pair.props('left')).toEqual(viewer)
@@ -74,7 +74,7 @@ describe('ConversationStarter', () => {
   })
 
   it('shows the smile the viewer sent', () => {
-    const wrapper = mountStarter({ likedByMe: true })
+    const wrapper = mountStarter({ stage: 'smiled' })
 
     const like = wrapper.find('[data-testid="starter-like"]')
     expect(like.find('.like').exists()).toBe(true)
@@ -83,7 +83,7 @@ describe('ConversationStarter', () => {
   })
 
   it('shows the smile the partner sent', () => {
-    const wrapper = mountStarter({ likedMeRevealed: true })
+    const wrapper = mountStarter({ stage: 'smiledAtMe' })
 
     expect(wrapper.find('[data-testid="starter-like"]').text()).toContain(
       'interactions.name_smiled_at_you:Milán'
@@ -150,7 +150,7 @@ describe('ConversationStarter', () => {
   })
 
   it('explains the one-first-message rule outside a match', () => {
-    for (const wrapper of [mountStarter(), mountStarter({}), mountStarter({ likedByMe: true })]) {
+    for (const wrapper of [mountStarter(), mountStarter({}), mountStarter({ stage: 'smiled' })]) {
       expect(wrapper.find('[data-testid="starter-first-message"]').text()).toBe(
         'messaging.first_message_rule:Milán'
       )
@@ -158,7 +158,7 @@ describe('ConversationStarter', () => {
   })
 
   it('leaves out the rule on a match, which opens the conversation fully', () => {
-    const wrapper = mountStarter({ isMatch: true, likedByMe: true, likedMeRevealed: true })
+    const wrapper = mountStarter({ stage: 'match' })
 
     expect(wrapper.find('[data-testid="starter-first-message"]').exists()).toBe(false)
   })

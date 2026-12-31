@@ -1,20 +1,29 @@
 <script lang="ts" setup>
-import { type InteractionEdgePair } from '@zod/interaction/interaction.dto'
+import { type LikeResult } from '@zod/interaction/interaction.dto'
 import { type PublicProfile } from '@zod/profile/profile.dto'
 
 import MatchPair from './MatchPair.vue'
 import ContactFormPanel from '@/features/messaging/components/ContactFormPanel.vue'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useInteractionsViewModel } from '../composables/useInteractionsViewModel'
 
 const props = defineProps<{
   profile: PublicProfile
-  match: InteractionEdgePair
+  match: LikeResult
   show: boolean
 }>()
 
-const { contextFor } = useInteractionsViewModel()
+const { contextFor, markInboxSeen } = useInteractionsViewModel()
 const context = contextFor(props.profile.id)
+
+// The viewer now knows of the match, so it no longer needs to notify them.
+watch(
+  () => props.show,
+  (show) => {
+    if (show && props.match.matchId) markInboxSeen([props.match.matchId])
+  },
+  { immediate: true }
+)
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -57,8 +66,8 @@ const handleSubmitted = () => {
       </h6>
       <MatchPair
         class="mb-4"
-        :left="match.from.profile"
-        :right="match.to.profile"
+        :left="match.from"
+        :right="match.to"
       />
       <div class="text-center">
         <template v-if="context?.canMessage">

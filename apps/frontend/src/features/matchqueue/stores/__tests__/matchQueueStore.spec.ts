@@ -69,14 +69,8 @@ const answer = (request: Request | undefined, ...names: string[]) =>
 
 /** Answers the nth smile or pass with success. */
 const save = (index: number) => {
-  const edge = {
-    profile: { id: 'x', publicName: 'x', profileImages: [], location: { country: '' } },
-    isMatch: false,
-    isNew: true,
-    isAnonymous: true,
-    createdAt: '2026-12-01T00:00:00.000Z',
-  }
-  return posts[index]!.resolve({ pair: { isMatch: false, from: edge, to: edge } })
+  const profile = { id: 'x', publicName: 'x', profileImages: [], location: { country: '' } }
+  return posts[index]!.resolve({ isMatch: false, matchId: null, from: profile, to: profile })
 }
 
 const setDating = (isDatingActive: boolean) => {
@@ -190,7 +184,6 @@ describe('smile and pass', () => {
 
     expect(await done).toMatchObject({ success: true, data: { isMatch: false } })
     expect(names()).toEqual(['b'])
-    expect(useInteractionStore().sent).toHaveLength(1)
   })
 
   it('pass goes through the interaction store and removes the item at once', async () => {
@@ -201,7 +194,7 @@ describe('smile and pass', () => {
     await save(0)
 
     expect((await done).success).toBe(true)
-    expect(useInteractionStore().passed).toEqual([id('a')])
+    expect(mockApi.post).toHaveBeenCalledWith(`/interactions/pass/${id('a')}`)
     expect(loads).toHaveLength(1)
   })
 

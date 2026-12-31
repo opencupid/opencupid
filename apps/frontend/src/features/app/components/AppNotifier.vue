@@ -11,7 +11,7 @@ const messageSound = new Audio(messageReceivedUrl)
 const router = useRouter()
 
 import { type MessageDTO } from '@zod/messaging/messaging.dto'
-import { type InteractionEdge } from '@zod/interaction/interaction.dto'
+import type { ProfileSummary } from '@zod/profile/profile.dto'
 
 import ApiErrorOverlay from './ApiErrorOverlay.vue'
 import NetworkOfflineOverlay from './NetworkOfflineOverlay.vue'
@@ -74,20 +74,20 @@ function handleLikeReceived() {
   )
 }
 
-function handleMatchReceived(edge: InteractionEdge) {
+function handleMatchReceived({ profile }: { profile: ProfileSummary }) {
   toast(
     {
       component: MatchReceivedToast,
       props: {
         toastId: toastId(),
-        edge,
+        profile,
       },
     },
     {
       onClick: (closeToast) => {
         router.push({
           name: 'PublicProfile',
-          params: { profileId: edge.profile.id },
+          params: { profileId: profile.id },
         })
         closeToast()
       },
