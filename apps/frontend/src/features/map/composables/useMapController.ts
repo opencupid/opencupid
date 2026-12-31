@@ -17,7 +17,6 @@ import {
   createServerClusterIcon,
   hydratePoiIcon,
   MAP_MAX_ZOOM,
-  SEARCH_FOCUS_ZOOM,
 } from '../utils/mapUtils'
 import { MAP_CLUSTER_RADIUS, MAP_DEFAULT_ZOOM } from '@shared/maps'
 import { useAppColorMode } from '@/features/app/composables/useAppColorMode'
@@ -78,6 +77,12 @@ function supportsHover(): boolean {
     window.matchMedia('(hover: hover)').matches
   )
 }
+
+// ---------------------------------------------------------------------------
+// Tuning constants
+// ---------------------------------------------------------------------------
+
+const SEARCH_FOCUS_ZOOM = 10
 
 // ---------------------------------------------------------------------------
 // Composable
@@ -166,6 +171,7 @@ export function useMapController(
     })
 
     map.on('moveend', emitBounds)
+    trackFlights()
 
     resizeObserver = new ResizeObserver(() => {
       const size = map.getSize()
@@ -407,9 +413,7 @@ export function useMapController(
         map.setView([cluster.lat, cluster.lon], MAP_MAX_ZOOM)
         emit('cluster:max-zoom')
       } else {
-        map.flyTo([cluster.lat, cluster.lon], cluster.expansionZoom, {
-          duration: 0.5,
-        })
+        fly([cluster.lat, cluster.lon], cluster.expansionZoom, 0.5)
       }
     })
 
@@ -438,25 +442,75 @@ export function useMapController(
     refreshTargets()
   }
 
+  // ── Flights ───────────────────────────────────────────────────────────
+
+  // Where the running flight ends. Mid-flight the map itself only knows an
+  // interpolated centre and zoom.
+  let flight: { center: L.LatLngExpression; zoom: number } | null = null
+  // Zoom to go back to once the user is done with the item the map flew to.
+  let returnZoom: number | null = null
+
+  function trackFlights(): void {
+    // Every zoom, by the user or by a flight, starts here and drops both;
+    // fly() and focusItem() set them again after starting their own.
+    map.on('zoomstart', () => {
+      flight = null
+      returnZoom = null
+    })
+    // A flight ends by arriving, or by the user dragging the map.
+    map.on('zoomend dragstart', () => {
+      flight = null
+    })
+  }
+
+  function fly(center: L.LatLngExpression, zoom: number, duration: number): void {
+    map.flyTo(center, zoom, { duration })
+    flight = { center, zoom }
+  }
+
+  function canFly(): boolean {
+    if (phase !== 'ready') return false
+    const size = map.getSize()
+    return size.x > 0 && size.y > 0
+  }
+
+  /**
+   * Flies to an item, keeping the zoom to go back to with restoreZoom().
+   * Moving on to another item keeps the zoom from before the first one.
+   */
+  function focusItem(point: [number, number]): void {
+    if (!isValidLatLng(point)) return
+    if (!canFly()) {
+      deferred.highlight = point
+      return
+    }
+    // Leaflet can report fractional values.
+    const zoom = returnZoom ?? flight?.zoom ?? Math.round(map.getZoom())
+    fly(point, SEARCH_FOCUS_ZOOM, 1)
+    returnZoom = zoom
+  }
+
+  /** Undoes focusItem()'s zoom, unless the map was zoomed otherwise since. */
+  function restoreZoom(): void {
+    const zoom = returnZoom
+    returnZoom = null
+    if (zoom === null || !canFly()) return
+    fly(flight?.center ?? map.getCenter(), zoom, 0.5)
+  }
+
   // ── Highlighted location (search-driven flyTo) ────────────────────────
 
   function showHighlight(point: [number, number]): void {
     if (!isValidLatLng(point)) return
-    if (phase !== 'ready') {
+    if (!canFly()) {
       deferred.highlight = point
       return
     }
-    const size = map.getSize()
-    if (size.x === 0 || size.y === 0) {
-      deferred.highlight = point
-      return
-    }
-    map.flyTo(point, SEARCH_FOCUS_ZOOM, { duration: 1 })
+    fly(point, SEARCH_FOCUS_ZOOM, 1)
   }
 
   function showFocusBounds(bounds: MapBounds, animate = true): void {
-    const size = phase === 'ready' ? map.getSize() : null
-    if (!size || size.x === 0 || size.y === 0) {
+    if (!canFly()) {
       deferred.focusBounds = bounds
       return
     }
@@ -464,8 +518,15 @@ export function useMapController(
       [bounds.south, bounds.west],
       [bounds.north, bounds.east],
     ]
-    if (animate) map.flyToBounds(latLngs, { duration: 1 })
-    else map.fitBounds(latLngs, { animate: false })
+    if (!animate) {
+      map.fitBounds(latLngs, { animate: false })
+      return
+    }
+    map.flyToBounds(latLngs, { duration: 1 })
+    flight = {
+      center: [(bounds.south + bounds.north) / 2, (bounds.west + bounds.east) / 2],
+      zoom: map.getBoundsZoom(latLngs),
+    }
   }
 
   // ── Marker emphasis and pulse (browse grid ↔ map) ─────────────────────
@@ -560,11 +621,6 @@ export function useMapController(
     if (phase === 'ready') map.zoomOut()
   }
 
-  /** Animates to a zoom level, keeping the current centre. */
-  function zoomTo(zoom: number): void {
-    if (phase === 'ready') map.flyTo(map.getCenter(), zoom, { duration: 0.5 })
-  }
-
   // ── Helper ────────────────────────────────────────────────────────────
 
   function markerConfigFromProps(): MarkerConfig {
@@ -629,5 +685,5 @@ export function useMapController(
     { immediate: true }
   )
 
-  return { popupItem, popupFullData, popupTarget, zoomIn, zoomOut, zoomTo }
+  return { popupItem, popupFullData, popupTarget, zoomIn, zoomOut, focusItem, restoreZoom }
 }

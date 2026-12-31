@@ -10,7 +10,7 @@ import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileSt
 import { useBrowseViewModel } from '../composables/useBrowseViewModel'
 import { useSearchStore } from '@/features/browse/stores/searchStore'
 import { useFindProfileStore } from '@/features/browse/stores/findProfileStore'
-import { isValidLatLng, SEARCH_FOCUS_ZOOM, toLatLng } from '@/features/map/utils/mapUtils'
+import { isValidLatLng, toLatLng } from '@/features/map/utils/mapUtils'
 import { BROWSE_GRID_MIN_ZOOM, MAP_DEFAULT_CENTER } from '@shared/maps'
 import {
   useDetailRouteState,
@@ -61,7 +61,7 @@ import MatchQueuePanel from '@/features/matchqueue/components/MatchQueuePanel.vu
 import type { BrowseListItem } from '@zod/browse/browseList.dto'
 import type { PublicTag } from '@zod/tag/tag.dto'
 import { useUserContentStore } from '@/features/userContent/stores/userContentStore'
-import { toGeoPoint, type GeoPoint } from '@zod/dto/location.dto'
+import { toGeoPoint, type GeoPoint, type LocationDTO } from '@zod/dto/location.dto'
 import type { UserContentMetadata } from '@zod/userContent/userContent.dto'
 import InviteCtaShareDialog from '@/features/app/components/InviteCtaShareDialog.vue'
 import type { SharePayload } from '@/features/app/components/ShareSheet.vue'
@@ -253,31 +253,27 @@ function handleProfileSelect(profile: { id: string }) {
   router.push(detailRoute('profile', profile.id, gridQuery.value))
 }
 
-// ── Zoom restore ───────────────────────────────────────────────────
-// Picking an item in the nearby strip or in search flies the map to it;
+// ── Item focus ─────────────────────────────────────────────────────
+// Picking an item outside the map (nearby strip, search) flies the map to it;
 // closing its detail brings back the zoom the user had before. Marker clicks
-// don't move the map, so they store nothing.
+// don't need this: the marker is already on screen.
 const mapRef = useTemplateRef('mapRef')
-const zoomBeforeDetail = ref<number | null>(null)
 
-function rememberZoom() {
-  // Picking another item while a detail is open keeps the original zoom.
-  zoomBeforeDetail.value ??= lastMapZoom.value
+function focusItem(item: { location?: LocationDTO | null }): GeoPoint | null {
+  const point = item.location ? toGeoPoint(item.location) : null
+  if (point) mapRef.value?.focusItem([point.lat, point.lon])
+  return point
 }
 
 watch(detail, (d) => {
-  const zoom = zoomBeforeDetail.value
-  if (d || zoom === null) return
-  zoomBeforeDetail.value = null
-  // lastMapZoom is the last settled zoom: still the stored one while the map
-  // is flying to the item. Anything else means the user zoomed since.
-  if (lastMapZoom.value === SEARCH_FOCUS_ZOOM || lastMapZoom.value === zoom) {
-    mapRef.value?.zoomTo(zoom)
-  }
+  if (!d) mapRef.value?.restoreZoom()
 })
 
-function onSearchSelect(select: (item: { id: string }) => void, item: { id: string }) {
-  rememberZoom()
+function onSearchSelect(
+  select: (item: { id: string }) => void,
+  item: { id: string; location?: LocationDTO | null }
+) {
+  focusItem(item)
   select(item)
 }
 
@@ -407,19 +403,9 @@ watch(
   { immediate: true }
 )
 
-// NearbyFeatures lives outside the map, so picking an item there must move the
-// map for context. Map-marker clicks (handleMarkerSelect) and SearchBar's
-// post:select don't need this — the marker click is already on-screen, and
-// SearchBar emits its own location:set alongside post:select.
 function onNearbyItemSelect(item: UserContentMetadata) {
-  rememberZoom()
-  if (item.location) {
-    const point = toGeoPoint(item.location)
-    if (point) {
-      highlightedLocation.value = [point.lat, point.lon]
-      pulsePoi.value = { id: item.id, point }
-    }
-  }
+  const point = focusItem(item)
+  if (point) pulsePoi.value = { id: item.id, point }
   if (item.kind === 'post') handlePostSelect({ id: item.id })
   else if (item.kind === 'event') handleEventSelect({ id: item.id })
   else if (item.kind === 'community') handleCommunitySelect({ id: item.id })

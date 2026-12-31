@@ -80,6 +80,7 @@ vi.mock('leaflet', () => {
     flyTo: vi.fn().mockReturnThis(),
     fitBounds: vi.fn().mockReturnThis(),
     flyToBounds: vi.fn().mockReturnThis(),
+    getBoundsZoom: vi.fn(() => 9),
 
     getZoom: vi.fn(() => 10),
     getSize: vi.fn(() => ({ x: 1000, y: 800 })),
@@ -731,16 +732,6 @@ describe('OsmPoiMap', () => {
 
       expect(mapInstance.flyTo).toHaveBeenCalledWith([48.0, 16.3], 10, { duration: 1 })
     })
-  })
-
-  it('zoomTo changes the zoom around the current centre', async () => {
-    const wrapper = await mountMap()
-    await flushPromises()
-    const mapInstance = (L.map as any).mock.results[0].value
-    mapInstance.flyTo.mockClear()
-    ;(wrapper.vm as unknown as { zoomTo: (zoom: number) => void }).zoomTo(7)
-
-    expect(mapInstance.flyTo).toHaveBeenCalledWith({ lat: 47, lng: 19 }, 7, { duration: 0.5 })
   })
 
   describe('diff-based updateMarkers', () => {

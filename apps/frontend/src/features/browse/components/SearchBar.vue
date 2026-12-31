@@ -29,6 +29,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  /** A place was picked. Items are emitted on their own, with their location. */
   'location:set': [point: GeoPoint]
   'profile:select': [profile: ProfileSummary]
   'post:select': [post: PostSummary]
@@ -88,26 +89,18 @@ function onSelectTag(tag: PublicTag) {
 }
 
 function onSelectProfile(profile: ProfileSummary) {
-  const point = toGeoPoint(profile.location)
-  if (point) emit('location:set', point)
   emit('profile:select', profile)
 }
 
 function onSelectPost(post: PostSummary) {
-  const point = toGeoPoint(post.location)
-  if (point) emit('location:set', point)
   emit('post:select', post)
 }
 
 function onSelectEvent(event: EventSummary) {
-  const point = toGeoPoint(event.location)
-  if (point) emit('location:set', point)
   emit('event:select', event)
 }
 
 function onSelectCommunity(community: CommunitySummary) {
-  const point = toGeoPoint(community.location)
-  if (point) emit('location:set', point)
   emit('community:select', community)
 }
 
