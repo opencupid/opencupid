@@ -22,4 +22,4 @@ The maps use [MapTiler](https://www.maptiler.com/) vector tiles loaded directly.
 
 The server decides what the inbox lists (`GET /interactions/inbox`); the client displays it and refetches when it may have changed. Every item is a smile addressed to the viewer. A match is one they have returned, and it stays listed until someone writes. An item notifies until the inbox has shown it.
 
-An anonymous smile carries no profile, and the sender's page looks as if there were no smile. See the [design](design/interaction-inbox-spec.md).
+An anonymous smile carries no profile, and the sender's page looks as if there were no smile.
