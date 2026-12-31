@@ -21,6 +21,7 @@ const ITEM: [number, number] = [48.2, 16.4]
 const OTHER: [number, number] = [46.2, 20.1]
 
 let map: L.Map
+let onResize: () => void
 let wrapper: ReturnType<typeof mountMap>
 
 function mountMap() {
@@ -32,6 +33,26 @@ function mountMap() {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const arrival = () => new Promise((resolve) => map.once('zoomend', resolve))
+
+/** A real drag, in steps like a mouse makes them. */
+async function drag(dx: number) {
+  const at = (type: string, x: number) =>
+    map.getContainer().dispatchEvent(
+      new MouseEvent(type, {
+        bubbles: true,
+        clientX: x,
+        clientY: 300,
+        button: 0,
+        which: 1,
+      } as MouseEventInit)
+    )
+  at('mousedown', 300)
+  for (let i = 1; i <= 5; i++) {
+    at('mousemove', 300 + (dx * i) / 5)
+    await sleep(16)
+  }
+  at('mouseup', 300 + dx)
+}
 
 function expectView([lat, lng]: [number, number], zoom: number) {
   expect(map.getZoom()).toBe(zoom)
@@ -46,6 +67,9 @@ beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
+      constructor(callback: () => void) {
+        onResize = callback
+      }
       observe() {}
       disconnect() {}
     }
@@ -131,10 +155,7 @@ describe('focusItem and restoreZoom', () => {
   it('restores around where the user dragged the map', async () => {
     wrapper.vm.focusItem(ITEM)
     await sleep(100)
-    // What Leaflet's drag handler does: stop the flight, then move the map.
-    ;(map as unknown as { _stop: () => void })._stop()
-    map.fire('dragstart')
-    map.panBy([300, 0], { animate: false })
+    await drag(300)
     const { lat, lng } = map.getCenter()
     wrapper.vm.restoreZoom()
     await arrival()
@@ -154,5 +175,118 @@ describe('focusItem and restoreZoom', () => {
     wrapper.vm.restoreZoom()
     await arrival()
     expectView(ITEM, areaZoom)
+  })
+
+  it('does not zoom out to an item, nor back afterwards', async () => {
+    map.setView(START, 12, { animate: false })
+    wrapper.vm.focusItem(ITEM)
+    await arrival()
+    expectView(ITEM, 12)
+
+    const flyTo = vi.spyOn(map, 'flyTo')
+    wrapper.vm.restoreZoom()
+    expect(flyTo).not.toHaveBeenCalled()
+  })
+
+  it('still ends at the item when an earlier zoom animation ends during the flight', async () => {
+    wrapper.vm.focusItem(ITEM)
+    await sleep(100)
+    // What Leaflet's zoom animation does when it finishes: flyTo() leaves it running.
+    map.fire('zoomend').fire('moveend')
+    await sleep(100)
+    wrapper.vm.restoreZoom()
+    await arrival()
+    expectView(ITEM, 7)
+  })
+
+  it('does not restore after a click on a cluster that does not split', async () => {
+    await wrapper.setProps({
+      clusters: [{ type: 'cluster', id: 1, lat: 48.2, lon: 16.4, count: 9, expansionZoom: 12 }],
+    } as never)
+    wrapper.vm.focusItem(ITEM)
+    await arrival()
+    const flyTo = vi.spyOn(map, 'flyTo')
+    // The host closes the detail while handling the click, before the map
+    // has started to zoom.
+    map.getContainer().querySelector<HTMLElement>('.leaflet-marker-icon')!.click()
+    expect(wrapper.emitted('cluster:max-zoom')).toHaveLength(1)
+    wrapper.vm.restoreZoom()
+    expect(flyTo).not.toHaveBeenCalled()
+  })
+})
+
+describe('dragging the map during a flight', () => {
+  it('finishes the restore around where the map was dragged', async () => {
+    wrapper.vm.focusItem(ITEM)
+    await arrival()
+    wrapper.vm.restoreZoom()
+    await sleep(100)
+    await drag(300)
+    const { lat, lng } = map.getCenter()
+    await arrival()
+    expectView([lat, lng], 7)
+    expect(Math.abs(lng - ITEM[1])).toBeGreaterThan(0.1)
+  })
+
+  it('finishes the zoom to an item, which can still be restored', async () => {
+    wrapper.vm.focusItem(ITEM)
+    await sleep(100)
+    await drag(300)
+    await arrival()
+    expect(map.getZoom()).toBe(10)
+    wrapper.vm.restoreZoom()
+    await arrival()
+    expect(map.getZoom()).toBe(7)
+  })
+
+  it('leaves an ordinary drag alone', async () => {
+    wrapper.vm.focusItem(ITEM)
+    await arrival()
+    const flyTo = vi.spyOn(map, 'flyTo')
+    const settled = new Promise((resolve) => map.once('moveend', resolve))
+    await drag(300)
+    await settled
+    expect(flyTo).not.toHaveBeenCalled()
+    expect(map.options.inertia).toBe(true)
+  })
+})
+
+describe('an item picked before the map is ready', () => {
+  let becomeReady: () => void
+
+  beforeEach(() => {
+    // Not ready while it has no size, like in a hidden container.
+    const size = vi.spyOn(map, 'getSize').mockReturnValue(L.point(0, 0))
+    becomeReady = () => {
+      size.mockRestore()
+      onResize()
+    }
+  })
+
+  it('is flown to once the map is ready, and restored', async () => {
+    wrapper.vm.focusItem(ITEM)
+    becomeReady()
+    await arrival()
+    expectView(ITEM, 10)
+    wrapper.vm.restoreZoom()
+    await arrival()
+    expectView(ITEM, 7)
+  })
+
+  it('is dropped when its detail closes first', () => {
+    const flyTo = vi.spyOn(map, 'flyTo')
+    wrapper.vm.focusItem(ITEM)
+    wrapper.vm.restoreZoom()
+    becomeReady()
+    expect(flyTo).not.toHaveBeenCalled()
+  })
+
+  it('gives way to a place picked after it, which closing the detail keeps', async () => {
+    wrapper.vm.focusItem(ITEM)
+    await wrapper.setProps({ highlightedLocation: OTHER })
+    wrapper.vm.restoreZoom()
+    becomeReady()
+    await arrival()
+    expectView(OTHER, 10)
   })
 })
