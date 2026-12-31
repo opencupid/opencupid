@@ -45,7 +45,16 @@ describe('useNotificationState', () => {
   it.each([
     { name: 'an unseen anonymous like', likes: [{ profile: null, isSeen: false }], expected: true },
     { name: 'a seen anonymous like', likes: [{ profile: null, isSeen: true }], expected: false },
-    { name: 'a seen named like', likes: [{ profile: { id: 'p1' }, isSeen: true }], expected: true },
+    {
+      name: 'an unseen named like',
+      likes: [{ profile: { id: 'p1' }, isSeen: false }],
+      expected: true,
+    },
+    {
+      name: 'a seen named like',
+      likes: [{ profile: { id: 'p1' }, isSeen: true }],
+      expected: false,
+    },
     {
       name: 'a new anonymous like next to a seen one',
       likes: [
