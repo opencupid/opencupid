@@ -9,30 +9,7 @@ import { ProfileMatchService, statusFlags } from './profileMatch.service'
 import { pairEligibility, withVisibleImages } from './restrictedPhotoGrant'
 
 import { Prisma } from '@prisma/client'
-import {
-  InteractionEdgePair,
-  type InboxItem,
-  type InteractionEdge,
-  type ReceivedLike,
-} from '@zod/interaction/interaction.dto'
-
-function toLikeEdge(
-  profile: Prisma.ProfileGetPayload<{
-    include: { profileImages: { include: { image: true } } }
-  }>,
-  createdAt: Date,
-  isMatch: boolean,
-  isNew = true,
-  isAnonymous = true
-): InteractionEdge {
-  return {
-    profile: mapProfileSummary(profile),
-    isMatch,
-    isNew,
-    isAnonymous,
-    createdAt: createdAt.toISOString(),
-  }
-}
+import type { InboxItem, LikeResult } from '@zod/interaction/interaction.dto'
 
 /**
  * Whether a smile may be sent. The rule under which the interaction context
@@ -91,7 +68,7 @@ export class InteractionService {
     fromId: string,
     toId: string,
     isAnonymous = true
-  ): Promise<(InteractionEdgePair & { isNewLike: boolean }) | null> {
+  ): Promise<(LikeResult & { isNewLike: boolean }) | null> {
     if (fromId === toId) throw new Error('Cannot like yourself')
 
     const saved = await prisma.$transaction(async (tx) => {
@@ -108,7 +85,7 @@ export class InteractionService {
         where: { fromId_toId: { fromId: toId, toId: fromId } },
       })
 
-      const like = await tx.likedProfile.upsert({
+      await tx.likedProfile.upsert({
         where: { fromId_toId: { fromId, toId } },
         update: { isAnonymous },
         create: { fromId, toId, isAnonymous },
@@ -127,10 +104,10 @@ export class InteractionService {
         })
       }
 
-      return { like, isNewLike, isMatch }
+      return { isNewLike, isMatch }
     })
     if (!saved) return null
-    const { like, isNewLike, isMatch } = saved
+    const { isNewLike, isMatch } = saved
 
     const { likedProfile, initiatorProfile } = await this.loadLikePair(fromId, toId)
 
@@ -145,33 +122,17 @@ export class InteractionService {
 
     return {
       isMatch,
-      to: toLikeEdge(likedProfile, like.createdAt, isMatch, like.isNew, like.isAnonymous),
-      from: toLikeEdge(initiatorProfile, like.createdAt, isMatch, like.isNew, like.isAnonymous),
+      from: mapProfileSummary(initiatorProfile),
+      to: mapProfileSummary(likedProfile),
       isNewLike,
     }
   }
 
-  async updateLike(
-    fromId: string,
-    toId: string,
-    data: { isAnonymous: boolean }
-  ): Promise<InteractionEdgePair> {
-    const like = await prisma.likedProfile.update({
+  async updateLike(fromId: string, toId: string, data: { isAnonymous: boolean }): Promise<void> {
+    await prisma.likedProfile.update({
       where: { fromId_toId: { fromId, toId } },
       data: { isAnonymous: data.isAnonymous },
     })
-
-    const { likedProfile, initiatorProfile } = await this.loadLikePair(fromId, toId)
-
-    const isMatch = await prisma.likedProfile.findUnique({
-      where: { fromId_toId: { fromId: toId, toId: fromId } },
-    })
-
-    return {
-      isMatch: !!isMatch,
-      to: toLikeEdge(likedProfile, like.createdAt, !!isMatch, like.isNew, like.isAnonymous),
-      from: toLikeEdge(initiatorProfile, like.createdAt, !!isMatch, like.isNew, like.isAnonymous),
-    }
   }
 
   /**
@@ -196,43 +157,6 @@ export class InteractionService {
       likedProfile: withVisibleImages(likedProfile, canSee),
       initiatorProfile: withVisibleImages(initiatorProfile, canSee),
     }
-  }
-
-  async unlike(fromId: string, toId: string): Promise<void> {
-    await prisma.likedProfile.deleteMany({
-      where: { fromId, toId },
-    })
-  }
-
-  async getLikesReceivedCount(profileId: string): Promise<number> {
-    return prisma.likedProfile.count({
-      where: receivedLikesWhere(profileId),
-    })
-  }
-
-  async getLikesReceived(profileId: string): Promise<ReceivedLike[]> {
-    const likes = await prisma.likedProfile.findMany({
-      where: receivedLikesWhere(profileId),
-      orderBy: [{ isAnonymous: 'asc' }, { createdAt: 'desc' }],
-      include: {
-        from: {
-          include: profileImageInclude({ includeRestricted: true }),
-        },
-      },
-    })
-    const isEligible = await pairEligibility(likes.map((l) => [profileId, l.fromId] as const))
-
-    return likes.map((like) => ({
-      id: like.id,
-      profile: like.isAnonymous
-        ? null
-        : mapProfileSummary(withVisibleImages(like.from, isEligible(profileId, like.fromId))),
-      isMatch: false,
-      isNew: like.isNew,
-      isSeen: like.seenAt !== null,
-      isAnonymous: like.isAnonymous,
-      createdAt: like.createdAt.toISOString(),
-    }))
   }
 
   /**
@@ -305,88 +229,6 @@ export class InteractionService {
     })
   }
 
-  async getLikesSent(profileId: string): Promise<InteractionEdge[]> {
-    const likes = await prisma.likedProfile.findMany({
-      where: { fromId: profileId },
-      include: {
-        to: {
-          include: profileImageInclude({ includeRestricted: true }),
-        },
-      },
-    })
-    const isEligible = await pairEligibility(likes.map((l) => [profileId, l.toId] as const))
-
-    return likes.map((like) =>
-      toLikeEdge(
-        withVisibleImages(like.to, isEligible(profileId, like.toId)),
-        like.createdAt,
-        false,
-        like.isNew,
-        like.isAnonymous
-      )
-    )
-  }
-
-  async getMatches(profileId: string): Promise<InteractionEdge[]> {
-    const matches = await prisma.likedProfile.findMany({
-      where: {
-        fromId: profileId,
-        isNew: true,
-        to: {
-          likesSent: {
-            some: { toId: profileId },
-          },
-        },
-      },
-      include: {
-        to: {
-          include: profileImageInclude({ includeRestricted: true }),
-        },
-      },
-    })
-    const isEligible = await pairEligibility(matches.map((l) => [profileId, l.toId] as const))
-
-    return matches.map((like) =>
-      toLikeEdge(
-        withVisibleImages(like.to, isEligible(profileId, like.toId)),
-        like.createdAt,
-        true,
-        like.isNew,
-        like.isAnonymous
-      )
-    )
-  }
-
-  /**
-   * The listed matches (see getMatches) whose like the profile's inbox has not
-   * shown yet, neither as a received smile nor as a match.
-   */
-  async getNewMatchesCount(profileId: string): Promise<number> {
-    return await prisma.likedProfile.count({
-      where: {
-        fromId: profileId,
-        to: {
-          likesSent: {
-            some: { toId: profileId, seenAt: null },
-          },
-        },
-        isNew: true,
-      },
-    })
-  }
-
-  /**
-   * Records when the inbox first showed the profile its matches with these
-   * people, on the likes received from them. The matches stay listed until
-   * someone writes, see markMatchAsSeen.
-   */
-  async markMatchesSeen(profileId: string, matchedProfileIds: string[]): Promise<void> {
-    await prisma.likedProfile.updateMany({
-      where: { fromId: { in: matchedProfileIds }, toId: profileId, seenAt: null },
-      data: { seenAt: new Date() },
-    })
-  }
-
   /**
    * Marks any mutual likes between profileA and profileB as no longer "new",
    * which takes the match off the inbox list.
@@ -428,17 +270,5 @@ export class InteractionService {
       await closeEntry(tx, fromId, toId)
       return { ownLikeRemoved: count > 0 }
     })
-  }
-
-  async unpass(fromId: string, toId: string): Promise<void> {
-    await prisma.hiddenProfile.deleteMany({ where: { fromId, toId } })
-  }
-
-  async getHiddenProfileIds(profileId: string): Promise<string[]> {
-    const hidden = await prisma.hiddenProfile.findMany({
-      where: { fromId: profileId },
-      select: { toId: true },
-    })
-    return hidden.map((h) => h.toId)
   }
 }

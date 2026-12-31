@@ -4,19 +4,15 @@ import { api, safeApiCall } from '@/lib/api'
 import { bus } from '@/lib/bus'
 import {
   InboxItemSchema,
-  InteractionEdgePairSchema,
+  LikeResultSchema,
   type InboxItem,
-  type InteractionEdgePair,
+  type LikeResult,
 } from '@zod/interaction/interaction.dto'
 import {
   InteractionContextSchema,
   type InteractionContext,
 } from '@zod/interaction/interactionContext.dto'
-import type {
-  InboxResponse,
-  InteractionContextResponse,
-  InteractionEdgeResponse,
-} from '@zod/apiResponse.dto'
+import type { InboxResponse, InteractionContextResponse, LikeResponse } from '@zod/apiResponse.dto'
 import { storeError, storeSuccess, type StoreResponse } from '@/store/helpers'
 
 interface InteractionState {
@@ -76,45 +72,28 @@ export const useInteractionStore = defineStore('interaction', {
       }
     },
 
-    async sendLike(
-      targetId: string,
-      isAnonymous = true
-    ): Promise<StoreResponse<InteractionEdgePair>> {
+    async sendLike(targetId: string, isAnonymous = true): Promise<StoreResponse<LikeResult>> {
       try {
         const res = await safeApiCall(() =>
-          api.post<InteractionEdgeResponse>(`/interactions/like/${targetId}`, {
-            isAnonymous,
-          })
+          api.post<LikeResponse>(`/interactions/like/${targetId}`, { isAnonymous })
         )
-
-        // Parse and validate the response shape
-        const pair = InteractionEdgePairSchema.parse(res.data.pair)
+        const result = LikeResultSchema.parse(res.data)
 
         // The match pop-up shows whether or not this refetch succeeds
-        if (pair.isMatch) await this.fetchInbox()
+        if (result.isMatch) await this.fetchInbox()
         await this.fetchContext(targetId)
-        return storeSuccess(pair)
+        return storeSuccess(result)
       } catch (error) {
         console.error('Failed to like profile:', error)
         return storeError(error)
       }
     },
 
-    async updateLike(
-      targetId: string,
-      isAnonymous: boolean
-    ): Promise<StoreResponse<InteractionEdgePair>> {
+    async updateLike(targetId: string, isAnonymous: boolean): Promise<StoreResponse<void>> {
       try {
-        const res = await safeApiCall(() =>
-          api.patch<InteractionEdgeResponse>(`/interactions/like/${targetId}`, {
-            isAnonymous,
-          })
-        )
-
-        const pair = InteractionEdgePairSchema.parse(res.data.pair)
-
+        await safeApiCall(() => api.patch(`/interactions/like/${targetId}`, { isAnonymous }))
         await this.fetchContext(targetId)
-        return storeSuccess(pair)
+        return storeSuccess()
       } catch (error) {
         console.error('Failed to update like:', error)
         return storeError(error)

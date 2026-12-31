@@ -1,14 +1,7 @@
 import { FastifyPluginAsync } from 'fastify'
 import z from 'zod'
 import { rateLimitConfig, sendError } from '../helpers'
-import type {
-  InboxResponse,
-  InteractionContextResponse,
-  InteractionEdgeResponse,
-  InteractionEdgesResponse,
-  InteractionStatsResponse,
-  ReceivedLikesResponse,
-} from '@zod/apiResponse.dto'
+import type { InboxResponse, InteractionContextResponse, LikeResponse } from '@zod/apiResponse.dto'
 import { InteractionService } from '@/services/interaction.service'
 import { ProfileService } from '@/services/profile.service'
 import { ProfileMatchService } from '@/services/profileMatch.service'
@@ -154,39 +147,6 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
   )
 
   /**
-   * GET /
-   * Returns a dashboard summary: sent likes, matches, received likes, and new match count.
-   * @returns {InteractionStatsResponse}
-   */
-  fastify.get(
-    '/',
-    {
-      onRequest: [fastify.authenticate],
-      config: rateLimitConfig(fastify, '1 minute', 25),
-    },
-    async (req, reply) => {
-      const myId = req.session.profileId
-
-      try {
-        const [sent, matches, receivedLikes, newMatchesCount] = await Promise.all([
-          service.getLikesSent(myId),
-          service.getMatches(myId),
-          service.getLikesReceived(myId),
-          service.getNewMatchesCount(myId),
-        ])
-        const response: InteractionStatsResponse = {
-          success: true,
-          stats: { sent, matches, receivedLikes, newMatchesCount },
-        }
-        return reply.code(200).send(response)
-      } catch (err) {
-        fastify.log.error(err)
-        return sendError(reply, 500, 'Failed to fetch interactions')
-      }
-    }
-  )
-
-  /**
    * POST /like/:targetId
    * Likes a profile. Creates a new like or returns existing. If mutual, triggers a match.
    * Notifies the target of every match via WebSocket and email, and of a smile via
@@ -195,7 +155,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
    * the answer doesn't tell a block from any other reason.
    * @param {string} targetId - Profile ID to like (CUID)
    * @body {boolean} [isAnonymous=true] - Whether the like is anonymous (hidden from recipient)
-   * @returns {InteractionEdgeResponse}
+   * @returns {LikeResponse}
    */
   fastify.post<{ Params: { targetId: string } }>(
     '/like/:targetId',
@@ -213,18 +173,18 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
         if (!result) return sendError(reply, 404, 'Profile not found')
 
         const { isNewLike, ...likeResult } = result
-        const response: InteractionEdgeResponse = { success: true, pair: likeResult }
+        const response: LikeResponse = { success: true, ...likeResult }
         reply.code(200).send(response)
 
         if (isNewLike) {
           if (likeResult.isMatch) {
-            // A match is mutual and names both people, so it carries the initiator's edge
+            // A match is mutual and names both people, so it carries the sender's profile
             broadcastToProfile(fastify, targetId, {
               type: 'ws:new_match',
-              payload: likeResult.from,
+              payload: { profile: likeResult.from },
             })
             await notifierService.notifyProfile(targetId, 'new_match', {
-              name: likeResult.from.profile.publicName,
+              name: likeResult.from.publicName,
               path: '/inbox',
             })
           } else if (await claimSmileNotification(fastify.redis, myId, targetId)) {
@@ -247,7 +207,7 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
    * Updates the anonymity of an existing like (reveal or re-hide).
    * @param {string} targetId - Profile ID of the liked profile (CUID)
    * @body {boolean} isAnonymous - New anonymity state
-   * @returns {InteractionEdgeResponse}
+   * @returns {{ success: boolean }}
    */
   fastify.patch<{ Params: { targetId: string } }>(
     '/like/:targetId',
@@ -261,9 +221,8 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       const body = z.object({ isAnonymous: z.boolean() }).parse(req.body)
 
       try {
-        const pair = await service.updateLike(myId, targetId, body)
-        const response: InteractionEdgeResponse = { success: true, pair }
-        reply.code(200).send(response)
+        await service.updateLike(myId, targetId, body)
+        reply.code(200).send({ success: true })
 
         // Notify the recipient to refetch after a reveal or re-hide. No payload: it
         // would identify an anonymous sender.
@@ -306,163 +265,6 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       } catch (err) {
         fastify.log.error(err)
         return sendError(reply, 500, 'Failed to pass profile')
-      }
-    }
-  )
-
-  /**
-   * GET /received
-   * Returns all likes received by the current profile (anonymous likes show null sender).
-   * @returns {ReceivedLikesResponse}
-   */
-  fastify.get(
-    '/received',
-    {
-      onRequest: [fastify.authenticate],
-      config: rateLimitConfig(fastify, '1 minute', 5),
-    },
-    async (req, reply) => {
-      const myId = req.session.profileId
-
-      try {
-        const edges = await service.getLikesReceived(myId)
-        const response: ReceivedLikesResponse = { success: true, edges }
-        return reply.code(200).send(response)
-      } catch (err) {
-        fastify.log.error(err)
-        return sendError(reply, 500, 'Failed to fetch received likes')
-      }
-    }
-  )
-
-  /**
-   * POST /received/seen
-   * Records that the current profile's inbox displayed these received likes, so
-   * the daily smile email leaves them out.
-   * @body {string[]} likeIds - Ids of the displayed likes (CUID)
-   * @returns {{ success: boolean }}
-   */
-  fastify.post(
-    '/received/seen',
-    {
-      onRequest: [fastify.authenticate],
-      config: rateLimitConfig(fastify, '1 minute', 30),
-    },
-    async (req, reply) => {
-      const { likeIds } = z.object({ likeIds: z.array(z.string().cuid()) }).parse(req.body)
-      const myId = req.session.profileId
-
-      try {
-        await service.markInboxSeen(myId, likeIds)
-        return reply.code(200).send({ success: true })
-      } catch (err) {
-        fastify.log.error(err)
-        return sendError(reply, 500, 'Failed to mark likes as seen')
-      }
-    }
-  )
-
-  /**
-   * PATCH /received/:likeId/hide
-   * Hides a received like from the current profile's received-likes list.
-   * The sender is not notified and their like stays in place.
-   * @param {string} likeId - The received like's id (CUID)
-   * @returns {{ success: boolean }}
-   */
-  fastify.patch<{ Params: { likeId: string } }>(
-    '/received/:likeId/hide',
-    {
-      onRequest: [fastify.authenticate],
-      config: rateLimitConfig(fastify, '1 minute', 10),
-    },
-    async (req, reply) => {
-      const { likeId } = z.object({ likeId: z.string().cuid() }).parse(req.params)
-      const myId = req.session.profileId
-
-      try {
-        const hidden = await service.hideInboxItem(myId, likeId)
-        if (!hidden) return sendError(reply, 404, 'Like not found')
-        return reply.code(200).send({ success: true })
-      } catch (err) {
-        fastify.log.error(err)
-        return sendError(reply, 500, 'Failed to hide like')
-      }
-    }
-  )
-
-  /**
-   * GET /sent
-   * Returns all likes sent by the current profile.
-   * @returns {InteractionEdgesResponse}
-   */
-  fastify.get(
-    '/sent',
-    {
-      onRequest: [fastify.authenticate],
-      config: rateLimitConfig(fastify, '1 minute', 5),
-    },
-    async (req, reply) => {
-      const myId = req.session.profileId
-
-      try {
-        const edges = await service.getLikesSent(myId)
-        const response: InteractionEdgesResponse = { success: true, edges }
-        return reply.code(200).send(response)
-      } catch (err) {
-        fastify.log.error(err)
-        return sendError(reply, 500, 'Failed to fetch sent likes')
-      }
-    }
-  )
-
-  /**
-   * GET /matches
-   * Returns all mutual matches (profiles that liked each other) for the current profile.
-   * @returns {InteractionEdgesResponse}
-   */
-  fastify.get(
-    '/matches',
-    {
-      onRequest: [fastify.authenticate],
-      config: rateLimitConfig(fastify, '1 minute', 5),
-    },
-    async (req, reply) => {
-      const myId = req.session.profileId
-
-      try {
-        const edges = await service.getMatches(myId)
-        const response: InteractionEdgesResponse = { success: true, edges }
-        return reply.code(200).send(response)
-      } catch (err) {
-        fastify.log.error(err)
-        return sendError(reply, 500, 'Failed to fetch matches')
-      }
-    }
-  )
-
-  /**
-   * POST /matches/seen
-   * Records that the current profile's inbox displayed these matches, so they no
-   * longer count as new.
-   * @body {string[]} profileIds - Ids of the matched profiles displayed (CUID)
-   * @returns {{ success: boolean }}
-   */
-  fastify.post(
-    '/matches/seen',
-    {
-      onRequest: [fastify.authenticate],
-      config: rateLimitConfig(fastify, '1 minute', 30),
-    },
-    async (req, reply) => {
-      const { profileIds } = z.object({ profileIds: z.array(z.string().cuid()) }).parse(req.body)
-      const myId = req.session.profileId
-
-      try {
-        await service.markMatchesSeen(myId, profileIds)
-        return reply.code(200).send({ success: true })
-      } catch (err) {
-        fastify.log.error(err)
-        return sendError(reply, 500, 'Failed to mark matches as seen')
       }
     }
   )

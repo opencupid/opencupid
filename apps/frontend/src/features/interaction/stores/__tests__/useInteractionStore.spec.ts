@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
-import type {
-  InboxItem,
-  InteractionEdge,
-  InteractionEdgePair,
-} from '@zod/interaction/interaction.dto'
+import type { InboxItem, LikeResult } from '@zod/interaction/interaction.dto'
 import type { ProfileSummary } from '@zod/profile/profile.dto'
 
 const mockApi = vi.hoisted(() => ({
@@ -44,18 +40,10 @@ const profile = (id: string): ProfileSummary => ({
   location: { country: '' },
 })
 
-const edge = (id: string, isMatch: boolean): InteractionEdge => ({
-  profile: profile(id),
+const result = (isMatch: boolean): LikeResult => ({
   isMatch,
-  isNew: true,
-  isAnonymous: false,
-  createdAt: '2026-01-01T00:00:00.000Z',
-})
-
-const pair = (isMatch: boolean): InteractionEdgePair => ({
-  isMatch,
-  from: edge('me', isMatch),
-  to: edge(OTHER_ID, isMatch),
+  from: profile('me'),
+  to: profile(OTHER_ID),
 })
 
 const item = (
@@ -92,13 +80,13 @@ afterEach(() => {
 
 describe('useInteractionStore.sendLike', () => {
   it('without a match, updates the context and leaves the inbox alone', async () => {
-    mockApi.post.mockResolvedValue({ data: { success: true, pair: pair(false) } })
+    mockApi.post.mockResolvedValue({ data: { success: true, ...result(false) } })
     serve()
     const store = useInteractionStore()
 
     expect(await store.sendLike(OTHER_ID, false)).toMatchObject({
       success: true,
-      data: { isMatch: false },
+      data: result(false),
     })
 
     expect(inboxFetches()).toBe(0)
@@ -107,7 +95,7 @@ describe('useInteractionStore.sendLike', () => {
 
   it('on a match, shows the inbox as the server now lists it', async () => {
     const match = item(A, { kind: 'match', isSeen: true })
-    mockApi.post.mockResolvedValue({ data: { success: true, pair: pair(true) } })
+    mockApi.post.mockResolvedValue({ data: { success: true, ...result(true) } })
     serve(inbox(match))
     const store = useInteractionStore()
     store.items = [item(A)]
@@ -118,12 +106,12 @@ describe('useInteractionStore.sendLike', () => {
   })
 
   it('still reports the match when the refetch fails', async () => {
-    mockApi.post.mockResolvedValue({ data: { success: true, pair: pair(true) } })
+    mockApi.post.mockResolvedValue({ data: { success: true, ...result(true) } })
     mockApi.get.mockRejectedValue(new Error('429'))
 
     expect(await useInteractionStore().sendLike(OTHER_ID, false)).toMatchObject({
       success: true,
-      data: { isMatch: true },
+      data: result(true),
     })
   })
 })
@@ -131,7 +119,7 @@ describe('useInteractionStore.sendLike', () => {
 describe('useInteractionStore actions that leave the inbox as it is', () => {
   it.each(['passProfile', 'updateLike'] as const)('%s only updates the context', async (action) => {
     mockApi.post.mockResolvedValue({ data: { success: true } })
-    mockApi.patch.mockResolvedValue({ data: { success: true, pair: pair(false) } })
+    mockApi.patch.mockResolvedValue({ data: { success: true } })
     serve()
     const store = useInteractionStore()
 
@@ -246,7 +234,7 @@ describe('useInteractionStore lifecycle', () => {
     const store = useInteractionStore()
     await store.initialize()
 
-    handler('ws:new_match')(edge(OTHER_ID, true))
+    handler('ws:new_match')({ profile: profile(OTHER_ID) })
 
     await vi.waitFor(() => expect(store.items.map((i) => i.kind)).toEqual(['match']))
   })

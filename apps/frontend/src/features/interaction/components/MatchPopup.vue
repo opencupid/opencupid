@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { type InteractionEdgePair } from '@zod/interaction/interaction.dto'
+import { type LikeResult } from '@zod/interaction/interaction.dto'
 import { type PublicProfile } from '@zod/profile/profile.dto'
 
 import MatchPair from './MatchPair.vue'
@@ -9,7 +9,7 @@ import { useInteractionsViewModel } from '../composables/useInteractionsViewMode
 
 const props = defineProps<{
   profile: PublicProfile
-  match: InteractionEdgePair
+  match: LikeResult
   show: boolean
 }>()
 
@@ -57,8 +57,8 @@ const handleSubmitted = () => {
       </h6>
       <MatchPair
         class="mb-4"
-        :left="match.from.profile"
-        :right="match.to.profile"
+        :left="match.from"
+        :right="match.to"
       />
       <div class="text-center">
         <template v-if="context?.canMessage">

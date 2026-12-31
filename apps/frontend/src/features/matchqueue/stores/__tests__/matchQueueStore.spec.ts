@@ -69,14 +69,8 @@ const answer = (request: Request | undefined, ...names: string[]) =>
 
 /** Answers the nth smile or pass with success. */
 const save = (index: number) => {
-  const edge = {
-    profile: { id: 'x', publicName: 'x', profileImages: [], location: { country: '' } },
-    isMatch: false,
-    isNew: true,
-    isAnonymous: true,
-    createdAt: '2026-12-01T00:00:00.000Z',
-  }
-  return posts[index]!.resolve({ pair: { isMatch: false, from: edge, to: edge } })
+  const profile = { id: 'x', publicName: 'x', profileImages: [], location: { country: '' } }
+  return posts[index]!.resolve({ isMatch: false, from: profile, to: profile })
 }
 
 const setDating = (isDatingActive: boolean) => {

@@ -6,7 +6,9 @@ const context = ref<{ canMessage: boolean } | undefined>()
 vi.mock('../../composables/useInteractionsViewModel', () => ({
   useInteractionsViewModel: () => ({ contextFor: () => context }),
 }))
-vi.mock('../MatchPair.vue', () => ({ default: { template: '<div />' } }))
+vi.mock('../MatchPair.vue', () => ({
+  default: { name: 'MatchPair', props: ['left', 'right'], template: '<div />' },
+}))
 vi.mock('@/features/messaging/components/ContactFormPanel.vue', () => ({
   default: {
     name: 'ContactFormPanel',
@@ -22,7 +24,7 @@ const mountPopup = () =>
     props: {
       show: true,
       profile: { id: 'anna', publicName: 'Anna' } as any,
-      match: { isMatch: true, from: { profile: {} }, to: { profile: {} } } as any,
+      match: { isMatch: true, from: { id: 'me' }, to: { id: 'anna' } } as any,
     },
     global: {
       stubs: { BModal: { template: '<div><slot /></div>' } },
@@ -35,6 +37,11 @@ beforeEach(() => {
 })
 
 describe('MatchPopup', () => {
+  it('shows the two people who matched', () => {
+    const pair = mountPopup().findComponent({ name: 'MatchPair' })
+    expect(pair.props()).toEqual({ left: { id: 'me' }, right: { id: 'anna' } })
+  })
+
   it.each([
     ['is unknown', undefined],
     ['forbids messages', { canMessage: false }],
@@ -85,7 +92,7 @@ describe('MatchPopup in its modal', () => {
       props: {
         show: true,
         profile: { id: 'anna', publicName: 'Anna' } as any,
-        match: { isMatch: true, from: { profile: {} }, to: { profile: {} } } as any,
+        match: { isMatch: true, from: { id: 'me' }, to: { id: 'anna' } } as any,
       },
       global: { stubs: { transition: false }, mocks: { $t: (k: string) => k } },
     })

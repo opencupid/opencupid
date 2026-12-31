@@ -27,13 +27,7 @@ import type { LocationDTO } from '@zod/dto/location.dto'
 import type { VersionDTO } from '@zod/dto/version.dto'
 import type { DatingPreferencesFormType } from '@zod/match/filters.form'
 import { AuthErrorCodes } from '@zod/user/auth.dto'
-import {
-  type InboxItem,
-  type InteractionEdgePair,
-  type InteractionEdge,
-  type InteractionStats,
-  type ReceivedLike,
-} from './interaction/interaction.dto'
+import { type InboxItem, type LikeResult } from './interaction/interaction.dto'
 
 import type { OwnerPost, PublicPostWithProfile, PublicPostDetail } from '@zod/post/post.dto'
 import type { OwnerEvent, PublicEvent, PublicEventDetail } from '@zod/event/event.dto'
@@ -106,11 +100,7 @@ export type EditMessageResponse = ApiSuccess<{
 export type InitiateConversationResponse = ApiSuccess<{}>
 
 export type InboxResponse = ApiSuccess<{ items: InboxItem[] }>
-export type InteractionEdgesResponse = ApiSuccess<{ edges: InteractionEdge[] }>
-export type ReceivedLikesResponse = ApiSuccess<{ edges: ReceivedLike[] }>
-export type InteractionEdgeResponse = ApiSuccess<{ pair: InteractionEdgePair }>
-export type InteractionEdgeCountResponse = ApiSuccess<{ count: number }>
-export type InteractionStatsResponse = ApiSuccess<{ stats: InteractionStats }>
+export type LikeResponse = ApiSuccess<LikeResult>
 export type InteractionContextResponse = ApiSuccess<{ context: InteractionContext }>
 
 export type MatchQueueResponse = ApiSuccess<{ items: MatchQueueItem[] }>
