@@ -7,6 +7,8 @@ vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (k: string) => k }) }))
 const toastInfo = vi.fn()
 vi.mock('vue-toastification', () => ({ useToast: () => ({ info: toastInfo }) }))
 
+const mapMethods = vi.hoisted(() => ({ focusItem: vi.fn(), restoreZoom: vi.fn() }))
+
 // stub child components
 vi.mock('@/features/map/components/OsmPoiMap.vue', () => ({
   default: {
@@ -25,6 +27,7 @@ vi.mock('@/features/map/components/OsmPoiMap.vue', () => ({
       'fetchPopupData',
     ],
     emits: ['map:ready', 'item:select', 'bounds:changed'],
+    methods: mapMethods,
   },
 }))
 vi.mock('@/features/shared/components/MapPlaceholder.vue', () => ({
@@ -341,6 +344,8 @@ describe('BrowseProfiles view', () => {
     toastInfo.mockClear()
     mockPush.mockClear()
     mockReplace.mockClear()
+    mapMethods.focusItem.mockClear()
+    mapMethods.restoreZoom.mockClear()
   })
 
   const mountComponent = (component: Component = BrowseProfiles) => {
@@ -493,7 +498,7 @@ describe('BrowseProfiles view', () => {
     await nextTick()
 
     const map = wrapper.findComponent({ name: 'OsmPoiMap' })
-    expect(map.props('highlightedLocation')).toEqual([47.5, 19.0])
+    expect(mapMethods.focusItem).toHaveBeenCalledExactlyOnceWith([47.5, 19.0])
     expect(map.props('pulsePoi')).toEqual({ id: 'post-42', point: { lat: 47.5, lon: 19.0 } })
   })
 
@@ -531,7 +536,7 @@ describe('BrowseProfiles view', () => {
     })
   })
 
-  it('recenters the map (highlightedLocation) when an item with a valid location is selected', async () => {
+  it('recenters the map when an item with a valid location is selected', async () => {
     const wrapper = mountComponent()
     const nearby = wrapper.findComponent({ name: 'NearbyFeatures' })
     await nearby.vm.$emit('item:select', {
@@ -544,9 +549,48 @@ describe('BrowseProfiles view', () => {
       location: { lat: 51.5, lon: -0.1, country: 'GB', cityName: 'London' } as any,
     })
     await nextTick()
-    const map = wrapper.findComponent({ name: 'OsmPoiMap' })
-    expect(map.props('highlightedLocation')).toEqual([51.5, -0.1])
+    expect(mapMethods.focusItem).toHaveBeenCalledExactlyOnceWith([51.5, -0.1])
   })
+
+  describe('item focus', () => {
+    const location = { country: 'HU', cityName: 'Budapest', lat: 47.5, lon: 19.0 }
+
+    it.each(['profile', 'post', 'event', 'community'])(
+      'flies to a %s picked in search and opens it',
+      (kind) => {
+        const search = mountComponent().findComponent({ name: 'SearchBar' })
+        search.vm.$emit(`${kind}:select`, { id: 'x1', location })
+        expect(mapMethods.focusItem).toHaveBeenCalledExactlyOnceWith([47.5, 19.0])
+        expect(mockPush).toHaveBeenCalledOnce()
+      }
+    )
+
+    it('does not move the map for an item without coordinates', () => {
+      const search = mountComponent().findComponent({ name: 'SearchBar' })
+      search.vm.$emit('post:select', { id: 'x1', location: { country: 'HU' } })
+      expect(mapMethods.focusItem).not.toHaveBeenCalled()
+      expect(mockPush).toHaveBeenCalledOnce()
+    })
+
+    it('does not focus the item of a clicked marker', () => {
+      mountComponent().findComponent({ name: 'OsmPoiMap' }).vm.$emit('item:select', 'x1')
+      expect(mapMethods.focusItem).not.toHaveBeenCalled()
+    })
+
+    it('restores the zoom when the detail closes, not when it changes', async () => {
+      mountComponent()
+      mockDetail.value = { type: 'profile', id: 'p1' }
+      await nextTick()
+      mockDetail.value = { type: 'profile', id: 'p2' }
+      await nextTick()
+      expect(mapMethods.restoreZoom).not.toHaveBeenCalled()
+
+      mockDetail.value = null
+      await nextTick()
+      expect(mapMethods.restoreZoom).toHaveBeenCalledOnce()
+    })
+  })
+
   describe('onboarding redirect', () => {
     beforeEach(() => {
       ownerProfileState.profile.isOnboarded = true

@@ -22,11 +22,10 @@ const emit = defineEmits<{
 
 const mapEl = ref<HTMLDivElement | null>(null)
 
-const { popupItem, popupFullData, popupTarget, zoomIn, zoomOut } = useMapController(
-  mapEl,
-  props,
-  emit
-)
+const { popupItem, popupFullData, popupTarget, zoomIn, zoomOut, focusItem, restoreZoom } =
+  useMapController(mapEl, props, emit)
+
+defineExpose({ focusItem, restoreZoom })
 </script>
 
 <template>

@@ -80,6 +80,7 @@ vi.mock('leaflet', () => {
     flyTo: vi.fn().mockReturnThis(),
     fitBounds: vi.fn().mockReturnThis(),
     flyToBounds: vi.fn().mockReturnThis(),
+    getBoundsZoom: vi.fn(() => 9),
 
     getZoom: vi.fn(() => 10),
     getSize: vi.fn(() => ({ x: 1000, y: 800 })),

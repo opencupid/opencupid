@@ -29,7 +29,8 @@ import { useI18n } from '@/lib/i18n'
 type MapPhase = 'uninitialized' | 'loading' | 'ready' | 'suspended'
 
 interface DeferredWork {
-  highlight?: [number, number]
+  /** Place or item to fly to; the last one asked for wins. */
+  target?: { point: [number, number]; isItem: boolean }
   focusBounds?: MapBounds
 }
 
@@ -171,6 +172,7 @@ export function useMapController(
     })
 
     map.on('moveend', emitBounds)
+    trackFlights()
 
     resizeObserver = new ResizeObserver(() => {
       const size = map.getSize()
@@ -240,10 +242,11 @@ export function useMapController(
   }
 
   function drainDeferred(): void {
-    if (deferred.highlight) {
-      const point = deferred.highlight
-      deferred.highlight = undefined
-      showHighlight(point)
+    if (deferred.target) {
+      const { point, isItem } = deferred.target
+      deferred.target = undefined
+      if (isItem) focusItem(point)
+      else showHighlight(point)
     }
     if (deferred.focusBounds) {
       const bounds = deferred.focusBounds
@@ -410,11 +413,12 @@ export function useMapController(
         // centre on it and let the host open the grid, which lists the area
         // nearest-first from the map centre, i.e. the cluster's members first.
         map.setView([cluster.lat, cluster.lon], MAP_MAX_ZOOM)
+        // The map only starts zooming in the next frame, but opening the grid
+        // can close an item's detail before that.
+        returnZoom = null
         emit('cluster:max-zoom')
       } else {
-        map.flyTo([cluster.lat, cluster.lon], cluster.expansionZoom, {
-          duration: 0.5,
-        })
+        fly([cluster.lat, cluster.lon], cluster.expansionZoom, 0.5)
       }
     })
 
@@ -443,25 +447,95 @@ export function useMapController(
     refreshTargets()
   }
 
+  // ── Flights ───────────────────────────────────────────────────────────
+
+  // Where the latest flight ends. Mid-flight the map itself only knows an
+  // interpolated centre and zoom. Each is kept until the map starts moving
+  // (centre) or zooming (both) for another reason.
+  let flightCenter: L.LatLngExpression | null = null
+  let flightZoom: number | null = null
+  // Zoom to go back to once the user is done with the item the map flew to.
+  let returnZoom: number | null = null
+
+  function trackFlights(): void {
+    // Flights fire these too, as they start; fly() and focusItem() set the
+    // values after that. The end events are no use here: an earlier zoom
+    // animation can end while a flight is running.
+    map.on('zoomstart', () => {
+      flightZoom = null
+      returnZoom = null
+    })
+    map.on('movestart', () => {
+      flightCenter = null
+    })
+    // Dragging stops a flight wherever its zoom happens to be, so the zoom is
+    // finished after the drag. Inertia would move the map at the same time.
+    map.on('dragstart', () => {
+      map.options.inertia = !isBetweenZooms()
+    })
+    map.on('dragend', () => {
+      if (!isBetweenZooms()) return
+      const zoom = returnZoom
+      fly(map.getCenter(), flightZoom!, 0.25)
+      returnZoom = zoom
+    })
+  }
+
+  function isBetweenZooms(): boolean {
+    return flightZoom !== null && map.getZoom() !== flightZoom
+  }
+
+  function fly(center: L.LatLngExpression, zoom: number, duration: number): void {
+    map.flyTo(center, zoom, { duration })
+    flightCenter = center
+    flightZoom = zoom
+  }
+
+  function canFly(): boolean {
+    if (phase !== 'ready') return false
+    const size = map.getSize()
+    return size.x > 0 && size.y > 0
+  }
+
+  /**
+   * Flies to an item, zooming in if needed, and keeps the zoom to go back to
+   * with restoreZoom(). Moving on to another item keeps the zoom from before
+   * the first one.
+   */
+  function focusItem(point: [number, number]): void {
+    if (!isValidLatLng(point)) return
+    if (!canFly()) {
+      deferred.target = { point, isItem: true }
+      return
+    }
+    // Leaflet can report fractional values.
+    const zoom = returnZoom ?? flightZoom ?? Math.round(map.getZoom())
+    fly(point, Math.max(zoom, SEARCH_FOCUS_ZOOM), 1)
+    if (zoom < SEARCH_FOCUS_ZOOM) returnZoom = zoom
+  }
+
+  /** Undoes focusItem()'s zoom, unless the map was zoomed otherwise since. */
+  function restoreZoom(): void {
+    if (deferred.target?.isItem) deferred.target = undefined
+    const zoom = returnZoom
+    returnZoom = null
+    if (zoom === null || !canFly()) return
+    fly(flightCenter ?? map.getCenter(), zoom, 0.5)
+  }
+
   // ── Highlighted location (search-driven flyTo) ────────────────────────
 
   function showHighlight(point: [number, number]): void {
     if (!isValidLatLng(point)) return
-    if (phase !== 'ready') {
-      deferred.highlight = point
+    if (!canFly()) {
+      deferred.target = { point, isItem: false }
       return
     }
-    const size = map.getSize()
-    if (size.x === 0 || size.y === 0) {
-      deferred.highlight = point
-      return
-    }
-    map.flyTo(point, SEARCH_FOCUS_ZOOM, { duration: 1 })
+    fly(point, SEARCH_FOCUS_ZOOM, 1)
   }
 
   function showFocusBounds(bounds: MapBounds, animate = true): void {
-    const size = phase === 'ready' ? map.getSize() : null
-    if (!size || size.x === 0 || size.y === 0) {
+    if (!canFly()) {
       deferred.focusBounds = bounds
       return
     }
@@ -469,8 +543,13 @@ export function useMapController(
       [bounds.south, bounds.west],
       [bounds.north, bounds.east],
     ]
-    if (animate) map.flyToBounds(latLngs, { duration: 1 })
-    else map.fitBounds(latLngs, { animate: false })
+    if (!animate) {
+      map.fitBounds(latLngs, { animate: false })
+      return
+    }
+    map.flyToBounds(latLngs, { duration: 1 })
+    flightCenter = [(bounds.south + bounds.north) / 2, (bounds.west + bounds.east) / 2]
+    flightZoom = map.getBoundsZoom(latLngs)
   }
 
   // ── Marker emphasis and pulse (browse grid ↔ map) ─────────────────────
@@ -629,5 +708,5 @@ export function useMapController(
     { immediate: true }
   )
 
-  return { popupItem, popupFullData, popupTarget, zoomIn, zoomOut }
+  return { popupItem, popupFullData, popupTarget, zoomIn, zoomOut, focusItem, restoreZoom }
 }

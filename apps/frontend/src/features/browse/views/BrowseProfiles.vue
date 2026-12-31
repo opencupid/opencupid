@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onActivated, onMounted, provide, ref, toRef, watch } from 'vue'
+import { computed, onActivated, onMounted, provide, ref, toRef, useTemplateRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -61,7 +61,7 @@ import MatchQueuePanel from '@/features/matchqueue/components/MatchQueuePanel.vu
 import type { BrowseListItem } from '@zod/browse/browseList.dto'
 import type { PublicTag } from '@zod/tag/tag.dto'
 import { useUserContentStore } from '@/features/userContent/stores/userContentStore'
-import { toGeoPoint, type GeoPoint } from '@zod/dto/location.dto'
+import { toGeoPoint, type GeoPoint, type LocationDTO } from '@zod/dto/location.dto'
 import type { UserContentMetadata } from '@zod/userContent/userContent.dto'
 import InviteCtaShareDialog from '@/features/app/components/InviteCtaShareDialog.vue'
 import type { SharePayload } from '@/features/app/components/ShareSheet.vue'
@@ -253,6 +253,30 @@ function handleProfileSelect(profile: { id: string }) {
   router.push(detailRoute('profile', profile.id, gridQuery.value))
 }
 
+// ── Item focus ─────────────────────────────────────────────────────
+// Picking an item outside the map (nearby strip, search) flies the map to it;
+// closing its detail brings back the zoom the user had before. Marker clicks
+// don't need this: the marker is already on screen.
+const mapRef = useTemplateRef('mapRef')
+
+function focusItem(item: { location?: LocationDTO | null }): GeoPoint | null {
+  const point = item.location ? toGeoPoint(item.location) : null
+  if (point) mapRef.value?.focusItem([point.lat, point.lon])
+  return point
+}
+
+watch(detail, (d) => {
+  if (!d) mapRef.value?.restoreZoom()
+})
+
+function onSearchSelect(
+  select: (item: { id: string }) => void,
+  item: { id: string; location?: LocationDTO | null }
+) {
+  focusItem(item)
+  select(item)
+}
+
 // ── Browse grid ────────────────────────────────────────────────────
 // The grid mirrors the map: it lists what is inside the map's current
 // bounds, with the same tag and layer filters (loaded below, once the URL
@@ -379,18 +403,9 @@ watch(
   { immediate: true }
 )
 
-// NearbyFeatures lives outside the map, so picking an item there must move the
-// map for context. Map-marker clicks (handleMarkerSelect) and SearchBar's
-// post:select don't need this — the marker click is already on-screen, and
-// SearchBar emits its own location:set alongside post:select.
 function onNearbyItemSelect(item: UserContentMetadata) {
-  if (item.location) {
-    const point = toGeoPoint(item.location)
-    if (point) {
-      highlightedLocation.value = [point.lat, point.lon]
-      pulsePoi.value = { id: item.id, point }
-    }
-  }
+  const point = focusItem(item)
+  if (point) pulsePoi.value = { id: item.id, point }
   if (item.kind === 'post') handlePostSelect({ id: item.id })
   else if (item.kind === 'event') handleEventSelect({ id: item.id })
   else if (item.kind === 'community') handleCommunitySelect({ id: item.id })
@@ -495,10 +510,10 @@ onMounted(async () => {
           :viewer-profile="viewerProfile"
           :available-tags="availableTags"
           @location:set="onLocationSet"
-          @profile:select="handleProfileSelect"
-          @post:select="handlePostSelect"
-          @event:select="handleEventSelect"
-          @community:select="handleCommunitySelect"
+          @profile:select="onSearchSelect(handleProfileSelect, $event)"
+          @post:select="onSearchSelect(handlePostSelect, $event)"
+          @event:select="onSearchSelect(handleEventSelect, $event)"
+          @community:select="onSearchSelect(handleCommunitySelect, $event)"
         />
       </div>
 
@@ -531,6 +546,7 @@ onMounted(async () => {
 
         <OsmPoiMap
           v-if="viewerProfile"
+          ref="mapRef"
           :items="allPois"
           :clusters="clusters"
           :icon-resolver="iconResolver"
