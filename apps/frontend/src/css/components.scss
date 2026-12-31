@@ -490,6 +490,12 @@ button.tool-panel-cell:not(.btn) {
   visibility: visible;
 }
 
+// The panel root takes the focus on opening (see focusPanel.ts) but isn't a
+// control, so it shows no focus ring.
+.offcanvas:focus-visible {
+  outline: none;
+}
+
 // ─── Dark mode ───────────────────────────────────────────────────────
 [data-bs-theme='dark'] {
   // Follows --bs-light, which becomes a dark paper tone (see main.scss).
