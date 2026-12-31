@@ -149,9 +149,17 @@ still share one card and count as displayed with it.
 
 ## Release
 
-Tabs opened before the deploy call removed endpoints until they are reloaded, so
-their inbox stops updating. No compatibility routes are added. Their match toast
-keeps working, because it reads only `profile` from the payload.
+Tabs opened before the deploy keep running the old code until they are reloaded:
+
+- The inbox and its notification dot stop updating.
+- The smile and pass buttons disappear from profiles, because the old code reads
+  the removed flags as "not eligible".
+- A smile sent from the match queue is saved, but the old code can't read the
+  answer. It shows an error and puts the card back.
+
+The match toast keeps working, because it reads only `profile` from the payload.
+The update banner, which checks for a new version every 5 minutes, asks the user
+to reload. No compatibility routes are added.
 
 Changeset: `patch` for backend, frontend and shared.
 
