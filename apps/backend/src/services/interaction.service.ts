@@ -292,22 +292,39 @@ export class InteractionService {
     )
   }
 
+  /**
+   * The listed matches (see getMatches) whose like the profile's inbox has not
+   * shown yet, neither as a received smile nor as a match.
+   */
   async getNewMatchesCount(profileId: string): Promise<number> {
     return await prisma.likedProfile.count({
       where: {
         fromId: profileId,
         to: {
           likesSent: {
-            some: { toId: profileId },
+            some: { toId: profileId, seenAt: null },
           },
         },
-        isNew: true, // Only fetch new matches
+        isNew: true,
       },
     })
   }
 
   /**
-   * Marks any mutual likes between profileA and profileB as no longer "new".
+   * Records when the inbox first showed the profile its matches with these
+   * people, on the likes received from them. The matches stay listed until
+   * someone writes, see markMatchAsSeen.
+   */
+  async markMatchesSeen(profileId: string, matchedProfileIds: string[]): Promise<void> {
+    await prisma.likedProfile.updateMany({
+      where: { fromId: { in: matchedProfileIds }, toId: profileId, seenAt: null },
+      data: { seenAt: new Date() },
+    })
+  }
+
+  /**
+   * Marks any mutual likes between profileA and profileB as no longer "new",
+   * which takes the match off the inbox list.
    */
   async markMatchAsSeen(profileAId: string, profileBId: string): Promise<void> {
     await prisma.likedProfile.updateMany({

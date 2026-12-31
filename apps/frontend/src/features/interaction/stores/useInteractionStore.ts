@@ -75,7 +75,7 @@ export const useInteractionStore = defineStore('interaction', {
       }
     },
 
-    async fetchInteractions() {
+    async fetchInteractions(): Promise<StoreResponse<void>> {
       const seq = ++fetchSeq
       this.loading = true
       try {
@@ -114,7 +114,9 @@ export const useInteractionStore = defineStore('interaction', {
         if (pair.isMatch) {
           this.matches.push(pair.to)
           this.receivedLikes = this.receivedLikes.filter((e) => e.profile?.id !== targetId)
-          this.newMatchesCount++
+          // Only the server knows whether the match counts as new: not when the
+          // viewer had already seen the smile they returned.
+          await this.fetchInteractions()
         } else {
           this.sent.push(pair.to)
         }
@@ -178,6 +180,23 @@ export const useInteractionStore = defineStore('interaction', {
         return storeSuccess()
       } catch (error) {
         console.error('Failed to mark received likes as seen:', error)
+        return storeError(error)
+      }
+    },
+
+    async markMatchesSeen(): Promise<StoreResponse<void>> {
+      // The refetch below makes the list call this again, which ends here.
+      if (this.newMatchesCount === 0) return storeSuccess()
+      const reportedCount = this.newMatchesCount
+      const profileIds = this.matches.map((m) => m.profile.id)
+      try {
+        await safeApiCall(() => api.post('/interactions/matches/seen', { profileIds }))
+        // Holds even if the refetch fails. A match that arrived since still counts.
+        this.newMatchesCount = Math.max(0, this.newMatchesCount - reportedCount)
+        // Refetch for the same reason as in markReceivedLikesSeen.
+        return await this.fetchInteractions()
+      } catch (error) {
+        console.error('Failed to mark matches as seen:', error)
         return storeError(error)
       }
     },

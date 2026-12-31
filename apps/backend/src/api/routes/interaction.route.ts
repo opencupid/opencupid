@@ -358,6 +358,33 @@ const interactionRoutes: FastifyPluginAsync = async (fastify) => {
       }
     }
   )
+
+  /**
+   * POST /matches/seen
+   * Records that the current profile's inbox displayed these matches, so they no
+   * longer count as new.
+   * @body {string[]} profileIds - Ids of the matched profiles displayed (CUID)
+   * @returns {{ success: boolean }}
+   */
+  fastify.post(
+    '/matches/seen',
+    {
+      onRequest: [fastify.authenticate],
+      config: rateLimitConfig(fastify, '1 minute', 30),
+    },
+    async (req, reply) => {
+      const { profileIds } = z.object({ profileIds: z.array(z.string().cuid()) }).parse(req.body)
+      const myId = req.session.profileId
+
+      try {
+        await service.markMatchesSeen(myId, profileIds)
+        return reply.code(200).send({ success: true })
+      } catch (err) {
+        fastify.log.error(err)
+        return sendError(reply, 500, 'Failed to mark matches as seen')
+      }
+    }
+  )
 }
 
 export default interactionRoutes

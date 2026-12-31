@@ -7,11 +7,11 @@ export function useNotificationState() {
   const interactionStore = useInteractionStore()
 
   const hasUnreadMessages = computed(() => messageStore.hasUnreadMessages)
-  // Anonymous likes cannot be dismissed, so they notify only until they are seen.
+  // Matches and received likes notify until the inbox has shown them.
   const hasMatchNotifications = computed(
     () =>
       interactionStore.newMatchesCount > 0 ||
-      interactionStore.receivedLikes.some((like) => like.profile || !like.isSeen)
+      interactionStore.receivedLikes.some((like) => !like.isSeen)
   )
   const hasNotifications = computed(() => hasUnreadMessages.value || hasMatchNotifications.value)
 

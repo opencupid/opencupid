@@ -64,6 +64,7 @@ function pair(isMatch: boolean): InteractionEdgePair {
 beforeEach(() => {
   setActivePinia(createPinia())
   mockApi.post.mockReset()
+  mockApi.get.mockReset()
 })
 
 describe('useInteractionStore.sendLike', () => {
@@ -92,14 +93,21 @@ describe('useInteractionStore.sendLike', () => {
     expect(store.sent).toHaveLength(0)
   })
 
-  it('on a match, increments newMatchesCount for the initiator', async () => {
+  it.each([0, 1])('on a match, takes the new match count from the server (%i)', async (count) => {
     mockApi.post.mockResolvedValueOnce({ data: { success: true, pair: pair(true) } })
+    mockApi.get.mockResolvedValueOnce({
+      data: {
+        success: true,
+        stats: { sent: [], matches: [pair(true).to], receivedLikes: [], newMatchesCount: count },
+      },
+    })
     const store = useInteractionStore()
-    expect(store.newMatchesCount).toBe(0)
 
     await store.sendLike(OTHER_ID, false)
 
-    expect(store.newMatchesCount).toBe(1)
+    expect(mockApi.get).toHaveBeenCalledWith('/interactions')
+    expect(store.newMatchesCount).toBe(count)
+    expect(store.matches).toHaveLength(1)
   })
 
   it('on a match, removes the now-mutual entry from receivedLikes', async () => {
@@ -295,5 +303,68 @@ describe('useInteractionStore.markReceivedLikesSeen', () => {
 
     expect((await store.markReceivedLikesSeen()).success).toBe(false)
     expect(store.receivedLikes[0]?.isSeen).toBe(false)
+  })
+})
+
+describe('useInteractionStore.markMatchesSeen', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    setActivePinia(createPinia())
+  })
+
+  const match = edge(profile(OTHER_ID, 'Other'), true)
+  const stats = (matches: InteractionEdge[], newMatchesCount: number) => ({
+    data: { success: true, stats: { sent: [], matches, receivedLikes: [], newMatchesCount } },
+  })
+
+  it('reports the listed matches, then clears the count and keeps them listed', async () => {
+    mockApi.post.mockResolvedValue({ data: { success: true } })
+    mockApi.get.mockResolvedValue(stats([match], 0))
+    const store = useInteractionStore()
+    store.matches = [match]
+    store.newMatchesCount = 1
+
+    expect((await store.markMatchesSeen()).success).toBe(true)
+
+    expect(mockApi.post).toHaveBeenCalledExactlyOnceWith('/interactions/matches/seen', {
+      profileIds: [OTHER_ID],
+    })
+    expect(store.newMatchesCount).toBe(0)
+    expect(store.matches).toHaveLength(1)
+  })
+
+  it('does nothing when no match is new', async () => {
+    const store = useInteractionStore()
+    store.matches = [match]
+
+    expect((await store.markMatchesSeen()).success).toBe(true)
+
+    expect(mockApi.post).not.toHaveBeenCalled()
+    expect(mockApi.get).not.toHaveBeenCalled()
+  })
+
+  it('clears only the reported matches when the refetch fails, and returns its error', async () => {
+    mockApi.get.mockRejectedValue(new Error('429'))
+    const store = useInteractionStore()
+    store.matches = [match]
+    store.newMatchesCount = 1
+    mockApi.post.mockImplementation(async () => {
+      store.onNewMatch(edge(profile('late', 'Late'), true)) // arrives meanwhile
+      return { data: { success: true } }
+    })
+
+    expect((await store.markMatchesSeen()).success).toBe(false)
+    expect(store.newMatchesCount).toBe(1)
+  })
+
+  it('keeps the count when the call fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    mockApi.post.mockRejectedValue(new Error('offline'))
+    const store = useInteractionStore()
+    store.matches = [match]
+    store.newMatchesCount = 1
+
+    expect((await store.markMatchesSeen()).success).toBe(false)
+    expect(store.newMatchesCount).toBe(1)
   })
 })

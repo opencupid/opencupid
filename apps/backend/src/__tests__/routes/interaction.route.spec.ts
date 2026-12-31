@@ -59,6 +59,7 @@ beforeEach(async () => {
     updateLike: vi.fn(),
     hideReceivedLike: vi.fn(),
     markReceivedLikesSeen: vi.fn(),
+    markMatchesSeen: vi.fn(),
   }
   mockProfileService = {
     getInteractionContextSourceById: vi.fn(),
@@ -593,6 +594,36 @@ describe('GET /context/:targetId', () => {
     mockProfileService.getInteractionContextSourceById.mockRejectedValue(new Error('boom'))
 
     await handler(makeReq({ params: { targetId } }), reply as any)
+
+    expect(reply.statusCode).toBe(500)
+  })
+})
+
+describe('POST /matches/seen', () => {
+  const profileIds = ['cprof0000000000000000001', 'cprof0000000000000000002']
+  const shown = (body?: unknown) =>
+    fastify.routes['POST /matches/seen'](
+      makeReq({ session: { profileId: 'p1' }, body }),
+      reply as any
+    )
+
+  it('marks the given matches for the session profile only, whatever the body says', async () => {
+    await shown({ profileIds, fromId: 'p2', profileId: 'p2' })
+
+    expect(mockService.markMatchesSeen).toHaveBeenCalledExactlyOnceWith('p1', profileIds)
+    expect(reply.statusCode).toBe(200)
+    expect(reply.payload).toEqual({ success: true })
+  })
+
+  it('rejects a call that does not say which matches were shown', async () => {
+    await expect(shown()).rejects.toThrow()
+    expect(mockService.markMatchesSeen).not.toHaveBeenCalled()
+  })
+
+  it('returns 500 when the service throws', async () => {
+    mockService.markMatchesSeen.mockRejectedValue(new Error('db'))
+
+    await shown({ profileIds })
 
     expect(reply.statusCode).toBe(500)
   })

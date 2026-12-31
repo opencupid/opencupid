@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
 import { type InteractionEdge } from '@zod/interaction/interaction.dto'
 import ProfileThumbnail from '@/features/images/components/ProfileThumbnail.vue'
+import { useInteractionsViewModel } from '../composables/useInteractionsViewModel'
 
 const props = defineProps<{ edges: InteractionEdge[] }>()
 defineEmits<{
@@ -10,6 +12,18 @@ defineEmits<{
 
 const profiles = computed(() =>
   props.edges.filter((edge) => edge.isNew).map((edge) => edge.profile)
+)
+
+const { markMatchesSeen } = useInteractionsViewModel()
+
+// The listed matches stop notifying once the viewer had them on screen.
+const visibility = useDocumentVisibility()
+watch(
+  [profiles, visibility],
+  () => {
+    if (visibility.value === 'visible' && profiles.value.length > 0) markMatchesSeen()
+  },
+  { immediate: true }
 )
 </script>
 
