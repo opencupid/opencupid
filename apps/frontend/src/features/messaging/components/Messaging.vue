@@ -10,11 +10,9 @@ import PublicProfileView from '@/features/publicprofile/components/PublicProfile
 import { useMessagingViewModel } from '../composables/useMessagingViewModel'
 import { useNotificationState } from '@/features/app/composables/useNotificationState'
 import { useDetailPanel } from '@/features/app/composables/useDetailPanel'
-import { useOwnerProfileStore } from '@/features/myprofile/stores/ownerProfileStore'
 import { useRouter } from 'vue-router'
-import { computed, onMounted, ref } from 'vue'
-import { useInfiniteScroll } from '@vueuse/core'
-import type { ReceivedLike } from '@zod/interaction/interaction.dto'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useDocumentVisibility, useInfiniteScroll } from '@vueuse/core'
 
 defineOptions({ name: 'Messaging' })
 
@@ -43,20 +41,20 @@ const {
   handleMatchSelect,
   setArchived,
   handleProfileSelect,
+  items,
+  smiles,
   matches,
-  haveMatches,
+  fetchInbox,
+  markInboxSeen,
+  hideInboxItem,
   showEmptyState,
 } = useMessagingViewModel()
 
 const panel = useDetailPanel()
 
-const ownerProfileStore = useOwnerProfileStore()
-const isDatingActive = computed(() => ownerProfileStore.profile?.isDatingActive === true)
-
 // Click on a "received like" → fetch profile + push into the global detail panel.
-async function onReceivedLikeSelect(like: ReceivedLike) {
-  if (!like.profile) return
-  const profile = await handleProfileSelect(like.profile.id)
+async function onReceivedLikeSelect(profileId: string) {
+  const profile = await handleProfileSelect(profileId)
   if (profile) panel.show(PublicProfileView, { profileId: profile.id })
 }
 
@@ -69,8 +67,23 @@ useInfiniteScroll(scrollEl, fetchMoreConversations, {
 
 onMounted(async () => {
   await initialize()
-  await fetchConversations()
+  await Promise.all([fetchConversations(), fetchInbox()])
 })
+
+// No live updates reach a hidden tab, so the inbox is refreshed on return to it.
+const visibility = useDocumentVisibility()
+watch(visibility, (state) => {
+  if (state === 'visible') fetchInbox()
+})
+
+// Smiles and matches stop notifying once the viewer had them on screen.
+watch(
+  [items, visibility],
+  () => {
+    if (visibility.value === 'visible' && items.value.length > 0) markInboxSeen()
+  },
+  { immediate: true }
+)
 
 function handleSelectConvo(convo: ConversationSummary) {
   emit('convo:select', convo.conversationId)
@@ -106,18 +119,21 @@ function handleSelectConvo(convo: ConversationSummary) {
       class="flex-grow-1 overflow-auto hide-scrollbar p-2"
     >
       <div
-        v-if="isDatingActive"
+        v-if="smiles.length"
         class="mb-3"
       >
-        <ReceivedLikesTeaser @interaction:selected="onReceivedLikeSelect" />
+        <ReceivedLikesTeaser
+          :items="smiles"
+          @select:profile="onReceivedLikeSelect"
+          @hide="hideInboxItem"
+        />
       </div>
 
-      <template v-if="haveMatches">
-        <MatchesList
-          :edges="matches"
-          @select:profile="handleMatchSelect"
-        />
-      </template>
+      <MatchesList
+        v-if="matches.length"
+        :items="matches"
+        @select:profile="handleMatchSelect"
+      />
 
       <div v-if="haveConversations">
         <ConversationSummaries

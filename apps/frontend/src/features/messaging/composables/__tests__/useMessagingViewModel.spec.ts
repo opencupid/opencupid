@@ -17,7 +17,7 @@ vi.mock('@/lib/bootstrap', () => ({
 const mockMessageStore = vi.hoisted(() => ({
   initialized: true,
   suppressMessageNotifications: false,
-  conversations: [],
+  conversations: [] as unknown[],
   sortedConversations: [],
   setArchived: vi.fn(),
   activeConversation: null,
@@ -33,12 +33,11 @@ vi.mock('@/features/messaging/stores/messageStore', () => ({
   useMessageStore: () => mockMessageStore,
 }))
 
+const inboxItems = vi.hoisted(() => ({ value: [] as unknown[] }))
 vi.mock('@/features/interaction/composables/useInteractionsViewModel', () => ({
   useInteractionsViewModel: () => ({
     isInitialized: { value: true },
-    haveMatches: { value: false },
-    haveReceivedLikes: { value: false },
-    matches: { value: [] },
+    items: inboxItems,
   }),
 }))
 
@@ -148,6 +147,21 @@ describe('useMessagingViewModel – conversation paging', () => {
   it('fetchMoreConversations delegates to the store', async () => {
     await mountVm().fetchMoreConversations()
     expect(mockMessageStore.fetchMoreConversations).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('useMessagingViewModel – empty state', () => {
+  it.each([
+    { conversations: [], items: [], empty: true },
+    { conversations: [{}], items: [], empty: false },
+    { conversations: [], items: [{ kind: 'smile' }], empty: false },
+    { conversations: [], items: [{ kind: 'match' }], empty: false },
+  ])('is $empty with $conversations and $items', ({ conversations, items, empty }) => {
+    mockMessageStore.conversations = conversations
+    inboxItems.value = items
+    expect(mountVm().showEmptyState.value).toBe(empty)
+    mockMessageStore.conversations = []
+    inboxItems.value = []
   })
 })
 

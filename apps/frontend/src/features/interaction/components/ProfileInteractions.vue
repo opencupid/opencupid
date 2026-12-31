@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { onMounted, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { type PublicProfile } from '@zod/profile/profile.dto'
@@ -29,8 +29,7 @@ const router = useRouter()
 const showMatchModal = ref(false)
 const match = ref<InteractionEdgePair>()
 
-const { like, pass, updateLike, refreshInteractions, fetchContext, contextFor } =
-  useInteractionsViewModel()
+const { like, pass, updateLike, fetchContext, contextFor } = useInteractionsViewModel()
 
 const context = contextFor(() => props.profile.id)
 
@@ -80,10 +79,6 @@ watch(
   },
   { immediate: true }
 )
-
-onMounted(async () => {
-  await refreshInteractions()
-})
 </script>
 
 <template>

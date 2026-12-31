@@ -63,10 +63,7 @@ export function useMessagingViewModel() {
 
   const haveConversations = computed(() => messageStore.conversations.length > 0)
   const showEmptyState = computed(
-    () =>
-      !haveConversations.value &&
-      !interactions.haveMatches.value &&
-      !interactions.haveReceivedLikes.value
+    () => !haveConversations.value && interactions.items.value.length === 0
   )
 
   return {
@@ -99,8 +96,12 @@ export function useMessagingViewModel() {
     initialize,
 
     // Interactions (matches/likes)
+    items: interactions.items,
+    smiles: interactions.smiles,
     matches: interactions.matches,
-    haveMatches: interactions.haveMatches,
+    fetchInbox: interactions.fetchInbox,
+    markInboxSeen: interactions.markInboxSeen,
+    hideInboxItem: interactions.hideInboxItem,
 
     // Profile fetch helper (consumer decides what to do with the result —
     // typically push into the global detail panel via useDetailPanel)

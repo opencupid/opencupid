@@ -1,32 +1,23 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
-import type { InteractionEdge } from '@zod/interaction/interaction.dto'
+import { describe, it, expect, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import type { InboxItem } from '@zod/interaction/interaction.dto'
 
-const markMatchesSeen = vi.fn()
-
-vi.mock('../../composables/useInteractionsViewModel', () => ({
-  useInteractionsViewModel: () => ({ markMatchesSeen }),
-}))
 vi.mock('@/features/images/components/ProfileThumbnail.vue', () => ({
   default: { template: '<i />' },
 }))
 
 import MatchesList from '../MatchesList.vue'
 
-function match(id: string, isNew = true): InteractionEdge {
-  return {
-    profile: { id, publicName: id, profileImages: [], location: { country: '' } },
-    isMatch: true,
-    isNew,
-    isAnonymous: false,
-    createdAt: '2026-01-01T00:00:00.000Z',
-  }
-}
+const match = (id: string): InboxItem => ({
+  id: `like-${id}`,
+  kind: 'match',
+  profile: { id, publicName: id, profileImages: [], location: { country: '' } },
+  isSeen: false,
+})
 
-function mountList(edges: InteractionEdge[]) {
+function mountList(items: InboxItem[]) {
   return mount(MatchesList, {
-    props: { edges },
+    props: { items },
     global: {
       stubs: {
         BListGroup: { template: '<div><slot /></div>' },
@@ -36,44 +27,15 @@ function mountList(edges: InteractionEdge[]) {
   })
 }
 
-function setVisibility(state: DocumentVisibilityState) {
-  Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
-  document.dispatchEvent(new Event('visibilitychange'))
-}
-
-enableAutoUnmount(afterEach)
-
 describe('MatchesList', () => {
-  beforeEach(() => {
-    markMatchesSeen.mockReset()
-    setVisibility('visible')
+  it('lists the given matches in order', () => {
+    const wrapper = mountList([match('Anna'), match('Bea')])
+    expect(wrapper.findAll('.match').map((m) => m.text())).toEqual(['Anna', 'Bea'])
   })
 
-  it('lists new matches and reports them as seen', () => {
-    const wrapper = mountList([match('Anna'), match('Bea', false)])
-
-    expect(wrapper.findAll('.match').map((m) => m.text())).toEqual(['Anna'])
-    expect(markMatchesSeen).toHaveBeenCalledOnce()
-  })
-
-  it('reports nothing when it lists nobody', () => {
-    mountList([match('Bea', false)])
-    expect(markMatchesSeen).not.toHaveBeenCalled()
-  })
-
-  it('reports again when a match arrives', async () => {
-    const wrapper = mountList([match('Anna')])
-    await wrapper.setProps({ edges: [match('Cili'), match('Anna')] })
-    expect(markMatchesSeen).toHaveBeenCalledTimes(2)
-  })
-
-  it('in a hidden tab, reports only on return to it', async () => {
-    setVisibility('hidden')
-    mountList([match('Anna')])
-    expect(markMatchesSeen).not.toHaveBeenCalled()
-
-    setVisibility('visible')
-    await nextTick()
-    expect(markMatchesSeen).toHaveBeenCalledOnce()
+  it('selects the profile of the clicked match', async () => {
+    const wrapper = mountList([match('Anna'), match('Bea')])
+    await wrapper.findAll('.match')[1]!.trigger('click')
+    expect(wrapper.emitted('select:profile')).toEqual([['Bea']])
   })
 })

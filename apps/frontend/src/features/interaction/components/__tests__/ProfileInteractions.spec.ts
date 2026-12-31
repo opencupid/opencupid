@@ -16,7 +16,6 @@ vi.mock('../../composables/useInteractionsViewModel', () => ({
     like: vi.fn(),
     pass: vi.fn(),
     updateLike: vi.fn(),
-    refreshInteractions: vi.fn(),
     fetchContext: vi.fn(),
     contextFor: () => context,
   }),

@@ -311,6 +311,7 @@ const InviteCtaShareDialog = {
 
 import BrowseProfiles from '../BrowseProfiles.vue'
 import { useMatchQueueStore } from '@/features/matchqueue/stores/matchQueueStore'
+import { useInteractionStore } from '@/features/interaction/stores/useInteractionStore'
 import { BROWSE_GRID_MIN_ZOOM, MAP_DEFAULT_CENTER } from '@shared/maps'
 
 // Views left mounted would react to the state the next test sets up.
@@ -1074,6 +1075,27 @@ describe('BrowseProfiles view', () => {
         vmState.viewerProfile.value = viewer(isDatingActive)
         await nextTick()
         expect(refresh).toHaveBeenCalledTimes(calls + 1)
+      }
+    })
+
+    it('refetches the inbox when dating is switched, but not on login or logout', async () => {
+      vi.spyOn(useMatchQueueStore(), 'refreshStatus').mockResolvedValue()
+      const fetchInbox = vi
+        .spyOn(useInteractionStore(), 'fetchInbox')
+        .mockResolvedValue({ success: true, data: undefined })
+      const loggedOut = null as unknown as Record<string, any>
+      vmState.viewerProfile.value = loggedOut
+      mountComponent()
+
+      for (const [profile, calls] of [
+        [viewer(true), 0], // loaded: the store loads the inbox itself
+        [viewer(false), 1],
+        [viewer(true), 2],
+        [loggedOut, 2],
+      ] as const) {
+        vmState.viewerProfile.value = profile
+        await nextTick()
+        expect(fetchInbox).toHaveBeenCalledTimes(calls)
       }
     })
   })
